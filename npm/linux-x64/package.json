@@ -1,6 +1,6 @@
 {
   "name": "@typeslayer/linux-x64",
-  "version": "0.1.32",
+  "version": "0.1.33",
   "description": "TypeSlayer binary for Linux x64",
   "private": false,
   "type": "module",
