@@ -15,7 +15,7 @@
     "migrate": "cf d1 migrations apply a66088af-8f3c-4ce7-b1bd-c57096555f68",
     "migrate:local": "pnpm migrate --local",
     "migrate:preview": "cf d1 migrations apply 2c1e4217-ee43-4025-b780-bbd6d623feab",
-    "preview": "tsc && cf previews deploy",
+    "preview": "tsc && node scripts/deploy-preview.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

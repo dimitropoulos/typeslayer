@@ -14,17 +14,19 @@ You need to be signed in with `cf auth login` for the events.
 
 ## Deploy it
 
+Cloudflare builds this repository: a push to `main` that changes the admin site, or something it uses, deploys it. If there's something new in `migrations`, run `pnpm --filter @typeslayer/admin migrate` before you merge.
+
+To see the settings of these builds, run `cf builds workers get 9c0801f3ad5b45e69ad919fe8bf1e7f7`. To deploy without them:
+
 ```bash
 pnpm --filter @typeslayer/admin run deploy
 ```
 
-If there's something new in `migrations`, run `pnpm --filter @typeslayer/admin migrate` first.
-
 ## Previews
 
-A pull request that changes the admin site gets its own copy of it, at `https://pr-<number>-typeslayer-admin.typeslayer.workers.dev`. The link is in a comment, every push updates it, and closing the pull request deletes it. That's in `.github/workflows/admin-preview.yml`. Pull requests from forks don't get one.
+Every other branch gets its own copy of the site. It's named after the pull request, for example https://41.pr.admin.typeslayer.dev, and Cloudflare's bot comments with the link. If there's no pull request yet, it's named after the branch until the next push.
 
-To make one yourself, run `pnpm --filter @typeslayer/admin preview`. It's named after your branch, and you have to delete it yourself.
+To make one yourself, push your commit and run `pnpm --filter @typeslayer/admin run preview`.
 
 - Cloudflare Access is in front of the previews too, with the same policy as the real site.
 - They show the real events.

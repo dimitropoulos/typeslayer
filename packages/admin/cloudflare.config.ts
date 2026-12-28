@@ -17,9 +17,17 @@ export default defineConfig(({ isPreview }) => ({
     compatibilityDate: "2026-12-28",
     // Cloudflare Access protects this domain and the previews, and nothing else. So the Worker can't
     // have any other address.
-    domains: ["admin.typeslayer.dev"],
+    domains: [
+      "admin.typeslayer.dev",
+      // the previews, for example 41.pr.admin.typeslayer.dev for pull request 41
+      {
+        hostname: "pr.admin.typeslayer.dev",
+        production: false,
+        previews: true,
+      },
+    ],
     workersDev: false,
-    previewUrls: true,
+    previewUrls: false,
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: ["/api/*"],
