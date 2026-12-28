@@ -1,16 +1,20 @@
-import type {
-  AnalyzeTraceStats,
-  AppStartedStats,
-  EventName,
-  GenerateTraceStats,
-  Outcome,
-  Outcomes,
-  OverviewStats,
-  Range,
-  StatsByPage,
-  StatsPage,
-  Tally,
-  TypeGraphStats,
+import {
+  type AnalyzeTraceStats,
+  type AppStartedStats,
+  type EventName,
+  type GenerateTraceStats,
+  type Outcome,
+  type Outcomes,
+  type McpStats,
+  type OverviewStats,
+  type Range,
+  type Source,
+  SOURCES,
+  type StatsByPage,
+  type StatsPage,
+  type Tally,
+  type TypeGraphStats,
+  type Usage,
 } from "../shared/api";
 import type { Env } from "./env";
 import {
@@ -26,10 +30,22 @@ interface Context {
   now: number;
   since: number;
   previousSince: number | null;
+  /** null for both */
+  source: Source | null;
 }
 
 /** The events of one kind in the range. Needs `name` and `since` as its first two parameters. */
 const EVENTS = "FROM events WHERE name = ?1 AND timestamp >= ?2";
+
+/** For events that both the app and the MCP server have. It's safe in SQL, because it's one of two words. */
+const from = (source: Source | null) =>
+  source === null ? "" : `AND mode = '${source}'`;
+
+/**
+ * Agents start the MCP server for every session, also if nobody asks about types. And the app can
+ * be opened just to look around. So what counts as use is that something was done.
+ */
+const IS_USE = "name NOT IN ('app_started_success', 'app_started_fail')";
 
 const query = async <Row>(
   { env, since }: Context,
@@ -44,28 +60,31 @@ const isPositive = (value: number | null): value is number =>
   value !== null && value > 0;
 
 const OUTCOMES = ["success", "fail"] as const satisfies Outcome[];
-const MODES = ["GUI", "MCP"] as const;
 
-type Step = "generate_trace" | "analyze_trace" | "type_graph";
+type Step = "generate_trace" | "analyze_trace" | "type_graph" | "mcp_tool_call";
 
-const countOutcomes = async ({ env, since }: Context, step: Step) => {
+const countOutcomes = async (
+  { env, since, source }: Context,
+  step: Step,
+): Promise<Outcomes> => {
   const { results } = await env.DB.prepare(
     `SELECT name, COUNT(*) AS count FROM events
-     WHERE name IN (?1 || '_success', ?1 || '_fail') AND timestamp >= ?2 GROUP BY name`,
+     WHERE name IN (?1 || '_success', ?1 || '_fail') AND timestamp >= ?2 ${from(source)}
+     GROUP BY name`,
   )
     .bind(step, since)
     .all<{ name: string; count: number }>();
   const count = (outcome: Outcome) =>
     results.find(({ name }) => name === `${step}_${outcome}`)?.count ?? 0;
-  return { success: count("success"), fail: count("fail") } satisfies Outcomes;
+  return { success: count("success"), fail: count("fail") };
 };
 
 const outcomesOverTime = async (context: Context, step: Step) => {
-  const { env, since, range, now } = context;
+  const { env, since, range, now, source } = context;
   const { results } = await env.DB.prepare(
     `SELECT date(timestamp / 1000, 'unixepoch') AS day, substr(name, length(?1) + 2) AS key, COUNT(*) AS count
      FROM events
-     WHERE name IN (?1 || '_success', ?1 || '_fail') AND timestamp >= ?2
+     WHERE name IN (?1 || '_success', ?1 || '_fail') AND timestamp >= ?2 ${from(source)}
      GROUP BY day, key`,
   )
     .bind(step, since)
@@ -80,17 +99,43 @@ const launchesOverTime = async (context: Context) => {
     `SELECT date(timestamp / 1000, 'unixepoch') AS day, mode AS key, COUNT(*) AS count
      ${EVENTS} GROUP BY day, mode`,
   );
-  return toSeries(rows, MODES, context.range, context.now);
+  return toSeries(rows, SOURCES, context.range, context.now);
 };
 
-const countLaunches = async (env: Env, since: number, until: number) => {
-  const row = await env.DB.prepare(
-    `SELECT COUNT(*) AS launches, COUNT(DISTINCT nullif(data ->> '$.projectRoot', '')) AS projects
-     FROM events WHERE name = 'app_started_success' AND timestamp >= ? AND timestamp < ?`,
+/** Sessions where something was done. A session belongs to the day it was first used. */
+const usedOverTime = async ({ env, since, range, now }: Context) => {
+  const { results } = await env.DB.prepare(
+    `SELECT date(first / 1000, 'unixepoch') AS day, mode AS key, COUNT(*) AS count FROM (
+       SELECT mode, min(timestamp) AS first FROM events
+       WHERE timestamp >= ? AND ${IS_USE} GROUP BY mode, session_id
+     ) GROUP BY day, mode`,
+  )
+    .bind(since)
+    .all<{ day: string; key: string; count: number }>();
+  return toSeries(results, SOURCES, range, now);
+};
+
+const countUsed = async (env: Env, since: number, until: number) => {
+  const { results } = await env.DB.prepare(
+    `SELECT mode, COUNT(DISTINCT session_id) AS used,
+       -- tool calls don't have it, but the traces of the same session do
+       COUNT(DISTINCT nullif(data ->> '$.projectRoot', '')) AS projects
+     FROM events WHERE timestamp >= ? AND timestamp < ? AND ${IS_USE} GROUP BY mode`,
   )
     .bind(since, until)
-    .first<{ launches: number; projects: number }>();
-  return row ?? { launches: 0, projects: 0 };
+    .all<{ mode: string; used: number; projects: number }>();
+  return (source: Source) =>
+    results.find(({ mode }) => mode === source) ?? { used: 0, projects: 0 };
+};
+
+const countLaunches = async (context: Context) => {
+  const rows = await query<{ mode: string; count: number }>(
+    context,
+    "app_started_success",
+    `SELECT mode, COUNT(*) AS count ${EVENTS} GROUP BY mode`,
+  );
+  return (source: Source) =>
+    rows.find(({ mode }) => mode === source)?.count ?? 0;
 };
 
 const failuresWithReason = async (context: Context, name: EventName) => {
@@ -109,22 +154,143 @@ const failuresWithReason = async (context: Context, name: EventName) => {
 
 const overview = async (context: Context): Promise<OverviewStats> => {
   const { env, since, previousSince } = context;
-  const [current, previous, overTime, generateTrace, analyzeTrace, typeGraph] =
-    await Promise.all([
-      countLaunches(env, since, Number.MAX_SAFE_INTEGER),
-      previousSince === null ? null : countLaunches(env, previousSince, since),
-      launchesOverTime(context),
-      countOutcomes(context, "generate_trace"),
-      countOutcomes(context, "analyze_trace"),
-      countOutcomes(context, "type_graph"),
-    ]);
-  return {
-    ...current,
+  const [
+    launches,
+    used,
     previous,
-    launchesOverTime: overTime,
-    generateTrace,
+    overTime,
+    guiTraces,
+    mcpTraces,
     analyzeTrace,
     typeGraph,
+    toolCalls,
+  ] = await Promise.all([
+    countLaunches(context),
+    countUsed(env, since, Number.MAX_SAFE_INTEGER),
+    previousSince === null ? null : countUsed(env, previousSince, since),
+    usedOverTime(context),
+    countOutcomes({ ...context, source: "GUI" }, "generate_trace"),
+    countOutcomes({ ...context, source: "MCP" }, "generate_trace"),
+    countOutcomes(context, "analyze_trace"),
+    countOutcomes(context, "type_graph"),
+    countOutcomes(context, "mcp_tool_call"),
+  ]);
+  const usageOf = (source: Source, traces: Outcomes): Usage => ({
+    launches: launches(source),
+    used: used(source).used,
+    projects: used(source).projects,
+    traces,
+  });
+  return {
+    usage: { GUI: usageOf("GUI", guiTraces), MCP: usageOf("MCP", mcpTraces) },
+    previouslyUsed: previous && {
+      GUI: previous("GUI").used,
+      MCP: previous("MCP").used,
+    },
+    usedOverTime: overTime,
+    analyzeTrace,
+    typeGraph,
+    toolCalls,
+  };
+};
+
+/** The same as what TypeSlayer tells an agent: less than 10% can be a coincidence */
+const NOISE = 0.1;
+
+/** How often each of them worked, the most used first */
+const countByLabel = (
+  successes: { label: string | null }[],
+  failures: { label: string | null }[],
+) => {
+  const counts = new Map<string, Outcomes>();
+  const count = (rows: { label: string | null }[], key: Outcome) => {
+    for (const { label } of rows) {
+      const entry = counts.get(label ?? "unknown") ?? { success: 0, fail: 0 };
+      entry[key] += 1;
+      counts.set(label ?? "unknown", entry);
+    }
+  };
+  count(successes, "success");
+  count(failures, "fail");
+  return [...counts]
+    .map(([label, outcomes]) => ({ label, ...outcomes }))
+    .sort((a, b) => b.success + b.fail - (a.success + a.fail));
+};
+
+const mcp = async (context: Context): Promise<McpStats> => {
+  const { env, since } = context;
+  const [launches, used, outcomes, overTime, successes, failures, clients] =
+    await Promise.all([
+      countLaunches(context),
+      countUsed(env, since, Number.MAX_SAFE_INTEGER),
+      countOutcomes(context, "mcp_tool_call"),
+      outcomesOverTime(context, "mcp_tool_call"),
+      query<{
+        sessionId: string;
+        label: string | null;
+        duration: number | null;
+        checkTime: number | null;
+        baseline: number | null;
+      }>(
+        context,
+        "mcp_tool_call_success",
+        `SELECT session_id AS sessionId,
+           data ->> '$.tool' AS label,
+           data ->> '$.duration' AS duration,
+           data ->> '$.benchmark.checkTime' AS checkTime,
+           data ->> '$.benchmark.baselineCheckTime' AS baseline
+         ${EVENTS} ORDER BY timestamp, id`,
+      ),
+      query<{ id: number; label: string | null; reason: string | null }>(
+        context,
+        "mcp_tool_call_fail",
+        `SELECT id, data ->> '$.tool' AS label, data ->> '$.reason' AS reason
+         ${EVENTS} ORDER BY timestamp DESC, id DESC`,
+      ),
+      env.DB.prepare(
+        `SELECT coalesce(data ->> '$.client.name', 'Unknown') AS label,
+           COUNT(DISTINCT session_id) AS count
+         FROM events
+         WHERE name IN ('mcp_tool_call_success', 'mcp_tool_call_fail') AND timestamp >= ?
+         GROUP BY label ORDER BY count DESC, label`,
+      )
+        .bind(since)
+        .all<Tally>(),
+    ]);
+
+  // the last comparison of each session says how it ended
+  const gains = new Map<string, number>();
+  for (const { sessionId, checkTime, baseline } of successes) {
+    if (isPositive(baseline) && checkTime !== null) {
+      gains.set(sessionId, 1 - checkTime / baseline);
+    }
+  }
+  const faster = [...gains.values()].filter(gain => gain > NOISE);
+
+  return {
+    launches: launches("MCP"),
+    used: used("MCP").used,
+    outcomes,
+    overTime,
+    failures: countFailures(
+      failures.map(({ id, label, reason }) => ({
+        id,
+        label: `${label ?? "unknown"}: ${reason || "No reason given"}`,
+      })),
+    ),
+    tools: countByLabel(successes, failures),
+    clients: clients.results,
+    benchmarkDuration: spreadOf(
+      successes
+        .filter(({ label }) => label === "benchmark")
+        .map(({ duration }) => duration)
+        .filter(isPositive),
+    ),
+    compared: {
+      sessions: gains.size,
+      faster: faster.length,
+      medianGain: spreadOf(faster)?.median ?? null,
+    },
   };
 };
 
@@ -143,12 +309,19 @@ const appStarted = async (context: Context): Promise<AppStartedStats> => {
 
   const [totals, overTime, platforms, versions, editors, compilers] =
     await Promise.all([
-      query<{ gui: number; mcp: number; projects: number; firstOpens: number }>(
+      query<{
+        gui: number;
+        mcp: number;
+        openedByMcp: number;
+        projects: number;
+        firstOpens: number;
+      }>(
         context,
         "app_started_success",
         `SELECT
            coalesce(sum(mode = 'GUI'), 0) AS gui,
            coalesce(sum(mode = 'MCP'), 0) AS mcp,
+           coalesce(sum(data ->> '$.openedByMcp'), 0) AS openedByMcp,
            COUNT(DISTINCT nullif(data ->> '$.projectRoot', '')) AS projects,
            coalesce(sum(mode = 'GUI' AND json_array_length(data, '$.sourceHistory.fromFile') = 0), 0) AS firstOpens
          ${EVENTS}`,
@@ -159,9 +332,10 @@ const appStarted = async (context: Context): Promise<AppStartedStats> => {
       byProject("data ->> '$.settings.preferredEditor'"),
       byProject("data ->> '$.settings.typescriptCompilerVariant'"),
     ]);
-  const { gui, mcp, projects, firstOpens } = totals[0];
+  const { gui, mcp, openedByMcp, projects, firstOpens } = totals[0];
   return {
     launches: { GUI: gui, MCP: mcp },
+    openedByMcp,
     projects,
     firstOpens,
     overTime,
@@ -194,7 +368,7 @@ const generateTrace = async (context: Context): Promise<GenerateTraceStats> => {
          data ->> '$.typeCount' AS typeCount,
          data ->> '$.traceJsonFileSize' AS traceSize,
          data ->> '$.typesJsonFileSize' AS typesSize
-       ${EVENTS}`,
+       ${EVENTS} ${from(context.source)}`,
     ),
     query<{
       id: number;
@@ -208,21 +382,9 @@ const generateTrace = async (context: Context): Promise<GenerateTraceStats> => {
          data ->> '$.packageManager' AS packageManager,
          substr(coalesce(data ->> '$.stdout', ''), 1, 1500) AS stdout,
          substr(coalesce(data ->> '$.stderr', ''), 1, 1500) AS stderr
-       ${EVENTS} ORDER BY timestamp DESC`,
+       ${EVENTS} ${from(context.source)} ORDER BY timestamp DESC`,
     ),
   ]);
-
-  const packageManagers = new Map<string, Outcomes>();
-  const count = (rows: { packageManager: string | null }[], key: Outcome) => {
-    for (const { packageManager } of rows) {
-      const label = packageManager ?? "unknown";
-      const entry = packageManagers.get(label) ?? { success: 0, fail: 0 };
-      entry[key] += 1;
-      packageManagers.set(label, entry);
-    }
-  };
-  count(successes, "success");
-  count(failures, "fail");
 
   // the biggest trace of each project
   const mostTypes = new Map<string | null, (typeof successes)[number]>();
@@ -242,9 +404,10 @@ const generateTrace = async (context: Context): Promise<GenerateTraceStats> => {
         label: classifyTraceFailure(stdout, stderr),
       })),
     ),
-    packageManagers: [...packageManagers]
-      .map(([label, counts]) => ({ label, ...counts }))
-      .sort((a, b) => b.success + b.fail - (a.success + a.fail)),
+    packageManagers: countByLabel(
+      successes.map(({ packageManager }) => ({ label: packageManager })),
+      failures.map(({ packageManager }) => ({ label: packageManager })),
+    ),
     duration: spreadOf(successes.map(t => t.duration).filter(isPositive)),
     typeCount: spreadOf(successes.map(t => t.typeCount).filter(isPositive)),
     traceSize: spreadOf(successes.map(t => t.traceSize).filter(isPositive)),
@@ -375,6 +538,7 @@ const PAGES: {
   "generate-trace": generateTrace,
   "analyze-trace": analyzeTrace,
   "type-graph": typeGraph,
+  mcp,
 };
 
 export const isStatsPage = (page: string): page is StatsPage =>
@@ -384,7 +548,8 @@ export const getStats = <Page extends StatsPage>(
   env: Env,
   page: Page,
   range: Range,
+  source: Source | null = null,
 ): Promise<StatsByPage[Page]> => {
   const now = Date.now();
-  return PAGES[page]({ env, range, now, ...startOf(range, now) });
+  return PAGES[page]({ env, range, now, source, ...startOf(range, now) });
 };

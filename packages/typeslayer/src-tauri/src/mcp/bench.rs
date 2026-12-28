@@ -355,7 +355,7 @@ pub fn explain_failure(stdout: &str, stderr: &str, exit_code: Option<i32>) -> St
         .get_or_init(|| Regex::new(r"(?m)^\S.*\.json\(\d+,\d+\): error TS\d+: ").unwrap());
 
     let advice = if has(&["TypeSlayer needs TypeScript"]) {
-        "Tell the user this, and ask before you upgrade it for them. TypeScript 7 is a rewrite of the compiler that's about 10 times as fast, so upgrading may be all that's needed. After upgrading, run `benchmark` again."
+        "The TypeScript of this project is too old. Tell the user this, and ask before you upgrade it for them. TypeScript 7 is a rewrite of the compiler that's about 10 times as fast, so upgrading may be all that's needed. After upgrading, run `benchmark` again."
     } else if has(&[
         "Cannot find module 'typescript",
         "Cannot find package 'typescript",

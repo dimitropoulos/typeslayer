@@ -6,13 +6,14 @@ import {
   retainSearchParams,
   RouterProvider,
 } from "@tanstack/react-router";
-import { isRange, type Range } from "../shared/api";
+import { isRange, isSource, type Range, type Source } from "../shared/api";
 import { App } from "./App";
 import { EventDetailPage } from "./pages/event-detail";
 import { EventsPage, NoEventSelected } from "./pages/events";
 import { ExploreAnalyzeTracePage } from "./pages/explore-analyze-trace";
 import { ExploreAppStartedPage } from "./pages/explore-app-started";
 import { ExploreGenerateTracePage } from "./pages/explore-generate-trace";
+import { ExploreMcpPage } from "./pages/explore-mcp";
 import { ExploreTypeGraphPage } from "./pages/explore-type-graph";
 import { NotFoundPage } from "./pages/not-found";
 import { OverviewPage } from "./pages/overview";
@@ -22,8 +23,10 @@ import { UserPage } from "./pages/user";
 const rootRoute = createRootRoute({
   component: App,
   notFoundComponent: NotFoundPage,
-  validateSearch: (search): { range?: Range } =>
-    isRange(search.range) ? { range: search.range } : {},
+  validateSearch: (search): { range?: Range; source?: Source } => ({
+    ...(isRange(search.range) && { range: search.range }),
+    ...(isSource(search.source) && { source: search.source }),
+  }),
   // the range stays the same from page to page
   search: { middlewares: [retainSearchParams<{ range?: Range }>(["range"])] },
 });
@@ -57,6 +60,11 @@ const routeTree = rootRoute.addChildren([
     getParentRoute,
     path: "/explore/type-graph",
     component: ExploreTypeGraphPage,
+  }),
+  createRoute({
+    getParentRoute,
+    path: "/explore/mcp",
+    component: ExploreMcpPage,
   }),
   createRoute({ getParentRoute, path: "/people", component: PeoplePage }),
   createRoute({ getParentRoute, path: "/user", component: UserPage }),

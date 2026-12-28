@@ -1,4 +1,4 @@
-import { isEventName, isRange } from "../shared/api";
+import { isEventName, isRange, isSource } from "../shared/api";
 import { findMe, signedInEmail } from "./auth";
 import type { Env } from "./env";
 import { getCounts, getEvent, listEvents } from "./events";
@@ -74,7 +74,11 @@ const handle = async (request: Request, env: Env, ctx: ExecutionContext) => {
     if (!isRange(range)) {
       throw new HttpError(400, "That's not a range.");
     }
-    return json(await getStats(env, first, range));
+    const source = searchParams.get("source");
+    if (source !== null && !isSource(source)) {
+      throw new HttpError(400, "That's not a source.");
+    }
+    return json(await getStats(env, first, range, source));
   }
 
   if (route === "GET events" && first !== undefined && isEventName(first)) {

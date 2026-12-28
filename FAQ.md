@@ -137,7 +137,7 @@ yep! but only super anonymous data (in fact, the same data used to power the lea
 
 there's no evil empire here: it's very useful to have very basic "someone somewhere ran it at this time" diagnostics along with some some very very basic crash reporting.
 
-that's the same when your agent uses it: it follows the settings of the app.
+that's the same when your agent uses it: it follows the settings of the app. for that it's which of TypeSlayer's tools was called, by which program (like `claude-code`), how long it took, whether it worked, and how long your project took to type check. not what the agent asked about.
 
 it couldn't be more transparent: the settings page shows an example of exactly what's sent for each event individually. so, if you consider things like "the number of types in your project" to be secret (completely independent of any way to link it back to you or your project) (??????) then in this case you really can "shut that whole thing down" (as the politicians say).
 

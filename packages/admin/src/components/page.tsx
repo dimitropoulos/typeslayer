@@ -10,12 +10,12 @@ import {
   Typography,
 } from "@mui/material";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { panelBackground } from "@typeslayer/common";
 import { type ReactNode, useEffect } from "react";
-import { isRange, RANGES } from "../../shared/api";
-import { useRange } from "../hooks";
-import { RANGE_LABELS } from "../utils";
+import { isRange, isSource, RANGES, SOURCES } from "../../shared/api";
+import { useRange, useSource } from "../hooks";
+import { RANGE_LABELS, SOURCE_LABELS } from "../utils";
 
 export const useTitle = (title: string) => {
   useEffect(() => {
@@ -47,7 +47,9 @@ export const Page = ({
         <Typography variant="h3" component="h1">
           {title}
         </Typography>
-        {actions}
+        <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1.5 }}>
+          {actions}
+        </Stack>
       </Stack>
       {children}
     </Stack>
@@ -59,7 +61,7 @@ export const Panel = ({
   note,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   note?: ReactNode;
   children: ReactNode;
 }) => (
@@ -107,6 +109,7 @@ export const Grid = ({
 
 export const RangePicker = () => {
   const range = useRange();
+  const search = useSearch({ strict: false });
   const navigate = useNavigate();
   return (
     <ToggleButtonGroup
@@ -116,7 +119,11 @@ export const RangePicker = () => {
       value={range}
       onChange={(_event, value: unknown) => {
         if (isRange(value)) {
-          navigate({ to: ".", search: { range: value }, replace: true });
+          navigate({
+            to: ".",
+            search: { ...search, range: value },
+            replace: true,
+          });
         }
       }}
     >
@@ -127,6 +134,43 @@ export const RangePicker = () => {
           sx={{ textTransform: "none", px: 1.25, borderRadius: 0 }}
         >
           {RANGE_LABELS[value]}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+};
+
+/** For what happens both in the app and through MCP */
+export const SourcePicker = () => {
+  const source = useSource();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  return (
+    <ToggleButtonGroup
+      exclusive
+      size="small"
+      aria-label="Where it was used"
+      value={source ?? "all"}
+      onChange={(_event, value: unknown) => {
+        if (value !== null) {
+          navigate({
+            to: ".",
+            search: {
+              ...search,
+              source: isSource(value) ? value : undefined,
+            },
+            replace: true,
+          });
+        }
+      }}
+    >
+      {(["all", ...SOURCES] as const).map(value => (
+        <ToggleButton
+          key={value}
+          value={value}
+          sx={{ textTransform: "none", px: 1.25, borderRadius: 0 }}
+        >
+          {value === "all" ? "Both" : SOURCE_LABELS[value]}
         </ToggleButton>
       ))}
     </ToggleButtonGroup>

@@ -68,22 +68,127 @@ test("a project counts once, with its latest launch", async () => {
     launch("/a", 5, { platform: "Windows 10.0.19045 x86_64" }),
     launch("/a", 1, { platform: "Mac OS 26.5.1 arm64" }),
     launch("/a", 3, { mode: "MCP" }),
-    launch("/b", 40),
+    launch("/b", 40, { data: { projectRoot: "/b", openedByMcp: true } }),
   ]);
   const all = await getStats(env, "app-started", "all");
   expect(all).toMatchObject({
     launches: { GUI: 3, MCP: 1 },
+    openedByMcp: 1,
     projects: 2,
     platforms: [
       { label: "Mac OS 26.5.1 arm64", count: 1 },
       { label: "Ubuntu 24.4.0 x86_64", count: 1 },
     ],
   });
-  expect(await getStats(env, "overview", "30d")).toMatchObject({
-    launches: 3,
-    projects: 1,
-    previous: { launches: 1, projects: 1 },
+});
+
+const DAY_AGO = Date.now() - DAY;
+
+const toolCall = (
+  sessionId: string,
+  tool: string,
+  rest: { reason?: string; benchmark?: unknown; daysAgo?: number } = {},
+): FakeEvent => ({
+  name: rest.reason ? "mcp_tool_call_fail" : "mcp_tool_call_success",
+  sessionId,
+  mode: "MCP",
+  timestamp: Date.now() - (rest.daysAgo ?? 1) * DAY,
+  data: {
+    tool,
+    duration: 5000,
+    client: { name: "claude-code", version: "2" },
+    reason: rest.reason,
+    benchmark: rest.benchmark ?? null,
+  },
+});
+
+const trace = (sessionId: string, mode: "GUI" | "MCP"): FakeEvent => ({
+  name: "generate_trace_success",
+  sessionId,
+  mode,
+  timestamp: DAY_AGO,
+  data: { projectRoot: `/${sessionId}`, packageManager: "npm" },
+});
+
+test("only what was done counts as use, separately for the app and MCP", async () => {
+  const env = createEnv([
+    // agents start it all the time
+    ...["a", "b", "c", "d"].map(sessionId =>
+      launch("/a", 1, { sessionId, mode: "MCP" }),
+    ),
+    toolCall("a", "benchmark"),
+    toolCall("a", "inspect"),
+    trace("a", "MCP"),
+    toolCall("old", "benchmark", { daysAgo: 40 }),
+    launch("/g", 1, { sessionId: "g" }),
+    launch("/h", 1, { sessionId: "h" }),
+    trace("g", "GUI"),
+    { ...trace("g", "GUI"), name: "generate_trace_fail" },
+  ]);
+  const stats = await getStats(env, "overview", "30d");
+  expect(stats).toMatchObject({
+    usage: {
+      GUI: {
+        launches: 2,
+        used: 1,
+        projects: 1,
+        traces: { success: 1, fail: 1 },
+      },
+      MCP: {
+        launches: 4,
+        used: 1,
+        projects: 1,
+        traces: { success: 1, fail: 0 },
+      },
+    },
+    previouslyUsed: { GUI: 0, MCP: 1 },
+    toolCalls: { success: 2, fail: 0 },
   });
+  const total = (key: "GUI" | "MCP") =>
+    stats.usedOverTime.buckets.reduce((sum, b) => sum + b.values[key], 0);
+  expect([total("GUI"), total("MCP")]).toEqual([1, 1]);
+
+  const successes = async (source: "GUI" | "MCP" | null) =>
+    (await getStats(env, "generate-trace", "all", source)).outcomes;
+  expect(await successes("GUI")).toEqual({ success: 1, fail: 1 });
+  expect(await successes("MCP")).toEqual({ success: 1, fail: 0 });
+  expect(await successes(null)).toEqual({ success: 2, fail: 1 });
+});
+
+test("knows which tools agents use, and whether projects got faster", async () => {
+  const benchmark = (checkTime: number, baselineCheckTime: number | null) => ({
+    benchmark: { number: 1, checkTime, baselineCheckTime },
+  });
+  const env = createEnv([
+    // half the time in the end, even though it got worse in between
+    toolCall("a", "benchmark", benchmark(1000, null)),
+    toolCall("a", "benchmark", benchmark(1500, 1000)),
+    toolCall("a", "benchmark", benchmark(500, 1000)),
+    // that could be anything
+    toolCall("b", "benchmark", benchmark(1000, null)),
+    toolCall("b", "benchmark", benchmark(950, 1000)),
+    toolCall("c", "benchmark", benchmark(1000, null)),
+    toolCall("c", "inspect", { reason: "There's no type …." }),
+  ]);
+  expect(await getStats(env, "mcp", "all")).toMatchObject({
+    used: 3,
+    outcomes: { success: 6, fail: 1 },
+    tools: [
+      { label: "benchmark", success: 6, fail: 0 },
+      { label: "inspect", success: 0, fail: 1 },
+    ],
+    clients: [{ label: "claude-code", count: 3 }],
+    failures: [{ label: "inspect: There's no type ….", count: 1 }],
+    benchmarkDuration: { median: 5000 },
+    compared: { sessions: 2, faster: 1, medianGain: 0.5 },
+  });
+  const { events } = await listEvents(
+    env,
+    "mcp_tool_call_fail",
+    "inspect",
+    null,
+  );
+  expect(events).toMatchObject([{ tool: "inspect", mode: "MCP" }]);
 });
 
 test("every page has statistics, even without any events", async () => {
@@ -94,6 +199,7 @@ test("every page has statistics, even without any events", async () => {
     "generate-trace",
     "analyze-trace",
     "type-graph",
+    "mcp",
   ] as const) {
     for (const range of ["30d", "90d", "1y", "all"] as const) {
       await expect(getStats(env, page, range)).resolves.toBeDefined();

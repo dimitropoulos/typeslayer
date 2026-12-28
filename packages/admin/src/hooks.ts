@@ -16,6 +16,7 @@ import type {
   Profile,
   Range,
   Role,
+  Source,
   StatsByPage,
   StatsPage,
 } from "../shared/api";
@@ -33,11 +34,21 @@ export const useEventCounts = () =>
 export const useRange = (): Range =>
   useSearch({ strict: false }).range ?? "all";
 
-export const useStats = <Page extends StatsPage>(page: Page) => {
+/** Undefined for both */
+export const useSource = (): Source | undefined =>
+  useSearch({ strict: false }).source;
+
+export const useStats = <Page extends StatsPage>(
+  page: Page,
+  source?: Source,
+) => {
   const range = useRange();
   return useQuery({
-    queryKey: ["stats", page, range],
-    queryFn: () => api<StatsByPage[Page]>(`stats/${page}?range=${range}`),
+    queryKey: ["stats", page, range, source],
+    queryFn: () => {
+      const params = new URLSearchParams({ range, ...(source && { source }) });
+      return api<StatsByPage[Page]>(`stats/${page}?${params}`);
+    },
     placeholderData: keepPreviousData,
   });
 };

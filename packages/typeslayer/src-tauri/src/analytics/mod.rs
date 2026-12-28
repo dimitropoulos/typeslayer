@@ -4,6 +4,8 @@ pub mod event_app_started_fail;
 pub mod event_app_started_success;
 pub mod event_generate_trace_fail;
 pub mod event_generate_trace_success;
+pub mod event_mcp_tool_call_fail;
+pub mod event_mcp_tool_call_success;
 pub mod event_type_graph_fail;
 pub mod event_type_graph_success;
 pub mod metadata;

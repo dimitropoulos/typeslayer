@@ -5,13 +5,14 @@ import { TimeChart } from "../components/time-chart";
 import { useStats } from "../hooks";
 import { formatNumber, formatShare } from "../utils";
 import { groupPlatforms, PlatformsPanel } from "./platforms";
-import { LAUNCH_KEYS } from "./shared";
+import { SOURCE_KEYS } from "./shared";
 
 export const ExploreAppStartedPage = () => (
   <Page title="App launches" actions={<RangePicker />}>
     <QueryView query={useStats("app-started")}>
       {({
         launches: { GUI, MCP },
+        openedByMcp,
         projects,
         firstOpens,
         overTime,
@@ -22,8 +23,20 @@ export const ExploreAppStartedPage = () => (
       }) => (
         <>
           <StatTiles>
-            <StatTile label="App launches" value={formatNumber(GUI)} />
-            <StatTile label="MCP server launches" value={formatNumber(MCP)} />
+            <StatTile
+              label="App launches"
+              value={formatNumber(GUI)}
+              note={
+                openedByMcp > 0
+                  ? `${formatNumber(openedByMcp)} by an agent`
+                  : undefined
+              }
+            />
+            <StatTile
+              label="MCP server launches"
+              value={formatNumber(MCP)}
+              note="Agents start it with every session"
+            />
             <StatTile label="Projects" value={formatNumber(projects)} />
             <StatTile
               label="First opens"
@@ -32,7 +45,7 @@ export const ExploreAppStartedPage = () => (
             />
           </StatTiles>
           <Panel title="Over time">
-            <TimeChart series={overTime} keys={LAUNCH_KEYS} />
+            <TimeChart series={overTime} keys={SOURCE_KEYS} />
           </Panel>
           <Grid>
             <PlatformsPanel projects={projects} platforms={platforms} />

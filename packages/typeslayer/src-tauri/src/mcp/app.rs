@@ -2,6 +2,7 @@
 
 use super::bench::Run;
 use crate::{
+    analytics::event_app_started_success::OPENED_BY_MCP,
     analyze_trace::analyze_trace,
     app_data::AppData,
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
@@ -52,6 +53,7 @@ pub async fn open(base: &AppData, run: Arc<Run>, data_dir: &Path) -> Result<(), 
         .env("TYPESLAYER_DATA_DIR", data_dir)
         .env("TYPESLAYER_PROJECT_ROOT", &run.project.root)
         .env("TYPESLAYER_TSCONFIG", &run.project.tsconfig)
+        .env(OPENED_BY_MCP, "true")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

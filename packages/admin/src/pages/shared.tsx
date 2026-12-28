@@ -6,17 +6,18 @@ import type {
   FailureKind,
   Outcome,
   Series,
+  Source,
 } from "../../shared/api";
 import { COLORS } from "../colors";
 import { BarList } from "../components/bar-list";
 import { TextLink } from "../components/links";
 import { Panel } from "../components/page";
 import { type ChartKey, TimeChart } from "../components/time-chart";
-import { baseName } from "../utils";
+import { baseName, SOURCE_LABELS } from "../utils";
 
-export const LAUNCH_KEYS: ChartKey<"GUI" | "MCP">[] = [
-  { key: "GUI", label: "App", color: COLORS.GUI },
-  { key: "MCP", label: "MCP server", color: COLORS.MCP },
+export const SOURCE_KEYS: ChartKey<Source>[] = [
+  { key: "GUI", label: SOURCE_LABELS.GUI, color: COLORS.GUI },
+  { key: "MCP", label: SOURCE_LABELS.MCP, color: COLORS.MCP },
 ];
 
 const OUTCOME_KEYS: ChartKey<Outcome>[] = [

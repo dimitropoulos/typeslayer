@@ -7,6 +7,8 @@ use crate::analytics::{
     event_app_started_fail::EventAppStartedFail, event_app_started_success::EventAppStartedSuccess,
     event_generate_trace_fail::EventGenerateTraceFail,
     event_generate_trace_success::EventGenerateTraceSuccess,
+    event_mcp_tool_call_fail::EventMcpToolCallFail,
+    event_mcp_tool_call_success::EventMcpToolCallSuccess,
     event_type_graph_fail::EventTypeGraphFail, event_type_graph_success::EventTypeGraphSuccess,
 };
 
@@ -43,6 +45,8 @@ impl Default for Settings {
                 EventAnalyzeTraceSuccess::event_id().to_string(),
                 EventTypeGraphFail::event_id().to_string(),
                 EventTypeGraphSuccess::event_id().to_string(),
+                EventMcpToolCallFail::event_id().to_string(),
+                EventMcpToolCallSuccess::event_id().to_string(),
             ],
         }
     }

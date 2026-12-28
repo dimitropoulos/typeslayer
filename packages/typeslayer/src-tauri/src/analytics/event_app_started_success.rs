@@ -7,6 +7,9 @@ use serde::Serialize;
 use std::path::PathBuf;
 use ts_rs::TS;
 
+/// The MCP server sets this environment variable for the app
+pub const OPENED_BY_MCP: &str = "TYPESLAYER_OPENED_BY_MCP";
+
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -14,6 +17,8 @@ pub struct EventAppStartedSuccessData {
     pub settings: Settings,
     pub source_history: SourceHistory,
     pub project_root: PathBuf,
+    /// An agent opened the app, through the MCP server
+    pub opened_by_mcp: bool,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -51,6 +56,7 @@ impl TypeSlayerEvent for EventAppStartedSuccess {
                 settings: Settings::default(),
                 source_history: SourceHistory::default(),
                 project_root: PathBuf::from("/path/to/project"),
+                opened_by_mcp: false,
             },
         }
     }
@@ -63,6 +69,7 @@ impl TypeSlayerEvent for EventAppStartedSuccess {
                 settings: app_data.settings.clone(),
                 source_history: app_data.cake.source_history.clone(),
                 project_root: app_data.project_root.clone(),
+                opened_by_mcp: std::env::var_os(OPENED_BY_MCP).is_some(),
             },
         }
     }

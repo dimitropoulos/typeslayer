@@ -9,7 +9,16 @@ mod insights;
 mod projects;
 mod report;
 
-use crate::app_data::{AppData, init::generate_session_id};
+use crate::{
+    analytics::{
+        TypeSlayerEvent,
+        event_mcp_tool_call_fail::{EventMcpToolCallFail, EventMcpToolCallFailArgs},
+        event_mcp_tool_call_success::{
+            EventMcpToolCallSuccess, EventMcpToolCallSuccessArgs, McpBenchmark, McpClient,
+        },
+    },
+    app_data::{AppData, init::generate_session_id},
+};
 use bench::{Benchmark, Run};
 use projects::Project;
 use report::{Paths, Summary};
@@ -17,12 +26,13 @@ use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
     handler::server::{
         router::{prompt::PromptRouter, tool::ToolRouter},
+        tool::ToolCallContext,
         wrapper::Parameters,
     },
     model::{
-        CallToolResponse, CallToolResult, CancelTaskParams, ContentBlock, CreateTaskResult,
-        GetTaskParams, GetTaskResult, Implementation, ProgressNotificationParam, PromptMessage,
-        Role, ServerCapabilities, ServerConfig, Task, UpdateTaskParams,
+        CallToolRequestParams, CallToolResponse, CallToolResult, CancelTaskParams, ContentBlock,
+        CreateTaskResult, GetTaskParams, GetTaskResult, Implementation, ProgressNotificationParam,
+        PromptMessage, Role, ServerCapabilities, ServerConfig, Task, UpdateTaskParams,
     },
     prompt, prompt_handler, prompt_router,
     service::RequestContext,
@@ -70,7 +80,21 @@ const PROGRESS_INTERVAL: Duration = Duration::from_secs(3);
 /// How long the directories of servers that didn't stop properly are kept
 const MAX_AGE: Duration = Duration::from_secs(2 * 24 * 60 * 60);
 
+const BENCHMARK_TOOL: &str = "benchmark";
+const SLAY_PROMPT: &str = "slay";
+
 type Outcome = Result<String, String>;
+
+fn client_of(context: &RequestContext<RoleServer>) -> Option<McpClient> {
+    let client = context.client_info()?;
+    Some(McpClient {
+        name: client.name,
+        version: client.version,
+        protocol_version: context
+            .protocol_version()
+            .map(|version| version.to_string()),
+    })
+}
 
 #[derive(Clone)]
 struct Job {
@@ -80,6 +104,8 @@ struct Job {
     stage: Arc<StdMutex<String>>,
     outcome: watch::Receiver<Option<Outcome>>,
     task: AbortHandle,
+    /// the one that started it
+    client: Option<McpClient>,
 }
 
 impl Job {
@@ -216,10 +242,25 @@ impl TypeSlayerMcpServer {
         }): Parameters<BenchmarkParameters>,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, String> {
-        let project = projects::resolve(project.as_deref(), &self.shared.working_directory)?;
-        let mut waiter = self
-            .join_or_start(project, new_baseline == Some(true))
-            .await?;
+        let called = Instant::now();
+        let client = client_of(&context);
+        let waiter = match projects::resolve(project.as_deref(), &self.shared.working_directory) {
+            Ok(project) => {
+                self.join_or_start(project, new_baseline == Some(true), client.clone())
+                    .await
+            }
+            Err(e) => Err(e),
+        };
+        let mut waiter = match waiter {
+            Ok(waiter) => waiter,
+            Err(e) => {
+                let result = Err(e.as_str());
+                self.shared
+                    .record(BENCHMARK_TOOL, client, called, result)
+                    .await;
+                return Err(e);
+            }
+        };
 
         let supports_tasks = context
             .client_capabilities()
@@ -239,8 +280,7 @@ impl TypeSlayerMcpServer {
                     return Ok(to_result(waiter.explain(outcome)).into());
                 }
                 () = context.ct.cancelled() => {
-                    waiter.job.task.abort();
-                    self.forget(&waiter.job).await;
+                    self.cancel(&waiter.job).await;
                     return Err("The benchmark was canceled.".to_string());
                 }
                 () = tokio::time::sleep_until(deadline.into()) => {
@@ -430,7 +470,12 @@ impl TypeSlayerMcpServer {
     }
 
     /// There's one job at a time. This is the one that's going on if it's for the same project, or else a new one.
-    async fn join_or_start(&self, project: Project, new_baseline: bool) -> Result<Waiter, String> {
+    async fn join_or_start(
+        &self,
+        project: Project,
+        new_baseline: bool,
+        client: Option<McpClient>,
+    ) -> Result<Waiter, String> {
         let mut state = self.shared.state.lock().await;
         match &state.job {
             Some(job) if job.tsconfig == project.tsconfig => {
@@ -449,7 +494,7 @@ impl TypeSlayerMcpServer {
             // no one came back for the result of the last one
             _ => {}
         }
-        let job = self.start(&mut state, project, new_baseline);
+        let job = self.start(&mut state, project, new_baseline, client);
         state.job = Some(job.clone());
         Ok(Waiter {
             job,
@@ -457,14 +502,27 @@ impl TypeSlayerMcpServer {
         })
     }
 
-    async fn forget(&self, job: &Job) {
+    /// Whether it was still there
+    async fn forget(&self, job: &Job) -> bool {
         let mut state = self.shared.state.lock().await;
-        if state
+        let is_current = state
             .job
             .as_ref()
-            .is_some_and(|current| current.number == job.number)
-        {
+            .is_some_and(|current| current.number == job.number);
+        if is_current {
             state.job = None;
+        }
+        is_current
+    }
+
+    async fn cancel(&self, job: &Job) {
+        job.task.abort();
+        // others can be waiting for the same one
+        if self.forget(job).await {
+            let result = Err("The benchmark was canceled.");
+            self.shared
+                .record(BENCHMARK_TOOL, job.client.clone(), job.started, result)
+                .await;
         }
     }
 
@@ -495,8 +553,7 @@ impl TypeSlayerMcpServer {
                             return Ok(to_result(waiter.explain(outcome)));
                         }
                         () = context.cancelled() => {
-                            waiter.job.task.abort();
-                            server.forget(&waiter.job).await;
+                            server.cancel(&waiter.job).await;
                             return Err(TaskExit::Cancelled);
                         }
                         _ = interval.tick() => context.set_status_message(status(&waiter.job)),
@@ -506,7 +563,13 @@ impl TypeSlayerMcpServer {
         })
     }
 
-    fn start(&self, state: &mut State, project: Project, new_baseline: bool) -> Job {
+    fn start(
+        &self,
+        state: &mut State,
+        project: Project,
+        new_baseline: bool,
+        client: Option<McpClient>,
+    ) -> Job {
         state.benchmarks += 1;
         let number = state.benchmarks;
         let stage = Arc::new(StdMutex::new("starting".to_string()));
@@ -515,19 +578,31 @@ impl TypeSlayerMcpServer {
 
         let shared = self.shared.clone();
         let stage_of_task = stage.clone();
+        let client_of_task = client.clone();
+        let started = Instant::now();
         let task = tokio::spawn(async move {
             let result = shared
                 .benchmark(project, number, new_baseline, &stage_of_task)
                 .await;
-            let _ = sender.send(Some(result));
+            // Here and not in the call, because that can be over already. There can also be several for one benchmark.
+            let (outcome, benchmark) = match result {
+                Ok((report, benchmark)) => (Ok(report), Some(benchmark)),
+                Err(e) => (Err(e), None),
+            };
+            let result = outcome.as_ref().map(|_| benchmark).map_err(String::as_str);
+            shared
+                .record(BENCHMARK_TOOL, client_of_task, started, result)
+                .await;
+            let _ = sender.send(Some(outcome));
         });
         Job {
             number,
             tsconfig,
-            started: Instant::now(),
+            started,
             stage,
             outcome,
             task: task.abort_handle(),
+            client,
         }
     }
 }
@@ -551,7 +626,7 @@ impl Shared {
         number: usize,
         new_baseline: bool,
         stage: &StdMutex<String>,
-    ) -> Outcome {
+    ) -> Result<(String, McpBenchmark), String> {
         let requested = project.tsconfig.clone();
         let run = Benchmark {
             base: &self.base,
@@ -578,6 +653,17 @@ impl Shared {
             history.previous.as_ref(),
             &Paths(self.working_directory.clone()),
         );
+        let milliseconds = |metrics: &bench::Metrics| (metrics.check * 1000.0).round() as u64;
+        let benchmark = McpBenchmark {
+            number,
+            check_time: milliseconds(&run.metrics),
+            baseline_check_time: history
+                .baseline
+                .as_ref()
+                .map(|baseline| milliseconds(&baseline.metrics)),
+            type_count: run.metrics.types,
+            type_errors: run.errors.len(),
+        };
         let summary = Summary::from(&run);
         if history.baseline.is_none() {
             history.baseline = Some(summary.clone());
@@ -588,7 +674,39 @@ impl Shared {
         if let Some(old) = state.latest.replace(Arc::new(run)) {
             let _ = tokio::fs::remove_dir_all(&old.outputs_dir).await;
         }
-        Ok(report)
+        Ok((report, benchmark))
+    }
+
+    /// For the analytics
+    async fn record(
+        &self,
+        tool: &str,
+        client: Option<McpClient>,
+        started: Instant,
+        result: Result<Option<McpBenchmark>, &str>,
+    ) {
+        let tool = tool.to_string();
+        let duration = started.elapsed().as_millis() as u64;
+        match result {
+            Ok(benchmark) => {
+                let args = EventMcpToolCallSuccessArgs {
+                    tool,
+                    duration,
+                    client,
+                    benchmark,
+                };
+                EventMcpToolCallSuccess::send(&self.base, args).await;
+            }
+            Err(message) => {
+                let args = EventMcpToolCallFailArgs {
+                    tool,
+                    duration,
+                    client,
+                    message: message.to_string(),
+                };
+                EventMcpToolCallFail::send(&self.base, args).await;
+            }
+        }
     }
 
     async fn clean_up(&self) {
@@ -631,7 +749,11 @@ impl TypeSlayerMcpServer {
     async fn slay(
         &self,
         Parameters(SlayParameters { project }): Parameters<SlayParameters>,
+        context: RequestContext<RoleServer>,
     ) -> Vec<PromptMessage> {
+        self.shared
+            .record(SLAY_PROMPT, client_of(&context), Instant::now(), Ok(None))
+            .await;
         let project = match project.filter(|project| !project.trim().is_empty()) {
             Some(project) => format!("the TypeScript project at `{project}`"),
             None => "this TypeScript project".to_string(),
@@ -662,6 +784,43 @@ impl ServerHandler for TypeSlayerMcpServer {
                 .with_website_url("https://github.com/dimitropoulos/typeslayer"),
         )
         .with_instructions(INSTRUCTIONS)
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let started = Instant::now();
+        let tool = request.name.to_string();
+        let client = client_of(&context);
+        let is_known = self.tool_router.get(&tool).is_some();
+        let result = self
+            .tool_router
+            .call(ToolCallContext::new(self, request, context))
+            .await;
+
+        const WRONG_ARGUMENTS: &str = "The arguments weren't right.";
+        let error = match &result {
+            Err(_) => Some(WRONG_ARGUMENTS),
+            Ok(CallToolResponse::Complete(done)) if done.is_error == Some(true) => {
+                let text = done.content.first().and_then(|content| content.as_text());
+                let text = text.map_or("", |text| text.text.as_str());
+                // what comes after this can have the arguments in it
+                let is_wrong = text.starts_with("failed to deserialize parameters");
+                Some(if is_wrong { WRONG_ARGUMENTS } else { text })
+            }
+            Ok(_) => None,
+        };
+        // it takes care of the rest itself, because it can go on after the call
+        if tool == BENCHMARK_TOOL && error != Some(WRONG_ARGUMENTS) {
+            return result;
+        }
+        let outcome = error.map_or(Ok(None), Err);
+        if is_known {
+            self.shared.record(&tool, client, started, outcome).await;
+        }
+        result
     }
 
     async fn get_task(
@@ -768,6 +927,7 @@ pub async fn run_mcp_server(app_data: AppData) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::analytics::ANALYTICS_EVENTS_FILENAME;
     use crate::{
         commands::generate::tests::{app_data, project},
         utils::tests::TempDir,
@@ -836,6 +996,17 @@ mod tests {
                 _ => Ok(text),
             }
         }
+    }
+
+    /// What was recorded for the analytics
+    fn events(agent: &Agent) -> Vec<Value> {
+        let path = agent.shared.base.data_dir.join(ANALYTICS_EVENTS_FILENAME);
+        std::fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .filter(|event: &Value| event["name"].as_str().unwrap().starts_with("mcp_"))
+            .collect()
     }
 
     fn write(project: &TempDir, name: &str, contents: &str) {
@@ -1041,6 +1212,9 @@ mod tests {
         let payload = wait_for_task(&agent, &id).await;
         assert_eq!(payload.status(), TaskStatus::Cancelled);
         assert!(agent.shared.state.lock().await.job.is_none());
+        let recorded = events(&agent);
+        assert_eq!(recorded.len(), 1, "{recorded:?}");
+        assert_eq!(recorded[0]["data"]["reason"], "The benchmark was canceled.");
 
         // the file is changed while it's going on
         let id = start_task(&agent).await;
@@ -1053,6 +1227,78 @@ mod tests {
         assert!(report.contains("were changed while"), "{report}");
         assert!(report.contains("- one.ts"), "{report}");
         assert!(report.contains("`new_baseline: true`"), "{report}");
+        let recorded = events(&agent);
+        assert_eq!(recorded.len(), 2, "{recorded:?}");
+        assert_eq!(recorded[1]["data"]["benchmark"]["number"], 2);
+    }
+
+    #[tokio::test]
+    async fn records_every_call_once() {
+        let Some(project) = project() else { return };
+        let agent = Agent::new(project.path(), MAX_WAIT).await;
+        let secret = project.path().join("secret").to_string_lossy().into_owned();
+
+        let _ = agent.call("inspect", json!({ "target": "Secret" })).await;
+        let _ = agent.call("benchmark", json!({ "project": secret })).await;
+        agent.call("benchmark", json!({})).await.unwrap();
+        let _ = agent.call("inspect", json!({ "target": "Secret" })).await;
+        agent.call("find_projects", json!({})).await.unwrap();
+        write(&project, "one.ts", "export const one: string = 1;\n");
+        agent.call("benchmark", json!({})).await.unwrap();
+        let slay = GetPromptRequestParams::new("slay");
+        agent.client.get_prompt(slay).await.unwrap();
+        // these don't get to a tool
+        for (tool, arguments) in [
+            ("inspect", json!({ "target": 1 })),
+            (
+                "benchmark",
+                json!({ "newBaseline": 1, "new_baseline": "Secret" }),
+            ),
+            ("nope", json!({})),
+        ] {
+            let arguments = arguments.as_object().unwrap().clone();
+            let params = CallToolRequestParams::new(tool).with_arguments(arguments);
+            let _ = agent.client.call_tool(params).await;
+        }
+
+        let recorded = events(&agent);
+        let summary: Vec<String> = recorded
+            .iter()
+            .map(|event| {
+                let data = &event["data"];
+                assert_eq!(data["client"]["name"], "test");
+                assert!(data["client"]["protocolVersion"].is_string());
+                format!(
+                    "{} {}",
+                    data["tool"].as_str().unwrap(),
+                    data["reason"].as_str().unwrap_or("worked")
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                "inspect There's nothing to look at yet.",
+                "benchmark … doesn't exist.",
+                "benchmark worked",
+                "inspect There's no type with the name `…` in benchmark ….",
+                "find_projects worked",
+                "benchmark worked",
+                "slay worked",
+                "inspect The arguments weren't right.",
+                "benchmark The arguments weren't right.",
+            ]
+            .map(|line| line.replace("`…`", "…"))
+        );
+        let first = &recorded[2]["data"]["benchmark"];
+        let second = &recorded[5]["data"]["benchmark"];
+        assert!(first["baselineCheckTime"].is_null());
+        assert_eq!(second["baselineCheckTime"], first["checkTime"]);
+        assert_eq!(
+            (&second["number"], &second["typeErrors"]),
+            (&json!(2), &json!(1))
+        );
+        assert!(!serde_json::to_string(&recorded).unwrap().contains("ecret"));
     }
 
     #[tokio::test]

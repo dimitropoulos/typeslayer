@@ -6,6 +6,8 @@ use crate::{
         event_app_started_success::EventAppStartedSuccess,
         event_generate_trace_fail::EventGenerateTraceFail,
         event_generate_trace_success::EventGenerateTraceSuccess,
+        event_mcp_tool_call_fail::EventMcpToolCallFail,
+        event_mcp_tool_call_success::EventMcpToolCallSuccess,
         event_type_graph_fail::EventTypeGraphFail, event_type_graph_success::EventTypeGraphSuccess,
     },
     app_data::AppData,
@@ -197,6 +199,11 @@ pub async fn get_analytics_consent(
             "Type Graph".to_string(),
             get_event_info::<EventTypeGraphSuccess>(enabled_events),
             get_event_info::<EventTypeGraphFail>(enabled_events),
+        ),
+        (
+            "MCP Tool Call".to_string(),
+            get_event_info::<EventMcpToolCallSuccess>(enabled_events),
+            get_event_info::<EventMcpToolCallFail>(enabled_events),
         ),
     ];
 

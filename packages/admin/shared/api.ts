@@ -9,6 +9,8 @@ export const EVENT_NAMES = [
   "analyze_trace_fail",
   "type_graph_success",
   "type_graph_fail",
+  "mcp_tool_call_success",
+  "mcp_tool_call_fail",
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 
@@ -20,6 +22,13 @@ export type Range = (typeof RANGES)[number];
 
 export const isRange = (range: unknown): range is Range =>
   (RANGES as readonly unknown[]).includes(range);
+
+/** Where TypeSlayer was used: in its window, or by an agent */
+export const SOURCES = ["GUI", "MCP"] as const;
+export type Source = (typeof SOURCES)[number];
+
+export const isSource = (source: unknown): source is Source =>
+  (SOURCES as readonly unknown[]).includes(source);
 
 /** Owners can also add and remove people */
 export const ROLES = ["viewer", "owner"] as const;
@@ -78,6 +87,8 @@ interface EventBase {
 }
 
 export interface EventSummary extends EventBase {
+  /** only for MCP tool calls */
+  tool: string | null;
   packageManager: string | null;
   projectRoot: string | null;
   /** TypeSlayer had no settings file yet */
@@ -93,7 +104,7 @@ export interface EventsResponse {
 export interface EventDetail extends EventBase {
   data: unknown;
   /** everything from the same session, oldest first, including this event */
-  session: Pick<EventBase, "id" | "name" | "timestamp">[];
+  session: Pick<EventSummary, "id" | "name" | "timestamp" | "tool">[];
 }
 
 export interface Bucket<K extends string> {
@@ -134,22 +145,56 @@ export interface BigOne {
   value: number;
 }
 
-export interface OverviewStats {
+export interface Usage {
+  /** every time that it started, even if nothing happened after that */
   launches: number;
+  /** sessions where something was done: a trace, a graph, a tool call, … */
+  used: number;
+  /** projects of the sessions where something was done */
   projects: number;
-  /** the same numbers for the equally long time before that */
-  previous: { launches: number; projects: number } | null;
-  launchesOverTime: Series<"GUI" | "MCP">;
-  generateTrace: Outcomes;
+  traces: Outcomes;
+}
+
+export interface OverviewStats {
+  usage: Record<Source, Usage>;
+  /** `used` for the equally long time before that */
+  previouslyUsed: Record<Source, number> | null;
+  /** sessions where something was done */
+  usedOverTime: Series<Source>;
   analyzeTrace: Outcomes;
   typeGraph: Outcomes;
+  toolCalls: Outcomes;
+}
+
+export interface McpStats {
+  launches: number;
+  /** sessions with a tool call or a trace */
+  used: number;
+  /** of the tool calls. Using the `slay` prompt counts as one too. */
+  outcomes: Outcomes;
+  overTime: Series<Outcome>;
+  failures: FailureKind[];
+  tools: ({ label: string } & Outcomes)[];
+  /** sessions with each client */
+  clients: Tally[];
+  benchmarkDuration: Spread | null;
+  /** sessions that benchmarked a project again after the first time */
+  compared: {
+    sessions: number;
+    /** the last benchmark took less time than the first, by more than what could be a coincidence */
+    faster: number;
+    /** how much less time it took in those, from 0 to 1 */
+    medianGain: number | null;
+  };
 }
 
 export interface AppStartedStats {
-  launches: Record<"GUI" | "MCP", number>;
+  launches: Record<Source, number>;
+  /** app launches that an agent asked for */
+  openedByMcp: number;
   projects: number;
   firstOpens: number;
-  overTime: Series<"GUI" | "MCP">;
+  overTime: Series<Source>;
   /** in all of these a project counts once, with its latest launch */
   platforms: Tally[];
   versions: Tally[];
@@ -199,5 +244,6 @@ export interface StatsByPage {
   "generate-trace": GenerateTraceStats;
   "analyze-trace": AnalyzeTraceStats;
   "type-graph": TypeGraphStats;
+  mcp: McpStats;
 }
 export type StatsPage = keyof StatsByPage;

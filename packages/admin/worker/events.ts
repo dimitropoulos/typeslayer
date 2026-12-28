@@ -40,7 +40,8 @@ export const listEvents = async (
     where.push(`instr(lower(
       id || ' ' || session_id || ' ' || coalesce(platform, '') || ' v' || coalesce(version, '') || ' ' ||
       coalesce(mode, '') || ' ' || coalesce(data ->> '$.projectRoot', '') || ' ' ||
-      coalesce(data ->> '$.packageManager', '')
+      coalesce(data ->> '$.packageManager', '') || ' ' || coalesce(data ->> '$.tool', '') || ' ' ||
+      coalesce(data ->> '$.client.name', '')
     ), ?) > 0`);
     params.push(text);
   }
@@ -48,6 +49,7 @@ export const listEvents = async (
   const { results } = await env.DB.prepare(
     `SELECT id, name, session_id AS sessionId, timestamp, version, platform, mode,
        data ->> '$.packageManager' AS packageManager,
+       data ->> '$.tool' AS tool,
        -- not every kind has it, but another one from the same session does
        coalesce(data ->> '$.projectRoot', (
          SELECT others.data ->> '$.projectRoot' FROM events AS others
@@ -100,7 +102,7 @@ export const getEvent = async (
   }
 
   const { results: session } = await env.DB.prepare(
-    "SELECT id, name, timestamp FROM events WHERE session_id = ? ORDER BY timestamp, id LIMIT 100",
+    "SELECT id, name, timestamp, data ->> '$.tool' AS tool FROM events WHERE session_id = ? ORDER BY timestamp, id LIMIT 100",
   )
     .bind(event.sessionId)
     .all<EventDetail["session"][number]>();

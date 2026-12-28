@@ -38,4 +38,11 @@ impl EventMetadata {
             mode: AppMode::GUI,
         }
     }
+
+    pub fn mcp_example() -> Self {
+        Self {
+            mode: AppMode::MCP,
+            ..Self::example()
+        }
+    }
 }

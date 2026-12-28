@@ -32,7 +32,9 @@ import { NotFoundPage } from "./not-found";
 
 const EventRow = ({ event }: { event: EventSummary }) => {
   const { id, name, timestamp, platform, packageManager, version } = event;
-  const project = event.projectRoot ? baseName(event.projectRoot) : null;
+  const project = event.projectRoot
+    ? baseName(event.projectRoot)
+    : event.sessionId;
   return (
     <ListItemLink
       to="/events/$name/$id"
@@ -48,7 +50,9 @@ const EventRow = ({ event }: { event: EventSummary }) => {
             direction="row"
             sx={{ gap: 1, justifyContent: "space-between" }}
           >
-            <Typography noWrap>{project ?? event.sessionId}</Typography>
+            <Typography noWrap>
+              {event.tool ? `${event.tool} · ${project}` : project}
+            </Typography>
             <Typography
               variant="body2"
               color="textSecondary"
