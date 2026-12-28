@@ -25,8 +25,8 @@ export type EventByName = {
   [E in Event as E["name"]]: E;
 };
 
-const API_ORIGIN =
-  import.meta.env.VITE_ADMIN_API_ORIGIN ?? "http://127.0.0.1:8787";
+/** By default it's the same Worker that serves this site */
+const API_ORIGIN = import.meta.env.VITE_ADMIN_API_ORIGIN ?? "";
 
 interface ExtraD1Columns {
   id: number;

@@ -4,7 +4,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build", "@typeslayer/internal#gen:rust-types"],
-      "outputs": ["dist/**", "build/**", ".vite/**"]
+      "outputs": ["dist/**", "build/**", ".vite/**", ".cloudflare/output/**"]
     },
     "typecheck": {
       "dependsOn": ["^typecheck"],
