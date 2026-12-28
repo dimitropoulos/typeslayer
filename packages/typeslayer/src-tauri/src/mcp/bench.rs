@@ -10,7 +10,9 @@ use crate::{
     app_data::AppData,
     commands::generate::{run_generate_trace, validate_types_and_trace_async},
     process_controller::{CommandOutput, ProcessController},
-    validate::{trace_json::TraceEvent, types_json::TypesJsonSchema},
+    validate::{
+        compiler_outputs::has_compiler_outputs, trace_json::TraceEvent, types_json::TypesJsonSchema,
+    },
 };
 use regex::Regex;
 use std::{
@@ -248,8 +250,19 @@ async fn trace(app: &AppData, controller: &ProcessController) -> Result<Traced, 
             stdout,
             duration: started.elapsed(),
         }),
-        _ => {
-            let explanation = explain_failure(&stdout, &stderr, status.code());
+        (metrics, normalized) => {
+            let explanation = match normalized {
+                // what the compiler printed doesn't explain this, because it did its part
+                Err(e) if metrics.is_some() && has_compiler_outputs(&app.outputs_dir()) => {
+                    format!(
+                        "The compiler finished, but TypeSlayer couldn't process its files. Try it again.\n\n```\n{e}\n```"
+                    )
+                }
+                Err(e) if metrics.is_some() => {
+                    explain_failure(&stdout, &format!("{stderr}\n{e}"), status.code())
+                }
+                _ => explain_failure(&stdout, &stderr, status.code()),
+            };
             EventGenerateTraceFail::send(
                 app,
                 EventGenerateTraceFailArgs {

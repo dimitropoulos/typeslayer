@@ -15,12 +15,42 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::{
     collections::BTreeMap,
-    fs,
+    fs, io,
     path::{Path, PathBuf},
     sync::OnceLock,
+    thread,
+    time::{Duration, Instant},
 };
 
 const LEGEND_JSON_FILENAME: &str = "legend.json";
+
+/// How long to wait for another program to let go of a file
+const MAX_FILE_WAIT: Duration = Duration::from_secs(5);
+
+/// On Windows a file can't be replaced or removed while something else has it open, and a virus scanner or the search
+/// index does that with files that were just written. They're done soon, so try it again.
+fn when_not_in_use<T>(mut change: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let deadline = Instant::now() + MAX_FILE_WAIT;
+    loop {
+        match change() {
+            Err(e) if is_in_use(&e) && Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(50));
+            }
+            result => return result,
+        }
+    }
+}
+
+fn is_in_use(error: &io::Error) -> bool {
+    const ACCESS_DENIED: i32 = 5;
+    const SHARING_VIOLATION: i32 = 32;
+    const LOCK_VIOLATION: i32 = 33;
+    cfg!(windows)
+        && matches!(
+            error.raw_os_error(),
+            Some(ACCESS_DENIED | SHARING_VIOLATION | LOCK_VIOLATION)
+        )
+}
 
 #[derive(Debug)]
 pub struct Outputs {
@@ -97,7 +127,8 @@ pub fn remove_compiler_outputs(dir: &Path) -> Result<(), String> {
         paths.push(legend);
     }
     for path in paths {
-        fs::remove_file(&path).map_err(|e| format!("Failed to remove {path:?}: {e}"))?;
+        when_not_in_use(|| fs::remove_file(&path))
+            .map_err(|e| format!("Failed to remove {path:?}: {e}"))?;
     }
     Ok(())
 }
@@ -153,7 +184,8 @@ pub async fn load_compiler_outputs(
 pub fn normalize_compiler_outputs(dir: &Path) -> Result<(), String> {
     let write = |filename: &str, contents: &[u8]| {
         let path = dir.join(filename);
-        fs::write(&path, contents).map_err(|e| format!("Failed to write {path:?}: {e}"))
+        when_not_in_use(|| fs::write(&path, contents))
+            .map_err(|e| format!("Failed to write {path:?}: {e}"))
     };
 
     let types_files = find_types_files(dir)?;
@@ -162,7 +194,7 @@ pub fn normalize_compiler_outputs(dir: &Path) -> Result<(), String> {
         1 => {
             // these files can get huge, so don't read them if there's nothing to change
             for path in types_files.values() {
-                fs::rename(path, dir.join(TYPES_JSON_FILENAME))
+                when_not_in_use(|| fs::rename(path, dir.join(TYPES_JSON_FILENAME)))
                     .map_err(|e| format!("Failed to rename {path:?}: {e}"))?;
             }
         }
@@ -406,6 +438,40 @@ mod tests {
         write(&dir, "legend.json", json!([{ "checkerId": 0 }]));
         normalize_compiler_outputs(dir.path()).unwrap();
 
+        assert_eq!(filenames(&dir), ["trace.json", "types.json"]);
+        assert_eq!(read(&dir, "types.json").as_array().unwrap().len(), 2);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn waits_for_files_that_are_in_use() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+
+        let dir = two_checkers();
+        write(&dir, "legend.json", json!([{ "checkerId": 0 }]));
+        write(&dir, "types.json", json!(["from an earlier run"]));
+        let open = |name: &str| {
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ)
+                .open(dir.path().join(name))
+                .unwrap()
+        };
+        let files = [open("types.json"), open("legend.json")];
+        // this is what goes wrong without waiting
+        let error = fs::rename(
+            dir.path().join("types_0.json"),
+            dir.path().join("types.json"),
+        );
+        assert!(is_in_use(&error.unwrap_err()));
+
+        let scanner = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(300));
+            drop(files);
+        });
+        normalize_compiler_outputs(dir.path()).unwrap();
+        scanner.join().unwrap();
         assert_eq!(filenames(&dir), ["trace.json", "types.json"]);
         assert_eq!(read(&dir, "types.json").as_array().unwrap().len(), 2);
     }
