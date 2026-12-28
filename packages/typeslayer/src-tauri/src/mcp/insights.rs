@@ -43,6 +43,7 @@ pub struct FileCost {
 #[derive(Debug, Clone)]
 pub struct HotCode {
     pub place: Place,
+    pub end_line: usize,
     pub ms: f64,
     /// the slowest comparison of types that it took
     pub comparison: Option<(usize, usize, f64)>,
@@ -80,6 +81,12 @@ pub struct DepthLimit {
 /// What the types without a name of their own are a part of, by where they're declared
 #[derive(Debug, Clone, Default)]
 pub struct Names(HashMap<(String, usize), String>);
+
+impl Names {
+    pub fn at(&self, path: &str, line: usize) -> Option<&str> {
+        self.0.get(&(path.to_string(), line)).map(String::as_str)
+    }
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Insights {
@@ -144,13 +151,12 @@ impl SourceFiles {
     fn line_at(&mut self, path: &str, position: usize) -> Option<usize> {
         let text = self.get(path)?;
         let start = skip_trivia(text, position)?;
-        Some(
-            text.as_bytes()[..start]
-                .iter()
-                .filter(|b| **b == b'\n')
-                .count()
-                + 1,
-        )
+        self.line_of(path, start)
+    }
+
+    fn line_of(&mut self, path: &str, position: usize) -> Option<usize> {
+        let before = self.get(path)?.as_bytes().get(..position)?;
+        Some(before.iter().filter(|b| **b == b'\n').count() + 1)
     }
 
     /// The code on a line, shortened to something that's nice to read
@@ -207,12 +213,13 @@ impl Span<'_> {
         self.thread == other.thread && self.start <= other.start && self.end >= other.end
     }
 
-    fn code(&self) -> Option<(&str, usize)> {
+    /// The file, and where it starts and ends in there
+    fn code(&self) -> Option<(&str, usize, usize)> {
         match self.event {
             TraceEvent::CheckExpression { args, .. }
             | TraceEvent::CheckVariableDeclaration { args, .. }
             | TraceEvent::CheckDeferredNode { args, .. } => {
-                Some((args.path.as_str(), args.pos as usize))
+                Some((args.path.as_str(), args.pos as usize, args.end as usize))
             }
             _ => None,
         }
@@ -289,10 +296,11 @@ fn find_hot_code(trace: &[TraceEvent], sources: &mut SourceFiles) -> Vec<HotCode
             .filter_map(|span| span.comparison().map(|(a, b)| (a, b, span.ms())))
             .max_by(|a, b| a.2.total_cmp(&b.2));
 
-        let Some((path, position)) = hot.code() else {
+        let Some((path, position, end)) = hot.code() else {
             continue;
         };
         let line = sources.line_at(path, position).unwrap_or(0);
+        let end_line = sources.line_of(path, end).unwrap_or(line).max(line);
         let entry = by_place
             .entry((path.to_string(), line))
             .or_insert_with(|| HotCode {
@@ -300,9 +308,11 @@ fn find_hot_code(trace: &[TraceEvent], sources: &mut SourceFiles) -> Vec<HotCode
                     path: path.to_string(),
                     line,
                 },
+                end_line,
                 ms: 0.0,
                 comparison: None,
             });
+        entry.end_line = entry.end_line.max(end_line);
         entry.ms += outermost.ms();
         if comparison.map_or(0.0, |c| c.2) > entry.comparison.map_or(0.0, |c| c.2) {
             entry.comparison = comparison;

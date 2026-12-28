@@ -14,17 +14,19 @@ use bench::{Benchmark, Run};
 use projects::Project;
 use report::{Paths, Summary};
 use rmcp::{
-    ServerHandler, ServiceExt,
+    ErrorData, RoleServer, ServerHandler, ServiceExt,
     handler::server::{
         router::{prompt::PromptRouter, tool::ToolRouter},
         wrapper::Parameters,
     },
     model::{
-        Implementation, ProgressNotificationParam, PromptMessage, Role, ServerCapabilities,
-        ServerConfig,
+        CallToolResponse, CallToolResult, CancelTaskParams, ContentBlock, CreateTaskResult,
+        GetTaskParams, GetTaskResult, Implementation, ProgressNotificationParam, PromptMessage,
+        Role, ServerCapabilities, ServerConfig, Task, UpdateTaskParams,
     },
     prompt, prompt_handler, prompt_router,
     service::RequestContext,
+    task_manager::{TaskExit, TaskManager, TaskOptions},
     tool, tool_handler, tool_router,
     transport::stdio,
 };
@@ -50,8 +52,8 @@ TypeSlayer finds out why TypeScript type checking is slow (in `tsc`, CI, or the 
 
 How to fix a slow project:
 1. Call `benchmark`. It runs the project's own TypeScript, so nothing has to be prepared. The first one is the baseline. The report says where the time goes and what the likely causes are.
-2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect_type` and `inspect_file` give more detail.
-3. Make one change at a time, and call `benchmark` again. It compares with the baseline: time, the number of types and instantiations, and new type errors. Undo what doesn't help.
+2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type.
+3. Make one change at a time, and call `benchmark` again. It compares with the baseline: time, the number of types and instantiations, and new type errors. Undo what doesn't help. Never change files while a benchmark is going on, because that makes it useless.
 4. Stop when it's fast enough or when what's left is evenly spread out. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
 
 Don't trade correctness for speed: no `any`, `@ts-ignore`, `skipLibCheck`, or leaving out files, unless the user agrees to it.";
@@ -59,6 +61,10 @@ Don't trade correctness for speed: no `any`, `@ts-ignore`, `skipLibCheck`, or le
 /// Some clients give up on a tool after a minute. A benchmark that takes longer goes on in the background, and the next
 /// call waits for it again.
 const MAX_WAIT: Duration = Duration::from_secs(45);
+/// With a client that supports tasks nothing has to be asked again. Most benchmarks are done before this, and it's easier
+/// for an agent to get the result right away.
+const MAX_WAIT_BEFORE_TASK: Duration = Duration::from_secs(10);
+const TASK_POLL_INTERVAL_MS: u64 = 2000;
 const PROGRESS_INTERVAL: Duration = Duration::from_secs(3);
 
 /// How long the directories of servers that didn't stop properly are kept
@@ -66,12 +72,61 @@ const MAX_AGE: Duration = Duration::from_secs(2 * 24 * 60 * 60);
 
 type Outcome = Result<String, String>;
 
+#[derive(Clone)]
 struct Job {
+    number: usize,
     tsconfig: PathBuf,
     started: Instant,
     stage: Arc<StdMutex<String>>,
     outcome: watch::Receiver<Option<Outcome>>,
     task: AbortHandle,
+}
+
+impl Job {
+    fn seconds(&self) -> f64 {
+        self.started.elapsed().as_secs_f64()
+    }
+
+    fn stage(&self) -> String {
+        self.stage
+            .lock()
+            .map(|stage| stage.clone())
+            .unwrap_or_default()
+    }
+
+    /// Waits until there's a result. A copy of it, because a reference would keep the benchmark from writing it.
+    async fn finished(&mut self) -> Outcome {
+        match self.outcome.wait_for(Option::is_some).await {
+            Ok(outcome) => outcome.clone().expect("to have waited for it"),
+            Err(_) => Err("The benchmark was stopped.".to_string()),
+        }
+    }
+}
+
+/// A call that waits for a job
+struct Waiter {
+    job: Job,
+    /// whether it's the one that started the job
+    is_first: bool,
+}
+
+impl Waiter {
+    fn explain(&self, outcome: Outcome) -> Outcome {
+        match outcome {
+            Ok(report) if !self.is_first => Ok(format!(
+                "This is the benchmark that you were waiting for. It was started {:.0} seconds ago, so it doesn't include any changes from after that.\n\n{report}",
+                self.job.seconds()
+            )),
+            outcome => outcome,
+        }
+    }
+}
+
+fn to_result(outcome: Outcome) -> CallToolResult {
+    match outcome {
+        Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
+        Err(text) => CallToolResult::error(vec![ContentBlock::text(text)]),
+    }
 }
 
 #[derive(Default)]
@@ -97,12 +152,14 @@ struct Shared {
     /// for the outputs of this server, and nothing else
     directory: PathBuf,
     max_wait: Duration,
+    max_wait_before_task: Duration,
     state: Mutex<State>,
 }
 
 #[derive(Clone)]
 pub struct TypeSlayerMcpServer {
     shared: Arc<Shared>,
+    tasks: TaskManager,
     tool_router: ToolRouter<Self>,
     prompt_router: PromptRouter<Self>,
 }
@@ -124,15 +181,9 @@ struct FindProjectsParameters {
 }
 
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
-struct InspectFileParameters {
-    /// The path of a file in the project. Preferably absolute.
-    file: String,
-}
-
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
-struct InspectTypeParameters {
-    /// The name of a type as it's declared (without type arguments), or an id from the last benchmark
-    r#type: String,
+struct InspectParameters {
+    /// Anything from a report: the path of a file (`src/file.ts`), a line in one (`src/file.ts:12`), the name of a type as it's declared (`Props`), or the id of a type (`1234`)
+    target: String,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
@@ -146,6 +197,7 @@ impl TypeSlayerMcpServer {
     fn new(shared: Shared) -> Self {
         Self {
             shared: Arc::new(shared),
+            tasks: TaskManager::new(),
             tool_router: Self::tool_router(),
             prompt_router: Self::prompt_router(),
         }
@@ -153,7 +205,7 @@ impl TypeSlayerMcpServer {
 
     #[tool(
         title = "Benchmark a project",
-        description = "Type checks a TypeScript project with its own compiler, and reports how long that takes, which files, lines and comparisons are slow, and which type declarations are the likely cause, with their locations. Start here. Call it again after every change: it then compares with the first benchmark, including new type errors. Works with type errors in the project. Doesn't change any files in it. If it takes longer than 45 seconds it returns early, and calling it again with the same `project` waits for the rest.",
+        description = "Type checks a TypeScript project with its own compiler, and reports how long that takes, which files, lines and comparisons are slow, and which type declarations are the likely cause, with their locations. Start here. Call it again after every change: it then compares with the first benchmark, including new type errors. Works with type errors in the project. Doesn't change any files in it. Don't change the project until it's done. If it takes long it can return before that, and then it says how to get the result.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn benchmark(
@@ -162,73 +214,50 @@ impl TypeSlayerMcpServer {
             project,
             new_baseline,
         }): Parameters<BenchmarkParameters>,
-        context: RequestContext<rmcp::RoleServer>,
-    ) -> Outcome {
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, String> {
         let project = projects::resolve(project.as_deref(), &self.shared.working_directory)?;
-        let tsconfig = project.tsconfig.clone();
+        let mut waiter = self
+            .join_or_start(project, new_baseline == Some(true))
+            .await?;
 
-        let (mut outcome, stage, started, task, is_new) = {
-            let mut state = self.shared.state.lock().await;
-            let is_new = match &state.job {
-                None => true,
-                Some(job) if job.tsconfig == tsconfig => false,
-                // no one came back for the result of this one
-                Some(job) if job.outcome.borrow().is_some() => true,
-                Some(job) => {
-                    return Err(format!(
-                        "There's another benchmark going on, of {} ({:.0} seconds so far). Two at the same time would make each other slower. Call `benchmark` for that project to wait for it.",
-                        job.tsconfig.display(),
-                        job.started.elapsed().as_secs_f64()
-                    ));
-                }
-            };
-            if is_new {
-                state.job = Some(self.start(&mut state, project, new_baseline == Some(true)));
-            }
-            let job = state.job.as_ref().expect("a job to have been started");
-            (
-                job.outcome.clone(),
-                job.stage.clone(),
-                job.started,
-                job.task.clone(),
-                is_new,
-            )
-        };
-
+        let supports_tasks = context
+            .client_capabilities()
+            .is_some_and(|capabilities| capabilities.supports_tasks());
         let progress_token = context.meta.get_progress_token();
-        let deadline = Instant::now() + self.shared.max_wait;
+        let deadline = Instant::now()
+            + if supports_tasks {
+                self.shared.max_wait_before_task
+            } else {
+                self.shared.max_wait
+            };
         let mut interval = tokio::time::interval(PROGRESS_INTERVAL);
         loop {
             tokio::select! {
-                changed = finished(&mut outcome) => {
-                    let outcome = changed;
-                    self.forget_job(&tsconfig).await;
-                    return match outcome {
-                        Ok(report) if !is_new => Ok(format!(
-                            "This is the benchmark that you were waiting for. It was started {:.0} seconds ago, so it doesn't include any changes from after that.\n\n{report}",
-                            started.elapsed().as_secs_f64()
-                        )),
-                        outcome => outcome,
-                    };
+                outcome = waiter.job.finished() => {
+                    self.forget(&waiter.job).await;
+                    return Ok(to_result(waiter.explain(outcome)).into());
                 }
                 () = context.ct.cancelled() => {
-                    task.abort();
-                    self.forget_job(&tsconfig).await;
+                    waiter.job.task.abort();
+                    self.forget(&waiter.job).await;
                     return Err("The benchmark was canceled.".to_string());
                 }
                 () = tokio::time::sleep_until(deadline.into()) => {
-                    let stage = stage.lock().map(|stage| stage.clone()).unwrap_or_default();
-                    return Ok(format!(
-                        "The benchmark isn't done yet. It has been going for {:.0} seconds, and right now it's {stage}. It continues in the background: call `benchmark` with the same `project` to wait for the result. Don't change the project until then.",
-                        started.elapsed().as_secs_f64()
-                    ));
+                    if supports_tasks {
+                        return Ok(CallToolResponse::Task(CreateTaskResult::new(self.continue_as_task(waiter))));
+                    }
+                    return Ok(to_result(Ok(format!(
+                        "The benchmark isn't done yet. It has been going for {:.0} seconds, and right now it's {}. It continues in the background: call `benchmark` with the same `project` to wait for the result. Don't change the project until then.",
+                        waiter.job.seconds(),
+                        waiter.job.stage()
+                    ))).into());
                 }
                 _ = interval.tick() => {
                     let Some(token) = progress_token.clone() else { continue };
-                    let elapsed = started.elapsed().as_secs_f64();
-                    let stage = stage.lock().map(|stage| stage.clone()).unwrap_or_default();
+                    let elapsed = waiter.job.seconds();
                     let progress = ProgressNotificationParam::new(token, elapsed)
-                        .with_message(format!("{stage} ({elapsed:.0}s)"));
+                        .with_message(format!("{} ({elapsed:.0}s)", waiter.job.stage()));
                     let _ = context.peer.notify_progress(progress).await;
                 }
             }
@@ -356,42 +385,19 @@ impl TypeSlayerMcpServer {
     }
 
     #[tool(
-        title = "Inspect a file",
-        description = "Everything that the last benchmark knows about one file: how long it took, which lines in it are slow and which types they compare, and how many types its declarations made.",
+        title = "Inspect a file, line or type",
+        description = "What the last benchmark knows about one thing in its report. For a file: how long it took, which lines in it are slow, and how many types its declarations made. For a line: the slow code that it's a part of, which types that compares, and the type that's declared there. For a type: what it's made of, how many versions of it there are and with which type arguments, which other types use it, and which slow comparisons it's in.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn inspect_file(
+    async fn inspect(
         &self,
-        Parameters(InspectFileParameters { file }): Parameters<InspectFileParameters>,
-    ) -> Outcome {
-        let run = self.latest().await?;
-        // the compiler may have looked at it from another directory
-        let candidates = [
-            self.shared.working_directory.join(&file),
-            run.project.root.join(&file),
-        ];
-        let path = candidates
-            .iter()
-            .find(|path| path.is_file())
-            .ok_or_else(|| format!("{} doesn't exist.", candidates[0].display()))?
-            .components()
-            .collect::<PathBuf>();
-        let paths = Paths(self.shared.working_directory.clone());
-        blocking(move || report::inspect_file(&run, &path, &paths)).await
-    }
-
-    #[tool(
-        title = "Inspect a type",
-        description = "What a type from the last benchmark is made of, how many versions of it there are and with which type arguments, which other types use it, and which slow comparisons it's in.",
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn inspect_type(
-        &self,
-        Parameters(InspectTypeParameters { r#type: query }): Parameters<InspectTypeParameters>,
+        Parameters(InspectParameters { target }): Parameters<InspectParameters>,
     ) -> Outcome {
         let run = self.latest().await?;
         let paths = Paths(self.shared.working_directory.clone());
-        blocking(move || report::inspect_type(&run, &query, &paths)).await
+        tokio::task::spawn_blocking(move || report::inspect(&run, &target, &paths))
+            .await
+            .map_err(|e| e.to_string())?
     }
 
     #[tool(
@@ -423,15 +429,81 @@ impl TypeSlayerMcpServer {
             .ok_or_else(|| "There's nothing to look at yet. Call `benchmark` first.".to_string())
     }
 
-    async fn forget_job(&self, tsconfig: &Path) {
+    /// There's one job at a time. This is the one that's going on if it's for the same project, or else a new one.
+    async fn join_or_start(&self, project: Project, new_baseline: bool) -> Result<Waiter, String> {
+        let mut state = self.shared.state.lock().await;
+        match &state.job {
+            Some(job) if job.tsconfig == project.tsconfig => {
+                return Ok(Waiter {
+                    job: job.clone(),
+                    is_first: false,
+                });
+            }
+            Some(job) if job.outcome.borrow().is_none() => {
+                return Err(format!(
+                    "There's another benchmark going on, of {} ({:.0} seconds so far). Two at the same time would make each other slower. Wait for that one first.",
+                    job.tsconfig.display(),
+                    job.seconds()
+                ));
+            }
+            // no one came back for the result of the last one
+            _ => {}
+        }
+        let job = self.start(&mut state, project, new_baseline);
+        state.job = Some(job.clone());
+        Ok(Waiter {
+            job,
+            is_first: true,
+        })
+    }
+
+    async fn forget(&self, job: &Job) {
         let mut state = self.shared.state.lock().await;
         if state
             .job
             .as_ref()
-            .is_some_and(|job| job.tsconfig == tsconfig)
+            .is_some_and(|current| current.number == job.number)
         {
             state.job = None;
         }
+    }
+
+    /// From here on the client asks how it's going, and the agent can do something else.
+    fn continue_as_task(&self, mut waiter: Waiter) -> Task {
+        fn status(job: &Job) -> String {
+            format!(
+                "{} ({:.0}s). Don't change the project until it's done.",
+                job.stage(),
+                job.seconds()
+            )
+        }
+
+        let server = self.clone();
+        // there's no end to how long the results are kept, because they're small and this process stops with the session
+        let options = TaskOptions::new()
+            .with_ttl_ms(None)
+            .with_poll_interval_ms(TASK_POLL_INTERVAL_MS)
+            .with_status_message(status(&waiter.job));
+        self.tasks.spawn(options, move |context| {
+            Box::pin(async move {
+                let mut interval = tokio::time::interval(PROGRESS_INTERVAL);
+                loop {
+                    tokio::select! {
+                        outcome = waiter.job.finished() => {
+                            server.forget(&waiter.job).await;
+                            context.set_status_message("Done");
+                            return Ok(to_result(waiter.explain(outcome)));
+                        }
+                        () = context.cancelled() => {
+                            waiter.job.task.abort();
+                            server.forget(&waiter.job).await;
+                            return Err(TaskExit::Cancelled);
+                        }
+                        _ = interval.tick() => context.set_status_message(status(&waiter.job)),
+                    }
+                }
+            })
+        })
     }
 
     fn start(&self, state: &mut State, project: Project, new_baseline: bool) -> Job {
@@ -450,6 +522,7 @@ impl TypeSlayerMcpServer {
             let _ = sender.send(Some(result));
         });
         Job {
+            number,
             tsconfig,
             started: Instant::now(),
             stage,
@@ -457,20 +530,6 @@ impl TypeSlayerMcpServer {
             task: task.abort_handle(),
         }
     }
-}
-
-/// Waits until there's a result. A copy of it, because a reference would keep the benchmark from writing it.
-async fn finished(outcome: &mut watch::Receiver<Option<Outcome>>) -> Outcome {
-    match outcome.wait_for(Option::is_some).await {
-        Ok(outcome) => outcome.clone().expect("to have waited for it"),
-        Err(_) => Err("The benchmark was stopped.".to_string()),
-    }
-}
-
-async fn blocking(f: impl FnOnce() -> Outcome + Send + 'static) -> Outcome {
-    tokio::task::spawn_blocking(f)
-        .await
-        .map_err(|e| e.to_string())?
 }
 
 impl Shared {
@@ -481,6 +540,7 @@ impl Shared {
             working_directory,
             directory,
             max_wait: MAX_WAIT,
+            max_wait_before_task: MAX_WAIT_BEFORE_TASK,
             state: Mutex::default(),
         }
     }
@@ -593,6 +653,7 @@ impl ServerHandler for TypeSlayerMcpServer {
             ServerCapabilities::builder()
                 .enable_tools()
                 .enable_prompts()
+                .enable_tasks()
                 .build(),
         )
         .with_server_info(
@@ -601,6 +662,31 @@ impl ServerHandler for TypeSlayerMcpServer {
                 .with_website_url("https://github.com/dimitropoulos/typeslayer"),
         )
         .with_instructions(INSTRUCTIONS)
+    }
+
+    async fn get_task(
+        &self,
+        request: GetTaskParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetTaskResult, ErrorData> {
+        Ok(GetTaskResult::new(self.tasks.get_task(&request.task_id)?))
+    }
+
+    async fn update_task(
+        &self,
+        request: UpdateTaskParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<(), ErrorData> {
+        self.tasks
+            .update_task(&request.task_id, request.input_responses)
+    }
+
+    async fn cancel_task(
+        &self,
+        request: CancelTaskParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<(), ErrorData> {
+        self.tasks.cancel_task(&request.task_id)
     }
 }
 
@@ -688,25 +774,38 @@ mod tests {
     };
     use rmcp::{
         RoleClient,
-        model::{CallToolRequestParams, CallToolResult, GetPromptRequestParams},
+        model::{
+            CallToolRequestParams, ClientCapabilities, ClientConfig, GetPromptRequestParams,
+            TaskPayload, TaskStatus,
+        },
         service::RunningService,
     };
     use serde_json::{Value, json};
 
     struct Agent {
-        client: RunningService<RoleClient, ()>,
+        client: RunningService<RoleClient, ClientConfig>,
         shared: Arc<Shared>,
         _data_dir: TempDir,
     }
 
     impl Agent {
         async fn new(working_directory: &Path, max_wait: Duration) -> Self {
+            Self::with_capabilities(working_directory, max_wait, ClientCapabilities::default())
+                .await
+        }
+
+        async fn with_capabilities(
+            working_directory: &Path,
+            max_wait: Duration,
+            capabilities: ClientCapabilities,
+        ) -> Self {
             let data_dir = TempDir::new();
             let base = app_data(working_directory, data_dir.path());
             let mut shared = Shared::new(base, working_directory.to_path_buf());
             // tests don't send analytics
             shared.base.settings.analytics_consent.clear();
             shared.max_wait = max_wait;
+            shared.max_wait_before_task = max_wait;
             let server = TypeSlayerMcpServer::new(shared);
             let shared = server.shared.clone();
             let (server_side, client_side) = tokio::io::duplex(4096);
@@ -714,7 +813,10 @@ mod tests {
                 let _ = server.serve(server_side).await.unwrap().waiting().await;
             });
             Self {
-                client: ().serve(client_side).await.unwrap(),
+                client: ClientConfig::new(capabilities, Implementation::new("test", "1"))
+                    .serve(client_side)
+                    .await
+                    .unwrap(),
                 shared,
                 _data_dir: data_dir,
             }
@@ -751,8 +853,7 @@ mod tests {
 
         // everything else needs this first
         for (tool, arguments) in [
-            ("inspect_file", json!({ "file": "slow.ts" })),
-            ("inspect_type", json!({ "type": "Boxes" })),
+            ("inspect", json!({ "target": "slow.ts" })),
             ("open_in_app", json!({})),
         ] {
             let error = agent.call(tool, arguments).await.unwrap_err();
@@ -772,20 +873,48 @@ mod tests {
         assert!(report.contains("1,000 members"), "{report}");
 
         let file = agent
-            .call("inspect_file", json!({ "file": "slow.ts" }))
+            .call("inspect", json!({ "target": "slow.ts" }))
             .await
             .unwrap();
         assert!(file.contains("`Boxes` line 3"), "{file}");
         let boxes = agent
-            .call("inspect_type", json!({ "type": "Boxes" }))
+            .call("inspect", json!({ "target": "Boxes" }))
             .await
             .unwrap();
         assert!(boxes.contains("Declared at slow.ts:3"), "{boxes}");
         let error = agent
-            .call("inspect_type", json!({ "type": "boxe" }))
+            .call("inspect", json!({ "target": "boxe" }))
             .await
             .unwrap_err();
         assert!(error.contains("Did you mean: Boxes"), "{error}");
+
+        let line = agent
+            .call("inspect", json!({ "target": "slow.ts:3" }))
+            .await
+            .unwrap();
+        assert!(line.contains("# `Boxes`, or a part of it"), "{line}");
+        assert!(line.contains("Declared at slow.ts:3"), "{line}");
+        let line = agent
+            .call("inspect", json!({ "target": "slow.ts(5,1)" }))
+            .await
+            .unwrap();
+        assert!(line.starts_with("# slow.ts:5"), "{line}");
+        let error = agent
+            .call("inspect", json!({ "target": "nope.ts:3" }))
+            .await
+            .unwrap_err();
+        assert!(error.contains("doesn't exist"), "{error}");
+
+        // the raw files are where it says
+        let raw: Vec<&str> = report
+            .lines()
+            .filter_map(|line| line.strip_prefix("- ")?.split_once(".json has "))
+            .map(|(path, _)| path)
+            .collect();
+        assert_eq!(raw.len(), 2, "{report}");
+        for path in raw {
+            assert!(Path::new(&format!("{path}.json")).is_file(), "{path}");
+        }
 
         // faster, but wrong
         write(
@@ -867,6 +996,65 @@ mod tests {
         assert!(report.contains("# Benchmark 1 (the baseline)"), "{report}");
     }
 
+    async fn start_task(agent: &Agent) -> String {
+        let response = agent
+            .client
+            .call_tool_once(CallToolRequestParams::new("benchmark"))
+            .await
+            .unwrap();
+        let CallToolResponse::Task(created) = response else {
+            panic!("not a task: {response:?}");
+        };
+        created.task.task_id
+    }
+
+    async fn wait_for_task(agent: &Agent, id: &str) -> TaskPayload {
+        tokio::time::timeout(Duration::from_secs(60), async {
+            loop {
+                let params = GetTaskParams::new(id);
+                let task = agent.client.peer().get_task(params).await.unwrap().task;
+                if task.status().is_terminal() {
+                    break task.payload;
+                }
+                assert!(task.task.status_message.unwrap().contains("Don't change"));
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn becomes_a_task_when_the_client_supports_it() {
+        let Some(project) = project() else { return };
+        let agent = Agent::with_capabilities(
+            project.path(),
+            Duration::from_millis(1),
+            ClientCapabilities::builder().enable_tasks().build(),
+        )
+        .await;
+
+        // canceling it stops it, and then there's room for another one
+        let id = start_task(&agent).await;
+        let params = CancelTaskParams::new(id.clone());
+        agent.client.peer().cancel_task(params).await.unwrap();
+        let payload = wait_for_task(&agent, &id).await;
+        assert_eq!(payload.status(), TaskStatus::Cancelled);
+        assert!(agent.shared.state.lock().await.job.is_none());
+
+        // the file is changed while it's going on
+        let id = start_task(&agent).await;
+        write(&project, "one.ts", "export const one: number = 1;\n");
+        let TaskPayload::Completed { result } = wait_for_task(&agent, &id).await else {
+            panic!("not completed");
+        };
+        let report = result["content"][0]["text"].as_str().unwrap();
+        assert!(report.contains("# Benchmark 2 (the baseline)"), "{report}");
+        assert!(report.contains("were changed while"), "{report}");
+        assert!(report.contains("- one.ts"), "{report}");
+        assert!(report.contains("`new_baseline: true`"), "{report}");
+    }
+
     #[tokio::test]
     async fn follows_references_to_other_projects() {
         let Some(project) = project() else { return };
@@ -932,13 +1120,7 @@ mod tests {
             assert!(tool.title.is_some());
         }
         // whatever the instructions mention has to be there
-        for name in [
-            "benchmark",
-            "find_projects",
-            "inspect_file",
-            "inspect_type",
-            "open_in_app",
-        ] {
+        for name in ["benchmark", "find_projects", "inspect", "open_in_app"] {
             assert!(tools.iter().any(|tool| tool.name == name), "{name}");
         }
         assert_eq!(tool_definitions().len(), tools.len());

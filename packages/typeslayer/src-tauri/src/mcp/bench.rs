@@ -10,13 +10,14 @@ use crate::{
     app_data::AppData,
     commands::generate::{run_generate_trace, validate_types_and_trace_async},
     process_controller::{CommandOutput, ProcessController},
-    validate::types_json::TypesJsonSchema,
+    validate::{trace_json::TraceEvent, types_json::TypesJsonSchema},
 };
 use regex::Regex;
 use std::{
+    collections::BTreeSet,
     path::PathBuf,
     sync::OnceLock,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 /// What `--extendedDiagnostics` says
@@ -83,7 +84,24 @@ pub struct Run {
     pub insights: Insights,
     pub types: TypesJsonSchema,
     pub outputs_dir: PathBuf,
-    pub finished: std::time::SystemTime,
+    pub finished: SystemTime,
+    /// Files of the project that were changed while it was going on. It can have seen both versions of them.
+    pub changed_files: Vec<String>,
+}
+
+/// The files that were changed since then, out of these
+fn changed_since(started: SystemTime, files: impl IntoIterator<Item = String>) -> Vec<String> {
+    let now = SystemTime::now();
+    files
+        .into_iter()
+        .filter(|file| match std::fs::metadata(file) {
+            // a time in the future doesn't say anything
+            Ok(metadata) => metadata
+                .modified()
+                .is_ok_and(|modified| modified > started && modified <= now),
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        })
+        .collect()
 }
 
 /// The time that a run without a trace takes varies, so quick ones are repeated.
@@ -106,6 +124,7 @@ pub struct Benchmark<'a> {
 
 impl Benchmark<'_> {
     pub async fn run(self) -> Result<Run, String> {
+        let started_at = SystemTime::now();
         let mut project = self.project.clone();
         let mut note = None;
         let controller = ProcessController::that_kills_descendants();
@@ -151,6 +170,14 @@ impl Benchmark<'_> {
         let trace = std::mem::take(&mut app.trace_json);
 
         (self.on_stage)("analyzing the trace");
+        let mut files: BTreeSet<String> = trace
+            .iter()
+            .filter_map(|event| match event {
+                TraceEvent::CreateSourceFile { args, .. } => Some(args.path.clone()),
+                _ => None,
+            })
+            .collect();
+        files.insert(project.tsconfig.to_string_lossy().into_owned());
         let (types, insights) = tokio::task::spawn_blocking(move || {
             let insights = Insights::new(&trace, &types);
             (types, insights)
@@ -175,6 +202,10 @@ impl Benchmark<'_> {
             }
         }
 
+        let changed_files = tokio::task::spawn_blocking(move || changed_since(started_at, files))
+            .await
+            .map_err(|e| e.to_string())?;
+
         Ok(Run {
             number: self.number,
             project,
@@ -185,7 +216,8 @@ impl Benchmark<'_> {
             insights,
             types,
             outputs_dir: self.outputs_dir,
-            finished: std::time::SystemTime::now(),
+            finished: SystemTime::now(),
+            changed_files,
         })
     }
 }
@@ -378,6 +410,32 @@ fn is_diagnostic(line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utils::tests::TempDir;
+
+    #[test]
+    fn notices_changed_files() {
+        let dir = TempDir::new();
+        let started = SystemTime::now();
+        let hour = Duration::from_secs(60 * 60);
+        let write = |name: &str, modified: SystemTime| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, "").unwrap();
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(modified).unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let old = write("old.ts", started - hour);
+        let future = write("future.ts", started + hour);
+        let changed = write("changed.ts", SystemTime::now());
+        let removed = dir.path().join("removed.ts").to_string_lossy().into_owned();
+        assert_eq!(
+            changed_since(
+                started - Duration::from_secs(1),
+                [old, future, changed.clone(), removed.clone()]
+            ),
+            [changed, removed]
+        );
+    }
 
     const DIAGNOSTICS: &str = "Files:              209\nLines:            58667\nTypes:            71845\nInstantiations:  440643\nMemory used:     55981K\nParse time:      0.103s\nBind time:       0.045s\nCheck time:      1.172s\nTotal time:      1.326s\n";
 

@@ -4,11 +4,16 @@ use super::{
     bench::{Metrics, Run},
     insights::{Declaration, HotCode, Place, SourceFiles, describe, place_of},
 };
-use crate::analyze_trace::DepthLimitKind;
+use crate::{
+    analyze_trace::DepthLimitKind,
+    validate::{trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME},
+};
+use regex::Regex;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::Write,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 /// Differences in time that are smaller than this could be anything
@@ -187,6 +192,24 @@ pub fn report(
     if let Some(note) = &run.note {
         let _ = writeln!(out, "Note: {note}\n");
     }
+    if !run.changed_files.is_empty() {
+        let _ = writeln!(
+            out,
+            "**These files were changed while the benchmark was going on, so don't rely on it: it can be a mix of before and after.** Call `benchmark` again{}, and don't change anything until it's done.",
+            if baseline.is_none() {
+                " with `new_baseline: true`"
+            } else {
+                ""
+            }
+        );
+        let changed: Vec<String> = run
+            .changed_files
+            .iter()
+            .map(|file| paths.show(file))
+            .collect();
+        write_list(&mut out, changed.iter());
+        out.push('\n');
+    }
     let _ = writeln!(
         out,
         "Checking took **{:.2}s** ({}), out of {:.2}s in total. {} types, {} instantiations, {} files, {} MB.",
@@ -304,7 +327,7 @@ pub fn report(
 
     write_comparisons(&mut out, run, paths);
     write_causes(&mut out, run, paths, &mut sources);
-    write_next_steps(&mut out, baseline.is_some());
+    write_next_steps(&mut out, run, baseline.is_some());
     out
 }
 
@@ -718,16 +741,187 @@ fn write_causes(out: &mut String, run: &Run, paths: &Paths, sources: &mut Source
     }
 }
 
-fn write_next_steps(out: &mut String, has_baseline: bool) {
+fn write_next_steps(out: &mut String, run: &Run, has_baseline: bool) {
     let _ = writeln!(
         out,
-        "\n## What to do now\n\nRead the declarations and the slowest code above. `inspect_type` shows what a type is made of and who uses it, `inspect_file` has everything about one file. Then make **one** change{}, and call `benchmark` again to see if it helped. Keep the behavior and the type safety the same: `any`, `@ts-ignore`, `skipLibCheck` and leaving files out hide a problem, they don't fix it.",
+        "\n## What to do now\n\nRead the declarations and the slowest code above. `inspect` shows more about anything in this report: a file, a line (`file.ts:12`), a type, or an id. Then make **one** change{}, and call `benchmark` again to see if it helped. Keep the behavior and the type safety the same: `any`, `@ts-ignore`, `skipLibCheck` and leaving files out hide a problem, they don't fix it.",
         if has_baseline { " at a time" } else { "" }
+    );
+    let _ = writeln!(
+        out,
+        "\nIf that's not enough, then this is what the compiler wrote. These files can be huge, so search in them with a script instead of reading them. The next benchmark replaces them.\n- {} has every type, by id (the paths in it are in lowercase)\n- {} has what the compiler did and how long that took",
+        run.outputs_dir.join(TYPES_JSON_FILENAME).display(),
+        run.outputs_dir.join(TRACE_JSON_FILENAME).display()
     );
 }
 
+/// What someone wants to know more about
+#[derive(Debug, PartialEq)]
+enum Target<'a> {
+    Id(usize),
+    /// The line is there if it was mentioned
+    Path(&'a str, Option<usize>),
+    Name(&'a str),
+}
+
+impl<'a> Target<'a> {
+    /// Anything that a report or the compiler prints: `src/a.ts`, `src/a.ts:12`, `src/a.ts(12,5)`, `Box`, `[id 12]`, …
+    fn parse(target: &'a str) -> Self {
+        static LINE: OnceLock<Regex> = OnceLock::new();
+        let line = LINE
+            .get_or_init(|| Regex::new(r"^(.+?)(?::(\d+)(?::\d+)?|\((\d+)(?:,\d+)?\))$").unwrap());
+        static IS_PATH: OnceLock<Regex> = OnceLock::new();
+        let is_path = IS_PATH.get_or_init(|| {
+            Regex::new(r"^[^<>{}|&\x22]*\.(?:[cm]?[jt]sx?|json|vue|svelte)$").unwrap()
+        });
+
+        let target = target.trim().trim_matches('`').trim();
+        let id = target.trim_start_matches('[').trim_end_matches(']');
+        let id = id.strip_prefix("id").unwrap_or(id);
+        if let Ok(id) = id.trim_start_matches(':').trim().parse() {
+            return Self::Id(id);
+        }
+        let (path, line) = match line.captures(target) {
+            Some(captures) => (
+                captures.get(1).map_or(target, |path| path.as_str()),
+                captures
+                    .get(2)
+                    .or(captures.get(3))
+                    .and_then(|line| line.as_str().parse().ok()),
+            ),
+            None => (target, None),
+        };
+        if is_path.is_match(path) {
+            return Self::Path(path, line);
+        }
+        // `Box<string>` is about `Box`
+        Self::Name(target.split('<').next().unwrap_or(target).trim())
+    }
+}
+
+/// More about anything that's in a report
+pub fn inspect(run: &Run, target: &str, paths: &Paths) -> Result<String, String> {
+    match Target::parse(target) {
+        Target::Id(id) => inspect_id(run, id, paths),
+        Target::Name(name) => inspect_name(run, name, paths),
+        Target::Path(path, line) => {
+            // the compiler may have looked at it from another directory
+            let candidates = [paths.0.join(path), run.project.root.join(path)];
+            let file = candidates
+                .iter()
+                .find(|path| path.is_file())
+                .ok_or_else(|| format!("{} doesn't exist.", candidates[0].display()))?
+                .components()
+                .collect::<PathBuf>();
+            match line {
+                Some(line) => inspect_line(run, &file, line, paths),
+                None => inspect_file(run, &file, paths),
+            }
+        }
+    }
+}
+
+fn warn_if_changed(out: &mut String, run: &Run, file: &Path) {
+    if std::fs::metadata(file)
+        .and_then(|metadata| metadata.modified())
+        .is_ok_and(|modified| modified > run.finished)
+    {
+        let _ = writeln!(
+            out,
+            "This file has changed since the benchmark, so the lines can be off. Run `benchmark` again to update them.\n"
+        );
+    }
+}
+
+fn write_slowest_comparison(out: &mut String, run: &Run, code: &HotCode, paths: &Paths) {
+    if let Some((source, target, ms)) = code.comparison
+        && ms >= code.ms * 0.3
+    {
+        let _ = writeln!(
+            out,
+            "  - {} of that to see if {} is assignable to {}",
+            duration(ms),
+            describe_with_place(run, source, paths),
+            describe_with_place(run, target, paths)
+        );
+    }
+}
+
+/// The code on a line, and the types that are declared there
+fn inspect_line(run: &Run, file: &Path, line: usize, paths: &Paths) -> Result<String, String> {
+    let is_file = |path: &str| Path::new(path) == file;
+    let shown = format!("{}:{line}", paths.show(&file.to_string_lossy()));
+    let mut sources = SourceFiles::default();
+    let mut out = format!("# {shown} in benchmark {}\n\n", run.number);
+    warn_if_changed(&mut out, run, file);
+
+    let code: Vec<&HotCode> = run
+        .insights
+        .code
+        .iter()
+        .filter(|code| {
+            is_file(&code.place.path) && (code.place.line..=code.end_line).contains(&line)
+        })
+        .collect();
+    if code.is_empty() {
+        let _ = writeln!(
+            out,
+            "There's no code on this line that took more than about 10ms to check."
+        );
+    } else {
+        let _ = writeln!(out, "Slow code that this line is a part of:");
+        for code in code {
+            let _ = writeln!(
+                out,
+                "- {} {}{}",
+                duration(code.ms),
+                match code.end_line {
+                    end if end > code.place.line => format!("lines {}-{end}", code.place.line),
+                    _ => format!("line {}", code.place.line),
+                },
+                source_line(&mut sources, &code.place)
+            );
+            write_slowest_comparison(&mut out, run, code, paths);
+        }
+    }
+
+    // the smallest declaration around it
+    let mut declared: Option<((usize, usize), Vec<usize>)> = None;
+    for t in &run.types {
+        let Some(location) = t
+            .first_declaration
+            .as_ref()
+            .or(t.reference_location.as_ref())
+        else {
+            continue;
+        };
+        let (start, end) = (location.start.line, location.end.line);
+        if !(start..=end).contains(&line) || !is_file(&location.path) {
+            continue;
+        }
+        match &mut declared {
+            Some((range, ids)) if *range == (start, end) => ids.push(t.id),
+            Some((range, _)) if range.1 - range.0 <= end - start => {}
+            _ => declared = Some(((start, end), vec![t.id])),
+        }
+    }
+    match declared {
+        Some((_, ids)) => {
+            out.push('\n');
+            write_types(&mut out, run, &ids, None, paths);
+        }
+        None => {
+            let _ = writeln!(
+                out,
+                "\nNo types are declared here. Use `inspect` on the whole file to see what's slow in it."
+            );
+        }
+    }
+    Ok(out)
+}
+
 /// Everything about one file
-pub fn inspect_file(run: &Run, file: &Path, paths: &Paths) -> Result<String, String> {
+fn inspect_file(run: &Run, file: &Path, paths: &Paths) -> Result<String, String> {
     let is_file = |path: &str| Path::new(path) == file;
     let insights = &run.insights;
     let shown = paths.show(&file.to_string_lossy());
@@ -746,15 +940,7 @@ pub fn inspect_file(run: &Run, file: &Path, paths: &Paths) -> Result<String, Str
     }
 
     let mut out = format!("# {shown} in benchmark {}\n\n", run.number);
-    if std::fs::metadata(file)
-        .and_then(|metadata| metadata.modified())
-        .is_ok_and(|modified| modified > run.finished)
-    {
-        let _ = writeln!(
-            out,
-            "This file has changed since the benchmark, so the lines can be off. Run `benchmark` again to update them.\n"
-        );
-    }
+    warn_if_changed(&mut out, run, file);
     let mut sources = SourceFiles::default();
     if let Some(position) = position {
         let total: f64 = insights.files.iter().map(|file| file.ms).sum();
@@ -789,17 +975,7 @@ pub fn inspect_file(run: &Run, file: &Path, paths: &Paths) -> Result<String, Str
                 code.place.line,
                 source_line(&mut sources, &code.place)
             );
-            if let Some((source, target, ms)) = code.comparison
-                && ms >= code.ms * 0.3
-            {
-                let _ = writeln!(
-                    out,
-                    "  - {} of that to see if {} is assignable to {}",
-                    duration(ms),
-                    describe_with_place(run, source, paths),
-                    describe_with_place(run, target, paths)
-                );
-            }
+            write_slowest_comparison(&mut out, run, code, paths);
         }
         if code.len() > 25 {
             let _ = writeln!(out, "- … {} more", code.len() - 25);
@@ -824,59 +1000,80 @@ pub fn inspect_file(run: &Run, file: &Path, paths: &Paths) -> Result<String, Str
     Ok(out)
 }
 
-/// What a type is made of and who uses it. `query` is a name or an id.
-pub fn inspect_type(run: &Run, query: &str, paths: &Paths) -> Result<String, String> {
-    let types = &run.types;
-    let query = query.trim().trim_matches('`');
-    let query = query.strip_prefix("id ").unwrap_or(query);
-    // `Box<string>` is about `Box`
-    let name = query.split('<').next().unwrap_or(query).trim();
-
-    let ids: Vec<usize> = match query.parse::<usize>() {
-        Ok(id) if id > 0 && id < types.len() => vec![id],
-        Ok(id) => {
-            return Err(format!(
-                "There's no type {id}. Benchmark {} has {} types, and ids are different in every benchmark.",
-                run.number,
-                types.len().saturating_sub(1)
-            ));
-        }
-        Err(_) => types
-            .iter()
-            .filter(|t| t.symbol_name.as_deref() == Some(name))
-            .map(|t| t.id)
-            .collect(),
-    };
-    let Some(first) = ids.first() else {
-        let lowercase = name.to_lowercase();
-        let mut similar: Vec<&str> = types
-            .iter()
-            .filter_map(|t| t.symbol_name.as_deref())
-            .filter(|name| name.to_lowercase().contains(&lowercase))
-            .collect();
-        similar.sort_unstable();
-        similar.dedup();
-        similar.truncate(20);
-        return Err(match similar.as_slice() {
-            [] => format!(
-                "There's no type with the name `{name}` in benchmark {}. Names are case sensitive, and an alias that only refers to another type may not have a type of its own.",
-                run.number
-            ),
-            _ => format!(
-                "There's no type `{name}`. Did you mean: {}?",
-                similar.join(", ")
-            ),
-        });
-    };
-
-    let mut sources = SourceFiles::default();
+fn inspect_id(run: &Run, id: usize, paths: &Paths) -> Result<String, String> {
+    if id == 0 || id >= run.types.len() {
+        return Err(format!(
+            "There's no type {id}. Benchmark {} has {} types, and ids are different in every benchmark.",
+            run.number,
+            run.types.len().saturating_sub(1)
+        ));
+    }
     let mut out = String::new();
+    write_types(&mut out, run, &[id], None, paths);
+    Ok(out)
+}
+
+fn inspect_name(run: &Run, name: &str, paths: &Paths) -> Result<String, String> {
+    let names = || {
+        run.types
+            .iter()
+            .filter_map(|t| t.symbol_name.as_deref().map(|name| (t.id, name)))
+    };
+    let ids: Vec<usize> = names()
+        .filter(|(_, known)| *known == name)
+        .map(|(id, _)| id)
+        .collect();
+    if !ids.is_empty() {
+        let mut out = String::new();
+        write_types(&mut out, run, &ids, Some(name), paths);
+        return Ok(out);
+    }
+
+    let lowercase = name.to_lowercase();
+    let mut similar: Vec<&str> = names()
+        .map(|(_, known)| known)
+        .filter(|known| known.to_lowercase().contains(&lowercase))
+        .collect();
+    similar.sort_unstable();
+    similar.dedup();
+    similar.truncate(20);
+    Err(match similar.as_slice() {
+        [] => format!(
+            "There's no type with the name `{name}` in benchmark {}. Names are case sensitive, and an alias that only refers to another type may not have a type of its own. You can also use the line where it's declared, like `src/file.ts:12`.",
+            run.number
+        ),
+        _ => format!(
+            "There's no type `{name}`. Did you mean: {}?",
+            similar.join(", ")
+        ),
+    })
+}
+
+/// What types are made of and who uses them. They're versions of the same type.
+fn write_types(out: &mut String, run: &Run, ids: &[usize], name: Option<&str>, paths: &Paths) {
+    let types = &run.types;
+    let Some(first) = ids.first() else { return };
+    let mut sources = SourceFiles::default();
     let set: HashSet<usize> = ids.iter().copied().collect();
 
     if ids.len() == 1 {
         let _ = writeln!(out, "# {}\n", describe_with_place(run, *first, paths));
     } else {
-        let _ = writeln!(out, "# `{name}`: {} types\n", count(ids.len() as u64));
+        let types_count = count(ids.len() as u64);
+        // a line can be in the middle of something, and then its types are only called `T` or `K`
+        let owner = place_of(&types[*first])
+            .and_then(|place| run.insights.names.at(&place.path, place.line));
+        let _ = match (name, owner) {
+            (Some(name), _) => writeln!(out, "# `{name}`: {types_count} types\n"),
+            (None, Some(owner)) => {
+                writeln!(out, "# `{owner}`, or a part of it: {types_count} types\n")
+            }
+            (None, None) => writeln!(
+                out,
+                "# `{}`: {types_count} types\n",
+                describe(types, &run.insights.names, *first)
+            ),
+        };
     }
 
     let mut places: Vec<(Place, usize)> = Vec::new();
@@ -903,7 +1100,7 @@ pub fn inspect_type(run: &Run, query: &str, paths: &Paths) -> Result<String, Str
     }
 
     let mut examples: Vec<String> = Vec::new();
-    for id in &ids {
+    for id in ids {
         let description = describe(types, &run.insights.names, *id);
         if !examples.contains(&description) {
             examples.push(description);
@@ -1004,12 +1201,34 @@ pub fn inspect_type(run: &Run, query: &str, paths: &Paths) -> Result<String, Str
             );
         }
     }
-    Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn understands_what_to_inspect() {
+        for (target, expected) in [
+            ("src/a.ts", Target::Path("src/a.ts", None)),
+            ("`src/a.ts:12`", Target::Path("src/a.ts", Some(12))),
+            ("src/a.ts:12:5", Target::Path("src/a.ts", Some(12))),
+            ("src/a.ts(12,5)", Target::Path("src/a.ts", Some(12))),
+            ("C:\\p\\a.tsx:3", Target::Path("C:\\p\\a.tsx", Some(3))),
+            ("a.d.mts", Target::Path("a.d.mts", None)),
+            ("app/[id]/page.tsx", Target::Path("app/[id]/page.tsx", None)),
+            ("12", Target::Id(12)),
+            ("id 12", Target::Id(12)),
+            ("[id 12]", Target::Id(12)),
+            ("id:12", Target::Id(12)),
+            ("Box", Target::Name("Box")),
+            ("`Box<string>`", Target::Name("Box")),
+            ("identity", Target::Name("identity")),
+            ("Map<\"a.ts\">", Target::Name("Map")),
+        ] {
+            assert_eq!(Target::parse(target), expected, "{target}");
+        }
+    }
 
     fn errors(errors: &[&str]) -> Vec<String> {
         errors.iter().map(|error| error.to_string()).collect()
