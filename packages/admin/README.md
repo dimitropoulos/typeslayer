@@ -20,6 +20,17 @@ pnpm --filter @typeslayer/admin run deploy
 
 If there's something new in `migrations`, run `pnpm --filter @typeslayer/admin migrate` first.
 
+## Previews
+
+A pull request that changes the admin site gets its own copy of it, at `https://pr-<number>-typeslayer-admin.typeslayer.workers.dev`. The link is in a comment, every push updates it, and closing the pull request deletes it. That's in `.github/workflows/admin-preview.yml`. Pull requests from forks don't get one.
+
+To make one yourself, run `pnpm --filter @typeslayer/admin preview`. It's named after your branch, and you have to delete it yourself.
+
+- Cloudflare Access is in front of the previews too, with the same policy as the real site.
+- They show the real events.
+- They all share one list of people, and it's not the real one. So somebody you add on the real site can't use the previews until you add them there too, and it's the same for removing.
+- If there's something new in `migrations`, run `pnpm --filter @typeslayer/admin migrate:preview` before you push.
+
 ## Who has access
 
 There are two locks, and somebody has to get through both:
