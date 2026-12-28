@@ -1,3 +1,5 @@
+import CheckCircleOutlined from "@mui/icons-material/CheckCircleOutlined";
+import ErrorOutlineOutlined from "@mui/icons-material/ErrorOutlineOutlined";
 import Group from "@mui/icons-material/Group";
 import Insights from "@mui/icons-material/Insights";
 import Menu from "@mui/icons-material/Menu";
@@ -26,7 +28,7 @@ import { ApiError } from "./api";
 import logo from "./assets/doom-nightmare-admin.png";
 import { PersonAvatar } from "./components/avatar";
 import { ListItemLink } from "./components/links";
-import { EVENT_KINDS, EventIcon } from "./event-kinds";
+import { EVENT_KINDS } from "./event-kinds";
 import { useEventCounts, useMe } from "./hooks";
 import { HEADER_HEIGHT } from "./layout";
 import { EXPLORE_PAGES } from "./pages/explore-pages";
@@ -39,8 +41,9 @@ interface NavItem {
   to: string;
   title: string;
   icon: ReactNode;
-  extra?: ReactNode;
   exact?: boolean;
+  /** only for the ones that belong to the item above them */
+  child?: { label: string; count: ReactNode };
 }
 
 const EventCount = ({ name }: { name: (typeof EVENT_NAMES)[number] }) => {
@@ -55,21 +58,26 @@ const NAVIGATION: { title: string; items: NavItem[] }[] = [
     title: "Explore",
     items: [
       { to: "/", title: "Overview", icon: <Insights />, exact: true },
-      ...EXPLORE_PAGES.map(({ page, title, Icon }) => ({
-        to: `/explore/${page}`,
-        title,
-        icon: <Icon />,
-      })),
+      ...EXPLORE_PAGES.flatMap(({ page, title, Icon }): NavItem[] => [
+        { to: `/explore/${page}`, title, icon: <Icon /> },
+        ...EVENT_NAMES.filter(name => EVENT_KINDS[name].page === page).map(
+          name => {
+            const worked = EVENT_KINDS[name].outcome === "success";
+            const label = worked ? "Worked" : "Failed";
+            return {
+              to: `/events/${name}`,
+              title: `${title}: ${label}`,
+              icon: worked ? (
+                <CheckCircleOutlined color="success" />
+              ) : (
+                <ErrorOutlineOutlined color="error" />
+              ),
+              child: { label, count: <EventCount name={name} /> },
+            };
+          },
+        ),
+      ]),
     ],
-  },
-  {
-    title: "Events",
-    items: EVENT_NAMES.map(name => ({
-      to: `/events/${name}`,
-      title: EVENT_KINDS[name].title,
-      icon: <EventIcon name={name} />,
-      extra: <EventCount name={name} />,
-    })),
   },
   {
     title: "Settings",
@@ -92,7 +100,7 @@ const Navigation = ({
             {section}
           </ListSubheader>
         )}
-        {items.map(({ to, title, icon, extra, exact = false }) => (
+        {items.map(({ to, title, icon, child, exact = false }) => (
           <Tooltip key={to} title={collapsed ? title : ""} placement="right">
             <ListItemLink
               to={to}
@@ -102,17 +110,18 @@ const Navigation = ({
               aria-label={title}
               sx={{
                 px: 1,
-                py: { xs: 0.75, md: 0.25 },
+                pl: child && !collapsed ? 5 : 1,
+                py: child ? { xs: 0.5, md: 0 } : { xs: 0.75, md: 0.25 },
                 mx: collapsed ? 0.5 : 1,
               }}
             >
-              <ListItemIcon sx={{ minWidth: collapsed ? 30 : 38 }}>
+              <ListItemIcon sx={{ minWidth: collapsed ? 30 : child ? 32 : 38 }}>
                 {icon}
               </ListItemIcon>
               {!collapsed && (
                 <>
-                  <ListItemText primary={title} />
-                  {extra}
+                  <ListItemText primary={child?.label ?? title} />
+                  {child?.count}
                 </>
               )}
             </ListItemLink>
