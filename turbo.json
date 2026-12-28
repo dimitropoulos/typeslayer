@@ -10,6 +10,10 @@
       "dependsOn": ["^typecheck"],
       "outputs": []
     },
+    "test": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
     "gen:rust-types": {
       "cache": false,
       "outputs": ["../rust-types/*.ts"]

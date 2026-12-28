@@ -1,64 +1,20 @@
-import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  TRACE_JSON_FILENAME,
-  type TraceJsonSchema,
-  TYPES_JSON_FILENAME,
-  type TypesJsonSchema,
-  traceJsonSchema,
-  typesJsonSchema,
-} from "@typeslayer/validate";
 import { ANALYZE_TRACE_FILENAME } from "./constants";
 import { createDepthLimits } from "./depth-limits";
 import { getDuplicateNodeModules } from "./get-duplicate-node-modules";
 import { getHotspots } from "./get-hotspots";
 import { getNodeModulePaths } from "./node-module-paths";
+import { readTraceDir } from "./read-trace-dir";
 import { createSpans, createSpanTree } from "./spans";
 import type { AnalyzeTraceResult } from "./utils";
-import {
-  type AbsolutePath,
-  type AnalyzeTraceOptions,
-  throwIfNotDirectory,
-} from "./utils";
+import type { AbsolutePath, AnalyzeTraceOptions } from "./utils";
 
 export function validateOptions(options: AnalyzeTraceOptions) {
   if (options.forceMillis < options.skipMillis) {
     throw new Error("forceMillis cannot be less than skipMillis");
   }
 }
-
-const validateTraceDir = async (
-  traceDir: AbsolutePath,
-): Promise<{
-  traceFile: TraceJsonSchema;
-  typesFile: TypesJsonSchema;
-}> => {
-  await throwIfNotDirectory(traceDir);
-
-  const typesFilePath = join(traceDir, TYPES_JSON_FILENAME);
-  if (!existsSync(typesFilePath)) {
-    throw new Error(
-      `types.json must exist in ${traceDir}. first run --generateTrace`,
-    );
-  }
-  const typesFileJson = JSON.parse(await readFile(typesFilePath, "utf8"));
-  const typesFile = typesJsonSchema.parse(typesFileJson);
-
-  const traceFilePath = join(traceDir, TRACE_JSON_FILENAME);
-  if (!existsSync(traceFilePath)) {
-    throw new Error(
-      `trace.json must exist in ${traceDir}. first run --generateTrace`,
-    );
-  }
-  const traceFileJson = JSON.parse(await readFile(traceFilePath, "utf8"));
-  const traceFile = traceJsonSchema.parse(traceFileJson);
-
-  return {
-    traceFile,
-    typesFile,
-  };
-};
 
 export const defaultOptions: AnalyzeTraceOptions = {
   forceMillis: 500,
@@ -76,7 +32,7 @@ export const analyzeTrace = async ({
   options?: AnalyzeTraceOptions;
 }) => {
   validateOptions(options);
-  const { traceFile, typesFile } = await validateTraceDir(traceDir);
+  const { traceFile, typesFile } = await readTraceDir(traceDir);
 
   const nodeModulePaths = getNodeModulePaths(traceFile);
 

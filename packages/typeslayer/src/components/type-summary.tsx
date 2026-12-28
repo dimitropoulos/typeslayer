@@ -127,8 +127,8 @@ export function TypeSummarySkeleton({
   return (
     <Stack
       direction="row"
-      gap={1}
       sx={{
+        gap: 1,
         alignItems: "center",
       }}
     >
@@ -180,8 +180,8 @@ export function TypeSummary({
   return (
     <Stack
       direction="row"
-      gap={1}
       sx={{
+        gap: 1,
         alignItems: "center",
         "& .summaryAction": { visibility: "hidden" },
         "&:hover .summaryAction": { visibility: "visible" },

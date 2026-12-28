@@ -17,8 +17,8 @@ type AnalyticsEvent = {
 
 const isValidEvent = (e: unknown): e is AnalyticsEvent => {
   return (
-    e &&
     typeof e === "object" &&
+    e !== null &&
     "name" in e &&
     typeof e.name === "string" &&
     "sessionId" in e &&

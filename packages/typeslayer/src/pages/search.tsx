@@ -85,7 +85,11 @@ export const SearchTypes = () => {
           <StatPill label="Types" value={appStats.typesCount} />
         ) : null}
       </Stack>
-      <Stack gap={3}>
+      <Stack
+        sx={{
+          gap: 3,
+        }}
+      >
         <TextField
           placeholder="search by type id"
           variant="outlined"
@@ -106,9 +110,13 @@ export const SearchTypes = () => {
             }
           }}
         />
-        <Stack gap={4} direction="row">
+        <Stack
+          direction="row"
+          sx={{
+            gap: 4,
+          }}
+        >
           <Stack
-            width="50%"
             sx={{
               width: "50%",
               minWidth: "50%",
@@ -121,7 +129,11 @@ export const SearchTypes = () => {
             <Stack>
               <Typography variant="h5">Type Definition</Typography>
 
-              <Typography fontSize={12}>
+              <Typography
+                sx={{
+                  fontSize: 12,
+                }}
+              >
                 {" "}
                 <Link
                   underline="hover"
@@ -154,7 +166,11 @@ export const SearchTypes = () => {
                 <Divider />
                 <Typography variant="h5">
                   Raw Type Definition{" "}
-                  <Typography fontSize={12}>
+                  <Typography
+                    sx={{
+                      fontSize: 12,
+                    }}
+                  >
                     <Link
                       underline="hover"
                       color="inherit"
@@ -187,7 +203,11 @@ export const SearchTypes = () => {
                 <Stack>
                   <Typography variant="h5">Types Relations</Typography>
 
-                  <Typography fontSize={12}>
+                  <Typography
+                    sx={{
+                      fontSize: 12,
+                    }}
+                  >
                     {" "}
                     <Link
                       underline="hover"

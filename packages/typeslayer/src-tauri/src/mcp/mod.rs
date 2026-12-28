@@ -6,7 +6,7 @@ use crate::app_data::AppData;
 use rmcp::{
     ServerHandler, ServiceExt,
     handler::server::tool::ToolRouter,
-    model::{ServerCapabilities, ServerInfo},
+    model::{ServerCapabilities, ServerConfig},
     tool, tool_handler, tool_router,
     transport::stdio,
 };
@@ -81,19 +81,16 @@ impl TypeSlayerMcpServer {
     }
 }
 
-#[tool_handler]
+#[tool_handler(router = self.tool_router)]
 impl ServerHandler for TypeSlayerMcpServer {
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo {
-            instructions: Some(
-                "TypeSlayer MCP Server - Analyze TypeScript compilation performance".into(),
-            ),
-            capabilities: ServerCapabilities::builder()
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(
+            ServerCapabilities::builder()
                 .enable_tools()
                 .enable_resources()
                 .build(),
-            ..Default::default()
-        }
+        )
+        .with_instructions("TypeSlayer MCP Server - Analyze TypeScript compilation performance")
     }
 }
 
@@ -101,7 +98,6 @@ impl ServerHandler for TypeSlayerMcpServer {
 ///
 /// This is called when the binary is invoked with the 'mcp' subcommand.
 /// It receives shared AppData created in main.rs and serves the MCP protocol.
-#[tokio::main]
 pub async fn run_mcp_server(app_data: &'static Mutex<AppData>) -> io::Result<()> {
     // Initialize logging to stderr (stdout is used for MCP protocol)
     let verbose = std::env::args().any(|arg| arg == "--verbose");

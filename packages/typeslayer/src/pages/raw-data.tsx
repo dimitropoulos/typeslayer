@@ -116,8 +116,7 @@ const RAW_ITEMS: Record<
   cpu: {
     route: "tsc-cpuprofile",
     label: CPU_PROFILE_FILENAME,
-    description:
-      "V8 CPU profile generated during the TypeScript compilation run.",
+    description: "CPU profile generated during the TypeScript compilation run.",
     usePreview: useGetCpuProfilePreview,
     useValidate: useValidateCpuProfile,
     useRegenerate: useGenerateCpuProfile,
@@ -390,7 +389,11 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
         overflow: "auto",
       }}
     >
-      <Stack gap={1}>
+      <Stack
+        sx={{
+          gap: 1,
+        }}
+      >
         <Stack sx={{ flexDirection: "row", alignItems: "baseline", gap: 1 }}>
           <Typography variant="h4">
             <InlineCode>{filename}</InlineCode>
@@ -498,7 +501,11 @@ const CompilationFilesPane = () => {
         overflow: "auto",
       }}
     >
-      <Stack gap={1}>
+      <Stack
+        sx={{
+          gap: 1,
+        }}
+      >
         <Stack sx={{ flexDirection: "row", alignItems: "baseline", gap: 1 }}>
           <Typography variant="h4">{label}</Typography>
           {count ? (

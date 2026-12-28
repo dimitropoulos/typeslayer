@@ -13,6 +13,10 @@ tsc --generateTrace ./trace-json-path
 npx @typeslayer/analyze-trace trace-json-path
 ```
 
+This needs the outputs of TypeScript 7.1 or later. For anything older, use version 0.1.32 or below of this package (but if you're here because of performance problems, upgrading TypeScript is the best thing you can do).
+
+Consider adding `--checkers 1` to the `tsc` command: otherwise it splits the work over several type checkers, which makes it harder to tell what's slow.
+
 ### Examples
 
 ```bash
@@ -63,9 +67,9 @@ Type-level limits that were hit during the type checking, including:
 | Depth Limit                                     | Error Triggered                                                                                                                                                                              |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `checkCrossProductUnion_DepthLimit`             | triggers `TS(2590) Expression produces a union type that is too complex to represent.`                                                                                                       |
-| `checkTypeRelatedTo_DepthLimit`                 | triggers `TS(2859) Excessive complexity comparing types '{0}' and '{1}'.` or `TS(2321) Excessive stack depth comparing types '{0}' and '{1}'.`                                               |
+| `checkTypeRelatedTo_DepthLimit`                 | triggers `TS(2859) Excessive complexity comparing types '{0}' and '{1}'.`                                                                                                                    |
 | `getTypeAtFlowNode_DepthLimit`                  | triggers `TS(2563) The containing function or module body is too large for control flow analysis.`                                                                                           |
-| `instantiateType_DepthLimit`                    | triggers `TS(2589) Type instantiation is excessively deep and possibly infinite.`                                                                                                            |
+| `instantiateType_DepthLimit`                    | triggers `TS(2589) Type instantiation is excessively deep and possibly infinite.`, or `TS(5114)` or `TS(5115)` if TypeScript knows which types are infinitely circular                       |
 | `recursiveTypeRelatedTo_DepthLimit`             | This is not currently considered a hard error by the compiler and therefore does not report to the user (unless you're a [TypeSlayer](https://github.com/dimitropoulos/typeslayer) user 😉). |
 | `removeSubtypes_DepthLimit`                     | triggers `TS(2590) Expression produces a union type that is too complex to represent.`                                                                                                       |
 | `traceUnionsOrIntersectionsTooLarge_DepthLimit` | This is not currently considered a hard error by the compiler and therefore does not report to the user (unless you're a [TypeSlayer](https://github.com/dimitropoulos/typeslayer) user 😉). |
@@ -78,4 +82,4 @@ Type-level limits that were hit during the type checking, including:
 >
 > This particular feature is only in the Rust version. If you'd like a wasm-build of it or something lemme know.
 
-This is the thing that powers the [TypeSlayer](https://github.com/dimitropoulos/typeslayer) "Type Graph". It basically takes the `types.json` output and combines it with the information in the `trace.json` to create a list of relations (of various sorts) between all the types in your project. It also compiles stats for records like "biggest union" and "most commonly included in an intersection" and literally over a doze more like that.
+This is the thing that powers the [TypeSlayer](https://github.com/dimitropoulos/typeslayer) "Type Graph". It basically takes the `types_<checkerId>.json` output and combines it with the information in the `trace.json` to create a list of relations (of various sorts) between all the types in your project. It also compiles stats for records like "biggest union" and "most commonly included in an intersection" and literally over a doze more like that.

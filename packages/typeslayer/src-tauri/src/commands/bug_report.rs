@@ -211,7 +211,10 @@ pub async fn upload_bug_report(
                 .by_index(i)
                 .map_err(|e| format!("Failed to read zip entry: {e}"))?;
 
-            let filename = file.name().to_string();
+            let filename = file
+                .name()
+                .map_err(|e| format!("Failed to read zip entry name: {e}"))?
+                .into_owned();
 
             // Determine destination path
             let dest_path = if filename == CONFIG_FILENAME {

@@ -1,4 +1,4 @@
-import { Apple, HelpOutline, Microsoft } from "@mui/icons-material";
+import { Apple, HelpOutlineOutlined, Microsoft } from "@mui/icons-material";
 import {
   ArchLinux,
   CachyOs,
@@ -197,7 +197,7 @@ const platforms = {
       version: "Unknown",
       name: "Unknown",
       color,
-      icon: <HelpOutline sx={{ fill: color }} />,
+      icon: <HelpOutlineOutlined sx={{ fill: color }} />,
     };
   },
 } satisfies Record<string, Platform>;

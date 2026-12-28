@@ -18,7 +18,7 @@
   "engines": {
     "node": ">=20"
   },
-  "packageManager": "pnpm@10.6.5",
+  "packageManager": "pnpm@12.31.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",
@@ -39,19 +39,19 @@
     "dev": "tsdown --watch",
     "typecheck": "tsc --noEmit",
     "attw": "attw --pack --profile esm-only .",
-    "test": "vitest"
+    "test": "vitest run"
   },
   "dependencies": {
-    "@mui/icons-material": "7.3.8",
-    "@mui/material": "7.3.8",
-    "zod": "4.3.6"
+    "@mui/icons-material": "9.6.0",
+    "@mui/material": "9.6.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@arethetypeswrong/cli": "0.18.2",
-    "@types/node": "25.3.0",
+    "@arethetypeswrong/cli": "0.18.6",
+    "@types/node": "26.6.12",
     "@types/stream-json": "1.7.8",
-    "tsdown": "0.20.3",
-    "typescript": "5.9.3",
-    "vitest": "4.0.18"
+    "tsdown": "0.23.13",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
   }
 }

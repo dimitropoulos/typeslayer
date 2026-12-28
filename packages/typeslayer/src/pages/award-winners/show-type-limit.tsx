@@ -6,7 +6,6 @@ import {
   ListItemButton,
   ListItemText,
   Stack,
-  type SxProps,
   Tab,
   Tabs,
   Typography,
@@ -66,18 +65,17 @@ export const ShowTypeLimit = <L extends LimitType>({
   tabs,
 }: {
   getKey: (current: L) => string;
-  getListItemTypeId: (current: L) => number;
+  /** leave this out if TypeScript doesn't say which types were involved */
+  getListItemTypeId?: (current: L) => TypeId;
   inlineBarGraph: (current: L, first: L) => ReactNode;
   awardId: TypeLevelLimitAwardId;
-  tabs: (current: L) => { tabName: string; content: TypeId | TypeId[] }[];
+  tabs?: (current: L) => { tabName: string; content: TypeId }[];
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const relativePaths = useRelativePaths();
   const projectRoot = useProjectRoot();
-  const [selectedTab, setSelectedTab] = useState<
-    keyof ReturnType<typeof tabs> | "json"
-  >("json");
+  const [selectedTabName, setSelectedTabName] = useState<string>("json");
 
   const { icon: Icon } = awards[awardId];
 
@@ -113,23 +111,30 @@ export const ShowTypeLimit = <L extends LimitType>({
 
   const items = (
     <List>
-      {data.map((current, index) => (
-        <LimitListItem
-          typeId={getListItemTypeId(current)}
-          key={getKey(current)}
-          inlineBarGraph={inlineBarGraph(current, first)}
-          onClick={() => handleTypeClick(index)}
-          selected={index === selectedIndex}
-        />
-      ))}
+      {data.map((current, index) => {
+        const props = {
+          inlineBarGraph: inlineBarGraph(current, first),
+          onClick: () => handleTypeClick(index),
+          selected: index === selectedIndex,
+        };
+        const key = getKey(current);
+        return getListItemTypeId ? (
+          <LimitListItem
+            key={key}
+            typeId={getListItemTypeId(current)}
+            {...props}
+          />
+        ) : (
+          <TypelessLimitListItem key={key} {...props} />
+        );
+      })}
     </List>
   );
 
   const currentItem = data[selectedIndex];
 
-  const currentTabContents = currentItem
-    ? tabs(currentItem).find(tab => tab.tabName === selectedTab)?.content
-    : undefined;
+  const currentTabs = currentItem && tabs ? tabs(currentItem) : [];
+  const currentTab = currentTabs.find(tab => tab.tabName === selectedTabName);
 
   return (
     <Stack
@@ -186,29 +191,30 @@ export const ShowTypeLimit = <L extends LimitType>({
           ref={scrollContainerRef}
         >
           <Tabs
-            value={selectedTab}
-            onChange={(_, value) => setSelectedTab(value)}
+            value={currentTab?.tabName ?? "json"}
+            onChange={(_, value) => setSelectedTabName(value)}
             sx={{ mb: 2 }}
           >
             <Tab
               label={<TabLabel label="Trace Event" count={null} />}
               value="json"
             />
-            {currentItem
-              ? tabs(currentItem).map(({ tabName }) => (
-                  <Tab
-                    key={tabName}
-                    label={<TabLabel label={tabName} count={null} />}
-                    value={tabName}
-                  />
-                ))
-              : null}
+            {currentTabs.map(({ tabName }) => (
+              <Tab
+                key={tabName}
+                label={<TabLabel label={tabName} count={null} />}
+                value={tabName}
+              />
+            ))}
           </Tabs>
 
-          {selectedTab === "json" ? (
-            <Code lang="json" value={JSON.stringify(currentItem, null, 2)} />
+          {currentTab ? (
+            <DisplayRecursiveType
+              key={currentTab.content}
+              id={currentTab.content}
+            />
           ) : (
-            <ShowMaybeMany content={currentTabContents} />
+            <Code lang="json" value={JSON.stringify(currentItem, null, 2)} />
           )}
         </Box>
       ) : null}
@@ -216,58 +222,34 @@ export const ShowTypeLimit = <L extends LimitType>({
   );
 };
 
-const ShowMaybeMany = ({
-  content,
-}: {
-  content: TypeId | TypeId[] | undefined;
-}) => {
-  if (content === undefined) {
-    return <Typography>something's wrong. no data for this tab.</Typography>;
-  }
-
-  if (Array.isArray(content)) {
-    return content.map((typeId, index) => (
-      <ResolveTypeSummary
-        key={`type-summary-${typeId}-${index}`}
-        typeId={typeId}
-        sx={{ ml: 2, mb: 1 }}
-      />
-    ));
-  }
-
-  return <DisplayRecursiveType key={content} id={content} />;
+type LimitListItemProps = {
+  inlineBarGraph: ReactNode;
+  onClick: () => void;
+  selected: boolean;
 };
 
-const ResolveTypeSummary = ({
-  typeId,
-  sx,
-}: {
-  typeId: TypeId;
-  sx: SxProps;
-}) => {
-  const { data: resolvedType, isLoading } = useGetResolvedTypeById(typeId);
-  return (
-    <TypeSummary
-      typeId={typeId}
-      flags={[]}
-      name={getHumanReadableName(resolvedType)}
-      loading={isLoading}
-      showFlags={false}
-      sx={sx}
-    />
-  );
-};
+const TypelessLimitListItem = ({
+  inlineBarGraph,
+  onClick,
+  selected,
+}: LimitListItemProps) => (
+  <ListItemButton onClick={onClick} selected={selected}>
+    <ListItemText>
+      <Typography color="textSecondary">
+        TypeScript doesn't say where this happened
+      </Typography>
+      {inlineBarGraph}
+    </ListItemText>
+  </ListItemButton>
+);
 
 const LimitListItem = ({
   typeId,
   inlineBarGraph,
   onClick,
   selected,
-}: {
+}: LimitListItemProps & {
   typeId: TypeId;
-  inlineBarGraph: ReactNode;
-  onClick: () => void;
-  selected: boolean;
 }) => {
   const { data: resolvedType, isLoading } = useGetResolvedTypeById(typeId);
 
@@ -299,7 +281,11 @@ const LimitListItem = ({
           showFlags
           suppressActions
         />
-        <Stack gap={0.5}>
+        <Stack
+          sx={{
+            gap: 0.5,
+          }}
+        >
           <MaybePathCaption maybePath={extractPath(resolvedType)} />
           {inlineBarGraph}
         </Stack>

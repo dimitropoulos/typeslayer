@@ -21,11 +21,10 @@ fn get_hotspots_worker(
     {
         // Try to extract path from various check events
         let path_opt = match event {
-            TraceEvent::CheckExpression { args, .. } => args.path.as_deref(),
-            TraceEvent::CheckVariableDeclaration { args, .. }
+            TraceEvent::CheckExpression { args, .. }
+            | TraceEvent::CheckVariableDeclaration { args, .. }
             | TraceEvent::CheckDeferredNode { args, .. } => Some(args.path.as_str()),
-            TraceEvent::CheckSourceFile { args, .. }
-            | TraceEvent::CheckSourceFileNodes { args, .. } => Some(args.path.as_str()),
+            TraceEvent::CheckSourceFile { args, .. } => Some(args.path.as_str()),
             _ => None,
         };
         if let Some(path) = path_opt {
@@ -105,26 +104,8 @@ fn make_hot_frame(span: &EventSpan, children: Vec<HotSpot>) -> Result<HotSpot, V
                 end_char: None,
                 end_offset: None,
             }),
-            TraceEvent::CheckExpression { args, .. } => {
-                let path = args.path.as_ref().map(|p| Path::new(p).to_path_buf());
-
-                Ok(HotSpot {
-                    description: event.name().to_string(),
-                    start: span.start,
-                    end: span.end,
-                    duration: span.duration,
-                    path,
-                    children,
-                    types: None,
-                    start_line: None,
-                    start_char: None,
-                    start_offset: None,
-                    end_line: None,
-                    end_char: None,
-                    end_offset: None,
-                })
-            }
-            TraceEvent::CheckVariableDeclaration { args, .. } => {
+            TraceEvent::CheckExpression { args, .. }
+            | TraceEvent::CheckVariableDeclaration { args, .. } => {
                 let path = Some(Path::new(&args.path).to_path_buf());
 
                 Ok(HotSpot {

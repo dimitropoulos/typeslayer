@@ -33,25 +33,23 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
       - name: Cache pnpm store
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.pnpm-store
           key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: ${{ runner.os }}-pnpm-
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10.6.5
+        uses: pnpm/action-setup@v6 # the version comes from `packageManager` in package.json
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -76,7 +74,7 @@ jobs:
       - name: Install workspace dependencies
         env:
           TYPESLAYER_SKIP_POSTINSTALL: true
-        run: pnpm install --frozen-lockfile --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Build internal libraries (@typeslayer/*)
         run: pnpm --filter @typeslayer/common build && pnpm --filter @typeslayer/validate build && pnpm --filter @typeslayer/analyze-trace build && pnpm --filter @typeslayer/analytics build
@@ -101,7 +99,7 @@ jobs:
           if [ "${{ matrix.os }}" != "windows-latest" ]; then chmod +x binaries/${{ matrix.platform }}/${{ matrix.binary }}; fi
 
       - name: Upload binary artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.platform }}-binary
           path: binaries/${{ matrix.platform }}/${{ matrix.binary }}
@@ -119,7 +117,7 @@ jobs:
 
       - name: Upload Linux bundle artifacts
         if: matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-bundles
           path: bundles/linux/*
@@ -131,10 +129,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download all build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
 
@@ -157,15 +155,13 @@ jobs:
           fi
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10.6.5
+        uses: pnpm/action-setup@v6 # the version comes from `packageManager` in package.json
 
       - name: Install dependencies
         env:
@@ -182,6 +178,7 @@ jobs:
           echo "Tag: $TAG_REF Parsed Version: $VER"
 
       - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/typeslayer-v') # a manual run only tests the build
         run: |
           PKG_VER=$(jq -r .version npm/typeslayer/package.json)
           if [ "$PKG_VER" != "${{ steps.taginfo.outputs.version }}" ]; then
@@ -227,8 +224,8 @@ jobs:
             for f in release-assets/linux/*; do
               case "$f" in
                 *.rpm) mv "$f" "release-assets/linux/typeslayer-$VER-linux-x86_64.rpm" ;;
-                *.deb) mv "$f" "release-assets/linux/typeslayer_$VER_amd64.deb" ;;
-                *.AppImage) mv "$f" "release-assets/linux/typeslayer_$VER_amd64.AppImage" ;;
+                *.deb) mv "$f" "release-assets/linux/typeslayer_${VER}_amd64.deb" ;;
+                *.AppImage) mv "$f" "release-assets/linux/typeslayer_${VER}_amd64.AppImage" ;;
               esac
             done
             echo "Linux installer bundles available for release:"
@@ -237,7 +234,7 @@ jobs:
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/typeslayer-v')
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.taginfo.outputs.tag }}
           name: "TypeSlayer ${{ steps.taginfo.outputs.version }}"

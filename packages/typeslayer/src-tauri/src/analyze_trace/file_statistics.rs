@@ -23,17 +23,18 @@ pub fn create_file_statistics(trace_events: &[TraceEvent]) -> Result<FileStatist
     let mut file_durations: HashMap<String, f64> = HashMap::new();
 
     for span in &parse_result.spans {
-        let event_name = match &span.event {
-            crate::analyze_trace::types::EventSpanEvent::TraceEvent(event) => event.name(),
+        let event = match &span.event {
+            crate::analyze_trace::types::EventSpanEvent::TraceEvent(event) => event,
             _ => continue,
         };
+        let event_name = event.name();
 
         // Focus on file-level operations
         match event_name {
             "checkSourceFile" | "bindSourceFile" | "createSourceFile" => {
                 // Use the event as a unique identifier for the file
                 // In a real implementation, we'd extract the file path from args
-                let file_key = format!("{}_{}", event_name, span.start);
+                let file_key = format!("{}_{}_{}", event_name, event.common().tid, span.start);
                 *file_durations.entry(file_key).or_insert(0.0) += span.duration;
             }
             _ => continue,

@@ -3,7 +3,7 @@ use crate::{
         TypeSlayerEvent,
         metadata::{EventMetadata, create_event_metadata},
     },
-    app_data::{AppData, command::PackageManager, settings::TypeScriptCompilerVariant},
+    app_data::{AppData, command::PackageManager},
 };
 use serde::Serialize;
 use std::path::PathBuf;
@@ -18,10 +18,7 @@ pub struct EventGenerateTraceFailData {
     pub package_manager: PackageManager,
     pub stdout: Option<String>,
     pub stderr: Option<String>,
-    pub max_old_space_size: Option<i32>,
-    pub max_stack_size: Option<i32>,
     pub tsc_extra_flags: String,
-    pub typescript_compiler_variant: TypeScriptCompilerVariant,
     pub apply_tsc_project_flag: bool,
     pub project_root: PathBuf,
 }
@@ -61,10 +58,7 @@ impl TypeSlayerEvent for EventGenerateTraceFail {
                 package_manager: PackageManager::NPM,
                 stdout: None,
                 stderr: None,
-                max_old_space_size: None,
-                max_stack_size: None,
                 tsc_extra_flags: String::new(),
-                typescript_compiler_variant: TypeScriptCompilerVariant::Corsa,
                 apply_tsc_project_flag: true,
                 project_root: PathBuf::from("/path/to/project"),
             },
@@ -81,10 +75,7 @@ impl TypeSlayerEvent for EventGenerateTraceFail {
                 package_manager: app_data.package_manager.clone(),
                 stdout: args.stdout,
                 stderr: args.stderr,
-                max_old_space_size: app_data.settings.max_old_space_size,
-                max_stack_size: app_data.settings.max_stack_size,
                 tsc_extra_flags: app_data.settings.extra_tsc_flags.clone(),
-                typescript_compiler_variant: app_data.settings.typescript_compiler_variant,
                 apply_tsc_project_flag: app_data.settings.apply_tsc_project_flag,
                 project_root: app_data.project_root.clone(),
             },

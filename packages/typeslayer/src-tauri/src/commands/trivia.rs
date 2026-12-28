@@ -55,7 +55,7 @@ pub async fn get_available_editors(
 #[tauri::command]
 pub async fn get_tsc_example_call(state: State<'_, &Mutex<AppData>>) -> Result<String, String> {
     let app_data = state.lock().await;
-    Ok(app_data.get_example_tsc_call())
+    Ok(app_data.get_example_tsc_call().await)
 }
 
 #[tauri::command]
@@ -211,7 +211,7 @@ pub async fn get_largest_display_values(
             )
         })
         .collect();
-    result.sort_by(|a, b| b.display_bytes.cmp(&a.display_bytes));
+    result.sort_by_key(|entry| Reverse(entry.display_bytes));
 
     Ok(result)
 }

@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import process, { exit } from "node:process";
 import {
   TRACE_JSON_FILENAME,
-  TYPES_JSON_FILENAME,
   traceJsonSchema,
   typesJsonSchema,
 } from "../dist/index.mjs";
@@ -13,11 +12,11 @@ import { grabFile } from "../dist/node.mjs";
 const usage = () => {
   console.log(`Usage:
   npx @typeslayer/validate --trace ./trace.json
-  npx @typeslayer/validate --types ./types.json
+  npx @typeslayer/validate --types ./types_0.json
 
 Flags:
   --trace <path>   Validate a trace.json file
-  --types <path>   Validate a types.json file
+  --types <path>   Validate a types_<checkerId>.json file
   --help           Show this help message`);
 };
 
@@ -93,7 +92,7 @@ const main = async () => {
 
   const filePath = resolve(parsed.typesPath);
   await grabFile(filePath, typesJsonSchema);
-  console.log(`✅ Valid ${TYPES_JSON_FILENAME}: ${filePath}`);
+  console.log(`✅ Valid ${basename(filePath)}: ${filePath}`);
 };
 
 main().catch(error => {

@@ -8,10 +8,20 @@ import { createOpenHandler } from "../components/utils";
 export function AboutPage() {
   return (
     <Box sx={{ px: 4, py: 4, maxWidth: 960, margin: "0 auto" }}>
-      <Stack gap={3} sx={{ overflow: "auto" }}>
+      <Stack
+        sx={{
+          gap: 3,
+          overflow: "auto",
+        }}
+      >
         <Box>
           <Typography variant="h3">About TypeSlayer</Typography>
-          <Typography variant="subtitle1" color="text.secondary">
+          <Typography
+            variant="subtitle1"
+            sx={{
+              color: "text.secondary",
+            }}
+          >
             Who needs this stupid thing, anyway?
           </Typography>
         </Box>

@@ -23,9 +23,14 @@ export const ShowMore = ({
   return (
     <Stack
       direction="row"
-      gap={1}
-      alignItems="center"
-      sx={{ px: 2, pl: 0, mb: 2, mt: 0.5 }}
+      sx={{
+        gap: 1,
+        alignItems: "center",
+        px: 2,
+        pl: 0,
+        mb: 2,
+        mt: 0.5,
+      }}
     >
       <Button
         variant="outlined"
@@ -34,7 +39,12 @@ export const ShowMore = ({
       >
         Show {Math.min(incrementsOf, remaining).toLocaleString()} more
       </Button>
-      <Typography variant="body2" color="text.secondary">
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+        }}
+      >
         showing {displayLimit.toLocaleString()} out of{" "}
         {totalItems.toLocaleString()}
       </Typography>

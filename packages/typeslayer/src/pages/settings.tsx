@@ -1,4 +1,4 @@
-import HelpOutline from "@mui/icons-material/HelpOutline";
+import HelpOutline from "@mui/icons-material/HelpOutlineOutlined";
 import {
   Button,
   Card,
@@ -159,7 +159,13 @@ export const SettingsPage = () => {
             When enabled, any paths that match the root of your project will be
             trimmed.
           </Typography>
-          <Typography variant="body2" color="textSecondary" lineHeight={2}>
+          <Typography
+            variant="body2"
+            color="textSecondary"
+            sx={{
+              lineHeight: 2,
+            }}
+          >
             For example, if your project root is
             <br />
             <InlineCode primary>{projectRootDisplay}</InlineCode>
@@ -217,8 +223,10 @@ export const SettingsPage = () => {
                         <Typography>{label}</Typography>
                         <Typography
                           variant="caption"
-                          fontFamily="monospace"
                           color="textSecondary"
+                          sx={{
+                            fontFamily: "monospace",
+                          }}
                         >
                           {command}
                         </Typography>
@@ -232,13 +240,25 @@ export const SettingsPage = () => {
       </Setting>
 
       <Setting title="Max Nodes in the Type Graph">
-        <Typography variant="body2" color="textSecondary" mb={1}>
+        <Typography
+          variant="body2"
+          color="textSecondary"
+          sx={{
+            mb: 1,
+          }}
+        >
           some of you nerds have {(3_000).toLocaleString()}-package-monorepos
           that need 60 GiB of ram to typecheck, producing multi-GiB{" "}
           <InlineCode>trace.json</InlineCode> files.... and you act surprised
           when you get 0.005fps when rendering the graph.
         </Typography>
-        <Typography variant="body2" color="textSecondary" mb={1}>
+        <Typography
+          variant="body2"
+          color="textSecondary"
+          sx={{
+            mb: 1,
+          }}
+        >
           TypeSlayer uses WebGL to render the Type Graph, but even then some of
           you have more nodes than there are polygons in a frame of GTA6.{" "}
           <em>there are limits</em>, here.
@@ -264,8 +284,10 @@ export const SettingsPage = () => {
                   <Typography>{label}</Typography>
                   <Typography
                     variant="caption"
-                    fontFamily="monospace"
                     color="textSecondary"
+                    sx={{
+                      fontFamily: "monospace",
+                    }}
                   >
                     <InlineCode>{value.toLocaleString()}</InlineCode> nodes
                   </Typography>
@@ -277,7 +299,13 @@ export const SettingsPage = () => {
       </Setting>
 
       <Setting title="Award Limit">
-        <Typography variant="body2" color="textSecondary" mb={1}>
+        <Typography
+          variant="body2"
+          color="textSecondary"
+          sx={{
+            mb: 1,
+          }}
+        >
           Controls how many entries are shown per award category on the Award
           Winners page. A higher value means more results but heavier payloads.
         </Typography>
@@ -302,8 +330,10 @@ export const SettingsPage = () => {
                   <Typography>{label}</Typography>
                   <Typography
                     variant="caption"
-                    fontFamily="monospace"
                     color="textSecondary"
+                    sx={{
+                      fontFamily: "monospace",
+                    }}
                   >
                     <InlineCode>{value.toLocaleString()}</InlineCode> entries
                   </Typography>
@@ -348,7 +378,13 @@ export const SettingsPage = () => {
       </Setting>
 
       <Setting title="Data Directory">
-        <Typography variant="body2" color="textSecondary" lineHeight={2}>
+        <Typography
+          variant="body2"
+          color="textSecondary"
+          sx={{
+            lineHeight: 2,
+          }}
+        >
           TypeSlayer stores its data in the following directory:
           <br />
         </Typography>
@@ -442,7 +478,13 @@ const AnalyticsSetting = ({
   const open = Boolean(anchorEl);
 
   return (
-    <Stack key={id} direction="row" alignItems="center">
+    <Stack
+      key={id}
+      direction="row"
+      sx={{
+        alignItems: "center",
+      }}
+    >
       <Switch checked={enabled} onChange={onChange} disabled={isLoading} />
       <IconButton
         aria-owns={open ? "mouse-over-popover" : undefined}

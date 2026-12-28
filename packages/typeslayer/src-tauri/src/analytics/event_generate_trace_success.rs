@@ -3,7 +3,7 @@ use crate::{
         TypeSlayerEvent,
         metadata::{EventMetadata, create_event_metadata},
     },
-    app_data::{AppData, command::PackageManager, settings::TypeScriptCompilerVariant},
+    app_data::{AppData, command::PackageManager},
 };
 use serde::Serialize;
 use std::path::PathBuf;
@@ -22,10 +22,7 @@ pub struct EventGenerateTraceSuccessData {
     pub types_json_file_size: usize,
     pub stdout: Option<String>,
     pub stderr: Option<String>,
-    pub max_old_space_size: Option<i32>,
-    pub max_stack_size: Option<i32>,
     pub tsc_extra_flags: String,
-    pub typescript_compiler_variant: TypeScriptCompilerVariant,
     pub apply_tsc_project_flag: bool,
     pub project_root: PathBuf,
 }
@@ -71,10 +68,7 @@ impl TypeSlayerEvent for EventGenerateTraceSuccess {
                 type_count: 15,
                 stdout: None,
                 stderr: None,
-                max_old_space_size: None,
-                max_stack_size: None,
                 tsc_extra_flags: String::new(),
-                typescript_compiler_variant: TypeScriptCompilerVariant::Corsa,
                 apply_tsc_project_flag: true,
                 project_root: PathBuf::from("/path/to/project"),
             },
@@ -95,10 +89,7 @@ impl TypeSlayerEvent for EventGenerateTraceSuccess {
                 trace_count: app_data.trace_json.len(),
                 types_json_file_size: args.types_json_file_size,
                 type_count: app_data.types_json.len(),
-                max_old_space_size: app_data.settings.max_old_space_size,
-                max_stack_size: app_data.settings.max_stack_size,
                 tsc_extra_flags: app_data.settings.extra_tsc_flags.clone(),
-                typescript_compiler_variant: app_data.settings.typescript_compiler_variant,
                 apply_tsc_project_flag: app_data.settings.apply_tsc_project_flag,
                 project_root: app_data.project_root.clone(),
             },

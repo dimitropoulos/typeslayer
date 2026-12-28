@@ -1,0 +1,14 @@
+[
+  {
+    "configFilePath": "/testbed/tiny/tsconfig.json",
+    "tracePath": "/testbed/traces/typescript-7/trace.json",
+    "typesPath": "/testbed/traces/typescript-7/types_0.json",
+    "checkerId": 0
+  },
+  {
+    "configFilePath": "/testbed/tiny/tsconfig.json",
+    "tracePath": "/testbed/traces/typescript-7/trace.json",
+    "typesPath": "/testbed/traces/typescript-7/types_1.json",
+    "checkerId": 1
+  }
+]

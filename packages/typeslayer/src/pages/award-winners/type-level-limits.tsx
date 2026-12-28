@@ -53,6 +53,10 @@ const useTypeLevelLimitsValue = () => {
   };
 };
 
+/** `first` is the biggest one, but that can still be zero */
+const getWidth = (current: number, first: number) =>
+  `${first > 0 ? (current / first) * 100 : 100}%`;
+
 export const TypeLevelLimitsNavItems = () => {
   const getValue = useTypeLevelLimitsValue();
 
@@ -85,11 +89,10 @@ export const TypeLevelLimitAward = ({
           inlineBarGraph={(current, first) => (
             <InlineBarGraph
               label={`${current.args.instantiationDepth.toLocaleString()} depth`}
-              width={`${
-                (current.args.instantiationDepth /
-                  first.args.instantiationDepth) *
-                100
-              }%`}
+              width={getWidth(
+                current.args.instantiationDepth,
+                first.args.instantiationDepth,
+              )}
             />
           )}
           getKey={current =>
@@ -108,7 +111,7 @@ export const TypeLevelLimitAward = ({
           inlineBarGraph={(current, first) => (
             <InlineBarGraph
               label={`${current.args.depth.toLocaleString()} depth`}
-              width={`${(current.args.depth / first.args.depth) * 100}%`}
+              width={getWidth(current.args.depth, first.args.depth)}
             />
           )}
           getKey={current =>
@@ -117,9 +120,7 @@ export const TypeLevelLimitAward = ({
           getListItemTypeId={current => current.args.sourceId}
           tabs={event => [
             { tabName: "Source", content: event.args.sourceId },
-            { tabName: "Source Stack", content: event.args.sourceIdStack },
             { tabName: "Target", content: event.args.targetId },
-            { tabName: "Target Stack", content: event.args.targetIdStack },
           ]}
         />
       );
@@ -132,10 +133,10 @@ export const TypeLevelLimitAward = ({
           inlineBarGraph={(current, first) => (
             <InlineBarGraph
               label={`${current.args.numCombinations.toLocaleString()} depth`}
-              width={`${
-                (current.args.numCombinations / first.args.numCombinations) *
-                100
-              }%`}
+              width={getWidth(
+                current.args.numCombinations,
+                first.args.numCombinations,
+              )}
             />
           )}
           getKey={current =>
@@ -157,17 +158,10 @@ export const TypeLevelLimitAward = ({
           inlineBarGraph={(current, first) => (
             <InlineBarGraph
               label={`${current.args.size.toLocaleString()} size`}
-              width={`${(current.args.size / first.args.size) * 100}%`}
+              width={getWidth(current.args.size, first.args.size)}
             />
           )}
-          getKey={current => `${current.args.typeIds.join("-")}:${current.ts}`}
-          getListItemTypeId={current => current.args.typeIds[0]} // TODO this is wrong.  show many.
-          tabs={event => [
-            {
-              tabName: "Types",
-              content: event.args.typeIds,
-            },
-          ]}
+          getKey={current => `${current.args.size}:${current.ts}`}
         />
       );
 
@@ -176,11 +170,9 @@ export const TypeLevelLimitAward = ({
         <ShowTypeLimit<EventChecktypes__CheckTypeRelatedTo_DepthLimit>
           key={awardId}
           awardId={awardId}
-          inlineBarGraph={(current, first) => (
-            <InlineBarGraph
-              label={`${current.args.depth.toLocaleString()} depth`}
-              width={`${(current.args.depth / first.args.depth) * 100}%`}
-            />
+          inlineBarGraph={() => (
+            // TypeScript reports the depth, but only once it's back to (about) zero
+            <InlineBarGraph label="limit hit" width="100%" />
           )}
           getKey={current =>
             `${current.args.sourceId}-${current.args.targetId}:${current.ts}`
@@ -198,15 +190,11 @@ export const TypeLevelLimitAward = ({
         <ShowTypeLimit<EventChecktypes__GetTypeAtFlowNode_DepthLimit>
           key={awardId}
           awardId={awardId}
-          inlineBarGraph={current => (
-            <InlineBarGraph
-              label={`${current.args.flowId.toLocaleString()} flowId`}
-              width={`100%`}
-            />
+          inlineBarGraph={() => (
+            // the depth is always the same: it's the limit itself
+            <InlineBarGraph label="limit hit" width="100%" />
           )}
-          getKey={current => `${current.args.flowId}:${current.ts}`}
-          getListItemTypeId={current => current.args.flowId}
-          tabs={event => [{ tabName: "Type", content: event.args.flowId }]}
+          getKey={current => `${current.args.checkerId}:${current.ts}`}
         />
       );
 
@@ -215,17 +203,16 @@ export const TypeLevelLimitAward = ({
         <ShowTypeLimit<EventChecktypes__RemoveSubtypes_DepthLimit>
           key={awardId}
           awardId={awardId}
-          inlineBarGraph={() => (
-            <InlineBarGraph label={`limit hit`} width={`100%`} />
+          inlineBarGraph={(current, first) => (
+            <InlineBarGraph
+              label={`~${current.args.estimatedCount.toLocaleString()} comparisons`}
+              width={getWidth(
+                current.args.estimatedCount,
+                first.args.estimatedCount,
+              )}
+            />
           )}
-          getKey={current => `${current.args.typeIds.join("-")}:${current.ts}`}
-          getListItemTypeId={current => current.args.typeIds[0]}
-          tabs={event => [
-            {
-              tabName: "Types",
-              content: event.args.typeIds,
-            },
-          ]}
+          getKey={current => `${current.args.estimatedCount}:${current.ts}`}
         />
       );
 
@@ -237,7 +224,10 @@ export const TypeLevelLimitAward = ({
           inlineBarGraph={(current, first) => (
             <InlineBarGraph
               label={`${(current.args.sourceSize * current.args.targetSize).toLocaleString()} size`}
-              width={`${((current.args.sourceSize * current.args.targetSize) / (first.args.sourceSize * first.args.targetSize)) * 100}%`}
+              width={getWidth(
+                current.args.sourceSize * current.args.targetSize,
+                first.args.sourceSize * first.args.targetSize,
+              )}
             />
           )}
           getKey={current =>

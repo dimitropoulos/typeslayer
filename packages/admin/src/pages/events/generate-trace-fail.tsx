@@ -17,32 +17,16 @@ const Page = ({ event }: { event: D1Event<EventGenerateTraceFail> }) => {
   const {
     duration,
     applyTscProjectFlag,
-    maxOldSpaceSize,
-    maxStackSize,
     packageManager,
     stderr,
     stdout,
     tscExtraFlags,
-    typescriptCompilerVariant,
   } = event.data;
 
   return (
     <Stack sx={{ gap: 2, mb: 2 }}>
       <ChipsList
         chips={[
-          {
-            label: "compiler",
-            value: typescriptCompilerVariant,
-          },
-
-          {
-            label: "RAM",
-            value: `${maxOldSpaceSize}`,
-          },
-          {
-            label: "stack",
-            value: `${maxStackSize}`,
-          },
           {
             label: "package manager",
             value: packageManager,

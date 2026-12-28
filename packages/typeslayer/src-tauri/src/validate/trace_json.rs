@@ -29,18 +29,17 @@ pub enum EventName {
     ResolveLibrary,
     ResolveModuleNamesWorker,
     ResolveTypeReferenceDirectiveNamesWorker,
-    ShouldProgramCreateNewSourceFiles,
-    TryReuseStructureFromOldProgram,
 
     // Bind phase events
     BindSourceFile,
+    BindSourceFiles,
 
     // Check phase events
     CheckExpression,
     CheckSourceFile,
+    CheckSourceFiles,
     CheckVariableDeclaration,
     CheckDeferredNode,
-    CheckSourceFileNodes,
 
     // CheckTypes phase events
     CheckTypeParameterDeferred,
@@ -70,30 +69,8 @@ pub enum EventName {
     EmitBuildInfo,
     EmitDeclarationFileOrBundle,
     EmitJsFileOrBundle,
+    EmitPrint,
     TransformNodes,
-
-    // Session phase events
-    CancellationThrown,
-    CommandCanceled,
-    CommandError,
-    CreateConfiguredProject,
-    CreatedDocumentRegistryBucket,
-    DocumentRegistryBucketOverlap,
-    ExecuteCommand,
-    FinishCachingPerDirectoryResolution,
-    GetPackageJsonAutoImportProvider,
-    GetUnresolvedImports,
-    LoadConfiguredProject,
-    RegionSemanticCheck,
-    Request,
-    Response,
-    SemanticCheck,
-    StepAction,
-    StepCanceled,
-    StepError,
-    SuggestionCheck,
-    SyntacticCheck,
-    UpdateGraph,
 }
 
 // Common event structures
@@ -122,19 +99,11 @@ pub enum EventPhase {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum InstantScope {
-    #[serde(rename = "t")]
-    Thread,
     #[serde(rename = "g")]
     Global,
-    #[serde(rename = "p")]
-    Process,
 }
 
 // Metadata Events
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct TracingStartedInBrowserArgs {}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessNameArgs {
@@ -165,7 +134,6 @@ pub struct ConfigFilePathArgs {
 #[serde(rename_all = "camelCase")]
 pub struct FindSourceFileArgs {
     pub file_name: String,
-    pub file_include_kind: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -180,6 +148,7 @@ pub struct ProcessTypeReferenceDirectiveArgs {
     pub directive: String,
     pub has_resolved: bool,
     pub ref_kind: u64,
+    /// the file with the reference, if it's not an automatic one
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ref_path: Option<String>,
 }
@@ -196,26 +165,19 @@ pub struct ContainingFileNameArgs {
     pub containing_file_name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HasOldProgramArgs {
-    pub has_old_program: bool,
-}
-
 // Check Events
+// There are several checkers working in parallel, each with types of its own. That's what the `checker_id` is for.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct CheckExpressionArgs {
-    pub kind: u64,
-    pub pos: u64,
-    pub end: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
+pub struct CheckSourceFileArgs {
+    pub checker_id: u64,
+    pub path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckNodeArgs {
+    pub checker_id: u64,
     pub kind: u64,
     pub pos: u64,
     pub end: u64,
@@ -226,27 +188,26 @@ pub struct CheckNodeArgs {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckTypeParameterDeferredArgs {
+    pub checker_id: u64,
     pub parent: i64,
     pub id: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct VarianceResults {
-    pub variances: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct GetVariancesWorkerArgs {
+    pub checker_id: u64,
     pub arity: u64,
     pub id: i64,
-    pub results: VarianceResults,
+    /// not in the begin event, since that's before they're known
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variances: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StructuredTypeRelatedToArgs {
+    pub checker_id: u64,
     pub source_id: i64,
     pub target_id: i64,
 }
@@ -255,13 +216,14 @@ pub struct StructuredTypeRelatedToArgs {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckCrossProductUnionDepthLimitArgs {
-    pub type_ids: Vec<i64>,
+    pub checker_id: u64,
     pub size: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckTypeRelatedToDepthLimitArgs {
+    pub checker_id: u64,
     pub source_id: i64,
     pub target_id: i64,
     pub depth: u64,
@@ -271,12 +233,14 @@ pub struct CheckTypeRelatedToDepthLimitArgs {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GetTypeAtFlowNodeDepthLimitArgs {
-    pub flow_id: u64,
+    pub checker_id: u64,
+    pub depth: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstantiateTypeDepthLimitArgs {
+    pub checker_id: u64,
     pub type_id: i64,
     pub instantiation_depth: i64,
     pub instantiation_count: u64,
@@ -285,10 +249,9 @@ pub struct InstantiateTypeDepthLimitArgs {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecursiveTypeRelatedToDepthLimitArgs {
+    pub checker_id: u64,
     pub source_id: i64,
-    pub source_id_stack: Vec<i64>,
     pub target_id: i64,
-    pub target_id_stack: Vec<i64>,
     pub depth: u64,
     pub target_depth: u64,
 }
@@ -296,41 +259,30 @@ pub struct RecursiveTypeRelatedToDepthLimitArgs {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoveSubtypesDepthLimitArgs {
-    pub type_ids: Vec<i64>,
+    pub checker_id: u64,
+    pub estimated_count: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TraceUnionsOrIntersectionsTooLargeDepthLimitArgs {
+    pub checker_id: u64,
     pub source_id: i64,
     pub source_size: u64,
     pub target_id: i64,
     pub target_size: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pos: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub end: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypeRelatedToDiscriminatedTypeDepthLimitArgs {
+    pub checker_id: u64,
     pub source_id: i64,
     pub target_id: i64,
     pub num_combinations: u64,
 }
 
 // Emit Events
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct EmitArgs {}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct EmitBuildInfoArgs {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub build_info_path: Option<String>,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EmitDeclarationFileOrBundleArgs {
@@ -340,94 +292,7 @@ pub struct EmitDeclarationFileOrBundleArgs {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EmitJsFileOrBundleArgs {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub js_file_path: Option<String>,
-}
-
-// Session Events
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CancellationThrownArgs {
-    pub kind: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CommandArgs {
-    pub seq: u64,
-    pub command: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CommandErrorArgs {
-    pub seq: u64,
-    pub command: String,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DocumentRegistryBucketArgs {
-    pub config_file_path: String,
-    pub key: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DocumentRegistryBucketOverlapArgs {
-    pub path: String,
-    pub key1: String,
-    pub key2: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GetUnresolvedImportsArgs {
-    pub count: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FileAndConfigArgs {
-    pub file: String,
-    pub config_file_path: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SeqArgs {
-    pub seq: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StepCanceledArgs {
-    pub seq: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub early: Option<bool>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StepErrorArgs {
-    pub seq: u64,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ResponseArgs {
-    pub seq: u64,
-    pub command: String,
-    pub success: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateGraphArgs {
-    pub name: String,
-    pub kind: u64,
+    pub js_file_path: String,
 }
 
 // Discriminated union for all trace events
@@ -439,8 +304,6 @@ pub enum TraceEvent {
         common: EventCommon,
         cat: String,
         ph: EventPhase,
-        #[serde(default)]
-        args: TracingStartedInBrowserArgs,
     },
     #[serde(rename = "process_name")]
     ProcessName {
@@ -517,7 +380,6 @@ pub enum TraceEvent {
         cat: String,
         ph: EventPhase,
         dur: f64,
-        args: CountArgs,
     },
     #[serde(rename = "resolveLibrary")]
     ResolveLibrary {
@@ -546,25 +408,6 @@ pub enum TraceEvent {
         dur: f64,
         args: ContainingFileNameArgs,
     },
-    #[serde(rename = "shouldProgramCreateNewSourceFiles")]
-    ShouldProgramCreateNewSourceFiles {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        s: InstantScope,
-        args: HasOldProgramArgs,
-    },
-    #[serde(rename = "tryReuseStructureFromOldProgram")]
-    TryReuseStructureFromOldProgram {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        dur: f64,
-        #[serde(default)]
-        args: EmitArgs,
-    },
     #[serde(rename = "bindSourceFile")]
     BindSourceFile {
         #[serde(flatten)]
@@ -573,6 +416,13 @@ pub enum TraceEvent {
         ph: EventPhase,
         args: PathArgs,
     },
+    #[serde(rename = "bindSourceFiles")]
+    BindSourceFiles {
+        #[serde(flatten)]
+        common: EventCommon,
+        cat: String,
+        ph: EventPhase,
+    },
     #[serde(rename = "checkExpression")]
     CheckExpression {
         #[serde(flatten)]
@@ -580,7 +430,7 @@ pub enum TraceEvent {
         cat: String,
         ph: EventPhase,
         dur: f64,
-        args: CheckExpressionArgs,
+        args: CheckNodeArgs,
     },
     #[serde(rename = "checkSourceFile")]
     CheckSourceFile {
@@ -588,7 +438,14 @@ pub enum TraceEvent {
         common: EventCommon,
         cat: String,
         ph: EventPhase,
-        args: PathArgs,
+        args: CheckSourceFileArgs,
+    },
+    #[serde(rename = "checkSourceFiles")]
+    CheckSourceFiles {
+        #[serde(flatten)]
+        common: EventCommon,
+        cat: String,
+        ph: EventPhase,
     },
     #[serde(rename = "checkVariableDeclaration")]
     CheckVariableDeclaration {
@@ -608,15 +465,6 @@ pub enum TraceEvent {
         dur: f64,
         args: CheckNodeArgs,
     },
-    #[serde(rename = "checkSourceFileNodes")]
-    CheckSourceFileNodes {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        dur: f64,
-        args: PathArgs,
-    },
     #[serde(rename = "checkTypeParameterDeferred")]
     CheckTypeParameterDeferred {
         #[serde(flatten)]
@@ -632,7 +480,6 @@ pub enum TraceEvent {
         common: EventCommon,
         cat: String,
         ph: EventPhase,
-        dur: f64,
         args: GetVariancesWorkerArgs,
     },
     #[serde(rename = "structuredTypeRelatedTo")]
@@ -722,8 +569,9 @@ pub enum TraceEvent {
         common: EventCommon,
         cat: String,
         ph: EventPhase,
-        #[serde(default)]
-        args: EmitArgs,
+        /// there's one for the whole program, which doesn't have any, and one for each of the files
+        #[serde(skip_serializing_if = "Option::is_none")]
+        args: Option<PathArgs>,
     },
     #[serde(rename = "emitBuildInfo")]
     EmitBuildInfo {
@@ -731,10 +579,6 @@ pub enum TraceEvent {
         common: EventCommon,
         cat: String,
         ph: EventPhase,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        dur: Option<f64>,
-        #[serde(default)]
-        args: EmitBuildInfoArgs,
     },
     #[serde(rename = "emitDeclarationFileOrBundle")]
     EmitDeclarationFileOrBundle {
@@ -742,7 +586,6 @@ pub enum TraceEvent {
         common: EventCommon,
         cat: String,
         ph: EventPhase,
-        dur: f64,
         args: EmitDeclarationFileOrBundleArgs,
     },
     #[serde(rename = "emitJsFileOrBundle")]
@@ -751,8 +594,15 @@ pub enum TraceEvent {
         common: EventCommon,
         cat: String,
         ph: EventPhase,
-        dur: f64,
         args: EmitJsFileOrBundleArgs,
+    },
+    #[serde(rename = "emitPrint")]
+    EmitPrint {
+        #[serde(flatten)]
+        common: EventCommon,
+        cat: String,
+        ph: EventPhase,
+        args: PathArgs,
     },
     #[serde(rename = "transformNodes")]
     TransformNodes {
@@ -762,180 +612,6 @@ pub enum TraceEvent {
         ph: EventPhase,
         dur: f64,
         args: PathArgs,
-    },
-    #[serde(rename = "cancellationThrown")]
-    CancellationThrown {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: CancellationThrownArgs,
-    },
-    #[serde(rename = "commandCanceled")]
-    CommandCanceled {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: CommandArgs,
-    },
-    #[serde(rename = "commandError")]
-    CommandError {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: CommandErrorArgs,
-    },
-    #[serde(rename = "createConfiguredProject")]
-    CreateConfiguredProject {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: ConfigFilePathArgs,
-    },
-    #[serde(rename = "createdDocumentRegistryBucket")]
-    CreatedDocumentRegistryBucket {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: DocumentRegistryBucketArgs,
-    },
-    #[serde(rename = "documentRegistryBucketOverlap")]
-    DocumentRegistryBucketOverlap {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: DocumentRegistryBucketOverlapArgs,
-    },
-    #[serde(rename = "executeCommand")]
-    ExecuteCommand {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: CommandArgs,
-    },
-    #[serde(rename = "finishCachingPerDirectoryResolution")]
-    FinishCachingPerDirectoryResolution {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        s: InstantScope,
-        #[serde(default)]
-        args: EmitArgs,
-    },
-    #[serde(rename = "getPackageJsonAutoImportProvider")]
-    GetPackageJsonAutoImportProvider {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        dur: f64,
-        #[serde(default)]
-        args: EmitArgs,
-    },
-    #[serde(rename = "getUnresolvedImports")]
-    GetUnresolvedImports {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        dur: f64,
-        args: GetUnresolvedImportsArgs,
-    },
-    #[serde(rename = "loadConfiguredProject")]
-    LoadConfiguredProject {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: ConfigFilePathArgs,
-    },
-    #[serde(rename = "regionSemanticCheck")]
-    RegionSemanticCheck {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: FileAndConfigArgs,
-    },
-    #[serde(rename = "request")]
-    Request {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: CommandArgs,
-    },
-    #[serde(rename = "response")]
-    Response {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: ResponseArgs,
-    },
-    #[serde(rename = "semanticCheck")]
-    SemanticCheck {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: FileAndConfigArgs,
-    },
-    #[serde(rename = "stepAction")]
-    StepAction {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        s: InstantScope,
-        args: SeqArgs,
-    },
-    #[serde(rename = "stepCanceled")]
-    StepCanceled {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: StepCanceledArgs,
-    },
-    #[serde(rename = "stepError")]
-    StepError {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: StepErrorArgs,
-    },
-    #[serde(rename = "suggestionCheck")]
-    SuggestionCheck {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: FileAndConfigArgs,
-    },
-    #[serde(rename = "syntacticCheck")]
-    SyntacticCheck {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: FileAndConfigArgs,
-    },
-    #[serde(rename = "updateGraph")]
-    UpdateGraph {
-        #[serde(flatten)]
-        common: EventCommon,
-        cat: String,
-        ph: EventPhase,
-        args: UpdateGraphArgs,
     },
 }
 
@@ -956,14 +632,13 @@ impl TraceEvent {
             TraceEvent::ResolveLibrary { common, .. } => common,
             TraceEvent::ResolveModuleNamesWorker { common, .. } => common,
             TraceEvent::ResolveTypeReferenceDirectiveNamesWorker { common, .. } => common,
-            TraceEvent::ShouldProgramCreateNewSourceFiles { common, .. } => common,
-            TraceEvent::TryReuseStructureFromOldProgram { common, .. } => common,
             TraceEvent::BindSourceFile { common, .. } => common,
+            TraceEvent::BindSourceFiles { common, .. } => common,
             TraceEvent::CheckExpression { common, .. } => common,
             TraceEvent::CheckSourceFile { common, .. } => common,
+            TraceEvent::CheckSourceFiles { common, .. } => common,
             TraceEvent::CheckVariableDeclaration { common, .. } => common,
             TraceEvent::CheckDeferredNode { common, .. } => common,
-            TraceEvent::CheckSourceFileNodes { common, .. } => common,
             TraceEvent::CheckTypeParameterDeferred { common, .. } => common,
             TraceEvent::GetVariancesWorker { common, .. } => common,
             TraceEvent::StructuredTypeRelatedTo { common, .. } => common,
@@ -979,28 +654,8 @@ impl TraceEvent {
             TraceEvent::EmitBuildInfo { common, .. } => common,
             TraceEvent::EmitDeclarationFileOrBundle { common, .. } => common,
             TraceEvent::EmitJsFileOrBundle { common, .. } => common,
+            TraceEvent::EmitPrint { common, .. } => common,
             TraceEvent::TransformNodes { common, .. } => common,
-            TraceEvent::CancellationThrown { common, .. } => common,
-            TraceEvent::CommandCanceled { common, .. } => common,
-            TraceEvent::CommandError { common, .. } => common,
-            TraceEvent::CreateConfiguredProject { common, .. } => common,
-            TraceEvent::CreatedDocumentRegistryBucket { common, .. } => common,
-            TraceEvent::DocumentRegistryBucketOverlap { common, .. } => common,
-            TraceEvent::ExecuteCommand { common, .. } => common,
-            TraceEvent::FinishCachingPerDirectoryResolution { common, .. } => common,
-            TraceEvent::GetPackageJsonAutoImportProvider { common, .. } => common,
-            TraceEvent::GetUnresolvedImports { common, .. } => common,
-            TraceEvent::LoadConfiguredProject { common, .. } => common,
-            TraceEvent::RegionSemanticCheck { common, .. } => common,
-            TraceEvent::Request { common, .. } => common,
-            TraceEvent::Response { common, .. } => common,
-            TraceEvent::SemanticCheck { common, .. } => common,
-            TraceEvent::StepAction { common, .. } => common,
-            TraceEvent::StepCanceled { common, .. } => common,
-            TraceEvent::StepError { common, .. } => common,
-            TraceEvent::SuggestionCheck { common, .. } => common,
-            TraceEvent::SyntacticCheck { common, .. } => common,
-            TraceEvent::UpdateGraph { common, .. } => common,
         }
     }
 
@@ -1024,16 +679,13 @@ impl TraceEvent {
             TraceEvent::ResolveTypeReferenceDirectiveNamesWorker { .. } => {
                 "resolveTypeReferenceDirectiveNamesWorker"
             }
-            TraceEvent::ShouldProgramCreateNewSourceFiles { .. } => {
-                "shouldProgramCreateNewSourceFiles"
-            }
-            TraceEvent::TryReuseStructureFromOldProgram { .. } => "tryReuseStructureFromOldProgram",
             TraceEvent::BindSourceFile { .. } => "bindSourceFile",
+            TraceEvent::BindSourceFiles { .. } => "bindSourceFiles",
             TraceEvent::CheckExpression { .. } => "checkExpression",
             TraceEvent::CheckSourceFile { .. } => "checkSourceFile",
+            TraceEvent::CheckSourceFiles { .. } => "checkSourceFiles",
             TraceEvent::CheckVariableDeclaration { .. } => "checkVariableDeclaration",
             TraceEvent::CheckDeferredNode { .. } => "checkDeferredNode",
-            TraceEvent::CheckSourceFileNodes { .. } => "checkSourceFileNodes",
             TraceEvent::CheckTypeParameterDeferred { .. } => "checkTypeParameterDeferred",
             TraceEvent::GetVariancesWorker { .. } => "getVariancesWorker",
             TraceEvent::StructuredTypeRelatedTo { .. } => "structuredTypeRelatedTo",
@@ -1057,32 +709,8 @@ impl TraceEvent {
             TraceEvent::EmitBuildInfo { .. } => "emitBuildInfo",
             TraceEvent::EmitDeclarationFileOrBundle { .. } => "emitDeclarationFileOrBundle",
             TraceEvent::EmitJsFileOrBundle { .. } => "emitJsFileOrBundle",
+            TraceEvent::EmitPrint { .. } => "emitPrint",
             TraceEvent::TransformNodes { .. } => "transformNodes",
-            TraceEvent::CancellationThrown { .. } => "cancellationThrown",
-            TraceEvent::CommandCanceled { .. } => "commandCanceled",
-            TraceEvent::CommandError { .. } => "commandError",
-            TraceEvent::CreateConfiguredProject { .. } => "createConfiguredProject",
-            TraceEvent::CreatedDocumentRegistryBucket { .. } => "createdDocumentRegistryBucket",
-            TraceEvent::DocumentRegistryBucketOverlap { .. } => "documentRegistryBucketOverlap",
-            TraceEvent::ExecuteCommand { .. } => "executeCommand",
-            TraceEvent::FinishCachingPerDirectoryResolution { .. } => {
-                "finishCachingPerDirectoryResolution"
-            }
-            TraceEvent::GetPackageJsonAutoImportProvider { .. } => {
-                "getPackageJsonAutoImportProvider"
-            }
-            TraceEvent::GetUnresolvedImports { .. } => "getUnresolvedImports",
-            TraceEvent::LoadConfiguredProject { .. } => "loadConfiguredProject",
-            TraceEvent::RegionSemanticCheck { .. } => "regionSemanticCheck",
-            TraceEvent::Request { .. } => "request",
-            TraceEvent::Response { .. } => "response",
-            TraceEvent::SemanticCheck { .. } => "semanticCheck",
-            TraceEvent::StepAction { .. } => "stepAction",
-            TraceEvent::StepCanceled { .. } => "stepCanceled",
-            TraceEvent::StepError { .. } => "stepError",
-            TraceEvent::SuggestionCheck { .. } => "suggestionCheck",
-            TraceEvent::SyntacticCheck { .. } => "syntacticCheck",
-            TraceEvent::UpdateGraph { .. } => "updateGraph",
         }
     }
 
@@ -1102,14 +730,13 @@ impl TraceEvent {
             TraceEvent::ResolveLibrary { cat, .. } => cat,
             TraceEvent::ResolveModuleNamesWorker { cat, .. } => cat,
             TraceEvent::ResolveTypeReferenceDirectiveNamesWorker { cat, .. } => cat,
-            TraceEvent::ShouldProgramCreateNewSourceFiles { cat, .. } => cat,
-            TraceEvent::TryReuseStructureFromOldProgram { cat, .. } => cat,
             TraceEvent::BindSourceFile { cat, .. } => cat,
+            TraceEvent::BindSourceFiles { cat, .. } => cat,
             TraceEvent::CheckExpression { cat, .. } => cat,
             TraceEvent::CheckSourceFile { cat, .. } => cat,
+            TraceEvent::CheckSourceFiles { cat, .. } => cat,
             TraceEvent::CheckVariableDeclaration { cat, .. } => cat,
             TraceEvent::CheckDeferredNode { cat, .. } => cat,
-            TraceEvent::CheckSourceFileNodes { cat, .. } => cat,
             TraceEvent::CheckTypeParameterDeferred { cat, .. } => cat,
             TraceEvent::GetVariancesWorker { cat, .. } => cat,
             TraceEvent::StructuredTypeRelatedTo { cat, .. } => cat,
@@ -1125,28 +752,8 @@ impl TraceEvent {
             TraceEvent::EmitBuildInfo { cat, .. } => cat,
             TraceEvent::EmitDeclarationFileOrBundle { cat, .. } => cat,
             TraceEvent::EmitJsFileOrBundle { cat, .. } => cat,
+            TraceEvent::EmitPrint { cat, .. } => cat,
             TraceEvent::TransformNodes { cat, .. } => cat,
-            TraceEvent::CancellationThrown { cat, .. } => cat,
-            TraceEvent::CommandCanceled { cat, .. } => cat,
-            TraceEvent::CommandError { cat, .. } => cat,
-            TraceEvent::CreateConfiguredProject { cat, .. } => cat,
-            TraceEvent::CreatedDocumentRegistryBucket { cat, .. } => cat,
-            TraceEvent::DocumentRegistryBucketOverlap { cat, .. } => cat,
-            TraceEvent::ExecuteCommand { cat, .. } => cat,
-            TraceEvent::FinishCachingPerDirectoryResolution { cat, .. } => cat,
-            TraceEvent::GetPackageJsonAutoImportProvider { cat, .. } => cat,
-            TraceEvent::GetUnresolvedImports { cat, .. } => cat,
-            TraceEvent::LoadConfiguredProject { cat, .. } => cat,
-            TraceEvent::RegionSemanticCheck { cat, .. } => cat,
-            TraceEvent::Request { cat, .. } => cat,
-            TraceEvent::Response { cat, .. } => cat,
-            TraceEvent::SemanticCheck { cat, .. } => cat,
-            TraceEvent::StepAction { cat, .. } => cat,
-            TraceEvent::StepCanceled { cat, .. } => cat,
-            TraceEvent::StepError { cat, .. } => cat,
-            TraceEvent::SuggestionCheck { cat, .. } => cat,
-            TraceEvent::SyntacticCheck { cat, .. } => cat,
-            TraceEvent::UpdateGraph { cat, .. } => cat,
         }
     }
 
@@ -1166,14 +773,13 @@ impl TraceEvent {
             TraceEvent::ResolveLibrary { ph, .. } => ph,
             TraceEvent::ResolveModuleNamesWorker { ph, .. } => ph,
             TraceEvent::ResolveTypeReferenceDirectiveNamesWorker { ph, .. } => ph,
-            TraceEvent::ShouldProgramCreateNewSourceFiles { ph, .. } => ph,
-            TraceEvent::TryReuseStructureFromOldProgram { ph, .. } => ph,
             TraceEvent::BindSourceFile { ph, .. } => ph,
+            TraceEvent::BindSourceFiles { ph, .. } => ph,
             TraceEvent::CheckExpression { ph, .. } => ph,
             TraceEvent::CheckSourceFile { ph, .. } => ph,
+            TraceEvent::CheckSourceFiles { ph, .. } => ph,
             TraceEvent::CheckVariableDeclaration { ph, .. } => ph,
             TraceEvent::CheckDeferredNode { ph, .. } => ph,
-            TraceEvent::CheckSourceFileNodes { ph, .. } => ph,
             TraceEvent::CheckTypeParameterDeferred { ph, .. } => ph,
             TraceEvent::GetVariancesWorker { ph, .. } => ph,
             TraceEvent::StructuredTypeRelatedTo { ph, .. } => ph,
@@ -1189,28 +795,8 @@ impl TraceEvent {
             TraceEvent::EmitBuildInfo { ph, .. } => ph,
             TraceEvent::EmitDeclarationFileOrBundle { ph, .. } => ph,
             TraceEvent::EmitJsFileOrBundle { ph, .. } => ph,
+            TraceEvent::EmitPrint { ph, .. } => ph,
             TraceEvent::TransformNodes { ph, .. } => ph,
-            TraceEvent::CancellationThrown { ph, .. } => ph,
-            TraceEvent::CommandCanceled { ph, .. } => ph,
-            TraceEvent::CommandError { ph, .. } => ph,
-            TraceEvent::CreateConfiguredProject { ph, .. } => ph,
-            TraceEvent::CreatedDocumentRegistryBucket { ph, .. } => ph,
-            TraceEvent::DocumentRegistryBucketOverlap { ph, .. } => ph,
-            TraceEvent::ExecuteCommand { ph, .. } => ph,
-            TraceEvent::FinishCachingPerDirectoryResolution { ph, .. } => ph,
-            TraceEvent::GetPackageJsonAutoImportProvider { ph, .. } => ph,
-            TraceEvent::GetUnresolvedImports { ph, .. } => ph,
-            TraceEvent::LoadConfiguredProject { ph, .. } => ph,
-            TraceEvent::RegionSemanticCheck { ph, .. } => ph,
-            TraceEvent::Request { ph, .. } => ph,
-            TraceEvent::Response { ph, .. } => ph,
-            TraceEvent::SemanticCheck { ph, .. } => ph,
-            TraceEvent::StepAction { ph, .. } => ph,
-            TraceEvent::StepCanceled { ph, .. } => ph,
-            TraceEvent::StepError { ph, .. } => ph,
-            TraceEvent::SuggestionCheck { ph, .. } => ph,
-            TraceEvent::SyntacticCheck { ph, .. } => ph,
-            TraceEvent::UpdateGraph { ph, .. } => ph,
         }
     }
 
@@ -1225,20 +811,12 @@ impl TraceEvent {
             | TraceEvent::ResolveLibrary { dur, .. }
             | TraceEvent::ResolveModuleNamesWorker { dur, .. }
             | TraceEvent::ResolveTypeReferenceDirectiveNamesWorker { dur, .. }
-            | TraceEvent::TryReuseStructureFromOldProgram { dur, .. }
             | TraceEvent::CheckExpression { dur, .. }
             | TraceEvent::CheckVariableDeclaration { dur, .. }
             | TraceEvent::CheckDeferredNode { dur, .. }
-            | TraceEvent::CheckSourceFileNodes { dur, .. }
             | TraceEvent::CheckTypeParameterDeferred { dur, .. }
-            | TraceEvent::GetVariancesWorker { dur, .. }
             | TraceEvent::StructuredTypeRelatedTo { dur, .. }
-            | TraceEvent::EmitDeclarationFileOrBundle { dur, .. }
-            | TraceEvent::EmitJsFileOrBundle { dur, .. }
-            | TraceEvent::TransformNodes { dur, .. }
-            | TraceEvent::GetPackageJsonAutoImportProvider { dur, .. }
-            | TraceEvent::GetUnresolvedImports { dur, .. } => Some(*dur),
-            TraceEvent::EmitBuildInfo { dur, .. } => *dur,
+            | TraceEvent::TransformNodes { dur, .. } => Some(*dur),
             _ => None,
         }
     }

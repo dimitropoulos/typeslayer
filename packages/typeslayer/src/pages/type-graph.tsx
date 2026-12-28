@@ -164,7 +164,6 @@ export const TypeGraph = () => {
       // Clear selection when search box is empty
       setSelectedIndex(null);
       setSelectedId(null);
-      graphRef.current?.unselectPoints();
       applySelectionVisualsRef.current?.(null);
       return;
     }
@@ -415,8 +414,12 @@ export const TypeGraph = () => {
 
         graph = new Graph(containerRef.current, {
           renderLinks: true,
-          linkWidth: 1,
-          pointSize: 3,
+          // cosmos v3 defaults to 4096, but the seed positions below are centered on the v2 space
+          spaceSize: 8192,
+          // snap to updates instead of animating: position transitions would pause the simulation
+          transitionDuration: 0,
+          linkDefaultWidth: 1,
+          pointDefaultSize: 3,
           scalePointsOnZoom: true,
           linkWidthScale: 0.55,
           scaleLinksOnZoom: true,
@@ -512,7 +515,12 @@ export const TypeGraph = () => {
             .map(graphLinks => graphLinks.length)
             .reduce((a, b) => a + b, 0),
         });
-        setGraphReady(true);
+
+        // cosmos sets its device up asynchronously, and positions can't be read before that
+        await graph.ready;
+        if (graphRef.current === graph) {
+          setGraphReady(true);
+        }
       } catch (e) {
         console.error("get_type_graph failed:", e);
       }
@@ -520,6 +528,9 @@ export const TypeGraph = () => {
 
     return () => {
       graph?.destroy();
+      if (graphRef.current === graph) {
+        graphRef.current = null;
+      }
     };
   }, [typeGraph]);
 
@@ -614,7 +625,12 @@ export const TypeGraph = () => {
             {hasTypes ? (
               <DisplayRecursiveType id={Number(selectedId)} />
             ) : (
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                }}
+              >
                 Loading type details…
               </Typography>
             )}
@@ -1064,7 +1080,13 @@ const TypeGraphPopover = ({
                       />
                     }
                     label={
-                      <Stack direction="row" gap={1} alignItems="center">
+                      <Stack
+                        direction="row"
+                        sx={{
+                          gap: 1,
+                          alignItems: "center",
+                        }}
+                      >
                         <Box
                           sx={{
                             width: 16,

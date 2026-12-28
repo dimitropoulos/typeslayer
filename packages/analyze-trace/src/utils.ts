@@ -137,7 +137,7 @@ export type AnalyzeTraceOptions = z.infer<typeof analyzeTraceOptions>;
 export const isFile = async (path: string) => {
   return stat(path)
     .then(stats => stats.isFile())
-    .catch(_ => false);
+    .catch(() => false);
 };
 
 export const throwIfNotDirectory = async (path: string) => {

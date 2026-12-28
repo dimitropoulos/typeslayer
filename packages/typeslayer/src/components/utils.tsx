@@ -141,38 +141,14 @@ export const processTscExample = ({
     return tscExample;
   }
 
-  // it might start with NODE_OPTIONS, so we need to extract that temporarily
-  // it might look like:
-  // - `NODE_OPTIONS='--max-old-space-size=4096'`
-  // - `NODE_OPTIONS='--other-thing'`
-  // - `NODE_OPTIONS='--max-old-space-size=4096 --other-thing'`
-  const nodeOptions = tscExample.match(
-    /^NODE_OPTIONS=(?:'[^']*'|--[^\s]+(?:\s--[^\s]+)*)/,
-  );
-  const nodeOptionsStr = nodeOptions?.[0] ?? "";
-  const strippedTscExample = tscExample.replace(nodeOptionsStr, "");
-
-  const example = strippedTscExample.replace(
-    / --[^\s]+/g,
-    match => ` \\\n  ${match}`,
-  );
-  return projectRoot
-    ? [
-        `${stripPackageJson(projectRoot)}`,
-        `$ ${nodeOptionsStr ? `${nodeOptionsStr} ` : ""}${example}`,
-      ].join("\n")
-    : "<error>";
+  const example = tscExample.replace(/ --[^\s]+/g, match => ` \\\n  ${match}`);
+  return [`${stripPackageJson(projectRoot)}`, `$ ${example}`].join("\n");
 };
 
 export const detectPlatformSlash = () => {
   const platform = window.navigator.platform.toLowerCase();
   return platform.includes("win") ? "\\" : "/";
 };
-
-export const typeScriptCompilerVariants = ["tsc", "vue-tsc", "tsgo"] as const;
-
-export type TypeScriptCompilerVariant =
-  (typeof typeScriptCompilerVariants)[number];
 
 /**
  * Generates a random integer between min (inclusive) and max (inclusive)

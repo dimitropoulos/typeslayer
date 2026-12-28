@@ -117,7 +117,13 @@ export const EventPage = <E extends Event["name"]>({
             >
               <ListItemText
                 primary={
-                  <Stack direction="row" alignItems="center" gap={1}>
+                  <Stack
+                    direction="row"
+                    sx={{
+                      alignItems: "center",
+                      gap: 1,
+                    }}
+                  >
                     <InlineCode>{event.id}</InlineCode>
                     {middleDot}
                     <Typography sx={{ fontFamily: "monospace" }}>
@@ -130,7 +136,13 @@ export const EventPage = <E extends Event["name"]>({
                   primary: Box,
                 }}
                 secondary={
-                  <Stack direction="row" gap={1} alignItems="center">
+                  <Stack
+                    direction="row"
+                    sx={{
+                      gap: 1,
+                      alignItems: "center",
+                    }}
+                  >
                     <PlatformIcon platform={event.platform} />
                     {"packageManager" in event.data ? (
                       <>

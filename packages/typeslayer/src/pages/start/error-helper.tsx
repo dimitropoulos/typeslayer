@@ -60,116 +60,42 @@ const CompositeProjectsError = ({
   );
 };
 
-const OOMError = ({
-  processingErrorStderr,
-}: {
-  processingErrorStderr: string | null;
-}) => {
-  if (!processingErrorStderr) {
-    return null;
-  }
-  if (!processingErrorStderr.includes("JavaScript heap out of memory")) {
-    return null;
-  }
+/** The start of an error that's from TypeSlayer itself, before it runs the compiler */
+export const TYPESCRIPT_TOO_OLD = "TypeSlayer needs TypeScript";
 
+export const TypeScriptTooOldError = ({
+  processingError,
+}: {
+  processingError: string;
+}) => {
   return (
     <Alert severity="error" sx={{ maxWidth }}>
-      <AlertTitle>OOM errors happen more often than you'd think!</AlertTitle>
+      <AlertTitle>good news: there's an easy way to go faster!</AlertTitle>
       <Stack sx={{ gap: 1 }}>
-        <Typography>
-          what happened here is <InlineCode>tsc</InlineCode> ran out of memory
-          while typechecking your project.
-        </Typography>
+        <Typography>{processingError}</Typography>
         <Typography>
           <strong>
-            try again, using the <InlineCode>Customize Flags</InlineCode> button
-            to increase the memory limit.
-          </strong>
+            if you're here because of performance problems, upgrading TypeScript
+            is the best thing you can do.
+          </strong>{" "}
+          version 7 is a complete rewrite and it's a whole lot faster, so you
+          may not even need TypeSlayer anymore after that.
         </Typography>
         <Typography>
-          this can actually be <em>good news</em> because it can be a sign that
-          you're about to find a genuine problem, so keep going!
+          if you can't upgrade (yet), use an older version of TypeSlayer:
         </Typography>
-        <Typography>
-          orrrrrrr.. it could be <em>bad news</em> because you work in a project
-          that perpetually needs more memory and despite your frequent tussles
-          with management to take your internal tooling seriously.. you're left
-          with the current sad state of affairs. good luck with that. it's the
-          "TypeScript Professional"'s final boss.
-        </Typography>
-        <Divider />
-        <Typography>
-          note well: your operating system has a limit of its own and you may
-          need to update that first. <InlineCode>Node.js</InlineCode>,{" "}
-          <InlineCode>npm</InlineCode>, or <InlineCode>tsc</InlineCode> can't
-          increase it proactively. technically{" "}
-          <InlineCode>TypeSlayer</InlineCode> has shell access and it could try
-          to detect your OS and do it... I draw the line at messing with your
-          overall system configuration: you gotta do it.
-        </Typography>
-      </Stack>
-    </Alert>
-  );
-};
-
-export const BlewYerLoad = ({
-  processingErrorStderr,
-}: {
-  processingErrorStderr: string | null;
-}) => {
-  if (!processingErrorStderr) {
-    return null;
-  }
-  if (!processingErrorStderr.includes("Maximum call stack size exceeded")) {
-    return null;
-  }
-  return (
-    <Alert severity="error" sx={{ maxWidth }}>
-      <AlertTitle>
-        you've hit the maximum call stack size limit in TypeScript!
-      </AlertTitle>
-      <Stack sx={{ gap: 1 }}>
-        <Typography>
-          what happened here is <InlineCode>tsc</InlineCode> ran out of memory
-          while typechecking your project.
-        </Typography>
-        <Typography>
-          one thing you can try to do is remove the{" "}
-          <InlineCode>--noErrorTruncation</InlineCode> flag that's enabled by
-          default in TypeSlayer. it's there to help you debug but it can also
-          make TypeScript use more memory.
-        </Typography>
-        <Typography>
-          another thing you can try is increasing the call stack size limit.
-          TypeSlayer actually has an option for it but it had to be hidden
-          because there's currently no way to pass{" "}
-          <InlineCode>--stack-size</InlineCode> in the{" "}
-          <InlineCode>NODE_OPTIONS</InlineCode> environment variable from a
-          command like <InlineCode>pnpm exec</InlineCode>, so to do this you'll
-          have to call <InlineCode>node</InlineCode> yourself, pointing at the
-          right <InlineCode>tsc</InlineCode>. This is admittedly a bit of a
-          shame to have to do because it opens the door to a whole new world of
-          potential issues, but it's worth a shot.
-        </Typography>
+        <Code lang="bash" value="npx typeslayer@0.1.32" />
       </Stack>
     </Alert>
   );
 };
 
 export const ErrorHelper = ({
-  processingError: _,
-  processingErrorStderr,
   processingErrorStdout,
 }: {
-  processingError: string | null;
-  processingErrorStderr: string | null;
   processingErrorStdout: string | null;
 }) => {
   return (
-    <>
-      <CompositeProjectsError processingErrorStdout={processingErrorStdout} />
-      <OOMError processingErrorStderr={processingErrorStderr} />
-      <BlewYerLoad processingErrorStderr={processingErrorStderr} />
-    </>
+    <CompositeProjectsError processingErrorStdout={processingErrorStdout} />
   );
 };

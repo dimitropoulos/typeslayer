@@ -29,33 +29,35 @@ tokio = { version = "1", features = [
   "macros",
   "process",
   "rt-multi-thread",
+  "time",
 ] }
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-toml = "1.0.3"
+toml = "1.2.3"
 chrono = { version = "0.4", features = ["clock"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-upload = "2"
 tauri-plugin-screenshots = "2"
-xcap = "0.8"
+xcap = "0.11"
 image = "0.25"
 axum = { version = "0.8", default-features = false, features = [
   "http1",
   "tokio",
   "tower-log",
 ] }
-tower-http = { version = "0.6", default-features = false, features = ["cors"] }
-base64 = "0.22"
-dirs = "6"
+tower-http = { version = "0.7", default-features = false, features = ["cors"] }
+base64 = "0.23"
+dirs = "7"
 libc = "0.2"
-rmcp = { version = "0.16", features = ["server", "macros", "transport-io"] }
+rmcp = { version = "3", features = ["server", "macros", "transport-io"] }
 schemars = "1.2"
-once_cell = "1.19"
-zip = { version = "8.1.0", default-features = false, features = ["deflate"] }
-strum = "0.27"
-strum_macros = "0.27"
+once_cell = "1.21"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+strum = "0.28"
+strum_macros = "0.28"
 serde_plain = "1.0"
+flate2 = "1.1"
 os_info = "3"
 shell-escape = "0.1"
 ts-rs = { version = "12.0.1", features = [
@@ -63,24 +65,25 @@ ts-rs = { version = "12.0.1", features = [
   "chrono-impl",
   "indexmap-impl",
 ] }
-nanoid = "0.4.0"
-reqwest = { version = "0.13.2", features = ["json"] }
+nanoid = "0.5"
+reqwest = { version = "0.13.5", features = ["json"] }
 indexmap = { version = "2", features = ["std", "serde"] }
-biome_console = "=0.5.7"
-biome_deserialize = "=0.5.7"
-biome_diagnostics = "=0.5.7"
-biome_formatter = "=0.5.7"
-biome_js_formatter = "=0.5.7"
-biome_js_parser = "=0.5.7"
-biome_js_syntax = "=0.5.7"
-biome_json_parser = "=0.5.7"
-biome_json_syntax = "=0.5.7"
-biome_markup = "=0.5.7"
-biome_parser = "=0.5.7"
-biome_rowan = "=0.5.7"
-biome_text_edit = "=0.5.7"
-biome_text_size = "=0.5.7"
-biome_unicode_table = "=0.5.7"
+biome_console = "=0.7.3"
+biome_deserialize = "=0.7.3"
+biome_diagnostics = "=0.7.3"
+biome_formatter = "=0.7.3"
+biome_js_formatter = "=0.7.3"
+biome_js_parser = "=0.7.3"
+biome_js_syntax = "=0.7.3"
+biome_json_parser = "=0.7.3"
+biome_json_syntax = "=0.7.3"
+biome_languages = "=0.7.3"
+biome_markup = "=0.7.3"
+biome_parser = "=0.7.3"
+biome_rowan = "=0.7.3"
+biome_text_edit = "=0.7.3"
+biome_text_size = "=0.7.3"
+biome_unicode_table = "=0.7.3"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"

@@ -160,7 +160,12 @@ const TriviaTypeKinds = () => {
                 </TableCell>
                 <TableCell align="left">
                   <Stack sx={{ marginTop: "-6px", py: "2px" }}>
-                    <Typography color="text.secondary" sx={{ fontSize: "1em" }}>
+                    <Typography
+                      sx={{
+                        color: "text.secondary",
+                        fontSize: "1em",
+                      }}
+                    >
                       {percentage}
                     </Typography>
 
@@ -277,7 +282,12 @@ const TriviaLargestDisplay = () => {
           onClick={event => handleListItemClick(event, index)}
         >
           <ListItemText>
-            <Stack sx={{ flexGrow: 1 }} gap={0}>
+            <Stack
+              sx={{
+                gap: 0,
+                flexGrow: 1,
+              }}
+            >
               <TypeSummary
                 typeId={entry.typeId}
                 name={entry.name}
@@ -285,7 +295,11 @@ const TriviaLargestDisplay = () => {
                 showFlags={false}
                 suppressActions
               />
-              <Stack gap={0.5}>
+              <Stack
+                sx={{
+                  gap: 0.5,
+                }}
+              >
                 <MaybePathCaption maybePath={entry.path} />
                 <InlineBarGraph
                   label={formatBytes(entry.displayBytes)}

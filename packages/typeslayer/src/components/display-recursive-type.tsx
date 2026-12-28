@@ -200,7 +200,11 @@ export const DisplayRecursiveType: FC<{
           />
           <Alert severity="info" style={{}}>
             <AlertTitle>Recursive Type</AlertTitle>
-            <Stack gap={0.5}>
+            <Stack
+              sx={{
+                gap: 0.5,
+              }}
+            >
               <Typography>
                 type <InlineCode>{id}</InlineCode> contains a recursion, so
                 we're stopping here to avoid an infinite loop. there's not
@@ -349,7 +353,12 @@ export const DisplayRecursiveType: FC<{
 
           if (typeof value === "number") {
             return (
-              <Stack key={reactKey} gap={1}>
+              <Stack
+                key={reactKey}
+                sx={{
+                  gap: 1,
+                }}
+              >
                 <Typography sx={propertyTextStyle}>{String(key)}:</Typography>
                 <DisplayRecursiveType
                   id={value}
@@ -387,8 +396,10 @@ export const DisplayRecursiveType: FC<{
               <Stack
                 key={reactKey}
                 direction="row"
-                gap={1}
-                fontFamily="monospace"
+                sx={{
+                  gap: 1,
+                  fontFamily: "monospace",
+                }}
               >
                 {key}: <em>none</em>
               </Stack>
@@ -396,16 +407,45 @@ export const DisplayRecursiveType: FC<{
           }
 
           return (
-            <Stack key={reactKey} gap={0}>
-              <Stack display="inline">
-                <Typography display="inline" sx={propertyTextStyle}>
+            <Stack
+              key={reactKey}
+              sx={{
+                gap: 0,
+              }}
+            >
+              <Stack
+                sx={{
+                  display: "inline",
+                }}
+              >
+                <Typography
+                  sx={[
+                    {
+                      display: "inline",
+                    },
+                    ...(Array.isArray(propertyTextStyle)
+                      ? propertyTextStyle
+                      : [propertyTextStyle]),
+                  ]}
+                >
                   {String(key)}:{" "}
                 </Typography>
-                <Typography display="inline" color="textDisabled">
+                <Typography
+                  color="textDisabled"
+                  sx={{
+                    display: "inline",
+                  }}
+                >
                   {value.length.toLocaleString()}
                 </Typography>
               </Stack>
-              <Stack gap={1} key={reactKey} sx={{ py: 1 }}>
+              <Stack
+                key={reactKey}
+                sx={{
+                  gap: 1,
+                  py: 1,
+                }}
+              >
                 <ShowMoreChildren incrementsOf={50}>
                   {value.map((v, i) => (
                     <DisplayRecursiveType
@@ -459,7 +499,12 @@ export const DisplayRecursiveType: FC<{
           name={getHumanReadableName(resolvedType)}
         />
         {expanded && !noChildren && (
-          <Stack gap={1} sx={{ marginTop: 0.5 }}>
+          <Stack
+            sx={{
+              gap: 1,
+              marginTop: 0.5,
+            }}
+          >
             {children}
           </Stack>
         )}

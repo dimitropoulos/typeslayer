@@ -10,12 +10,20 @@ import type {
   ParseResult,
 } from "./utils";
 
+/**
+ * Begin and end events only pair up within the same thread.
+ * Every checker has a thread of its own, and so does every file that's being parsed, bound, or emitted. Their events are interleaved.
+ */
+const getThreadKey = ({ pid, tid }: { pid: number; tid: number }) =>
+  `${pid}:${tid}`;
+
 /*
  * This function takes an array of trace events and converts them into spans.
  */
 export function createSpans(traceFile: TraceJsonSchema): ParseResult {
   // Sorted in increasing order of start time (even when below timestamp resolution)
-  const unclosedStack: TraceEvent[] = [];
+  const unclosed = new Set<TraceEvent>();
+  const unclosedByThread = new Map<string, TraceEvent[]>();
 
   // Sorted in increasing order of end time, then increasing order of start time (even when below timestamp resolution)
   const spans: EventSpan[] = [];
@@ -23,14 +31,18 @@ export function createSpans(traceFile: TraceJsonSchema): ParseResult {
   traceFile.forEach((event: TraceEvent) => {
     switch (event.ph) {
       case eventPhase.begin:
-        unclosedStack.push(event);
+        unclosed.add(event);
+        getOrCreate(unclosedByThread, getThreadKey(event), () => []).push(
+          event,
+        );
         return;
 
       case eventPhase.end: {
-        const beginEvent = unclosedStack.pop();
+        const beginEvent = unclosedByThread.get(getThreadKey(event))?.pop();
         if (!beginEvent) {
           throw new Error("Unmatched end event");
         }
+        unclosed.delete(beginEvent);
         spans.push({
           event: beginEvent,
           start: beginEvent.ts,
@@ -43,7 +55,7 @@ export function createSpans(traceFile: TraceJsonSchema): ParseResult {
 
       case eventPhase.complete: {
         const start = event.ts;
-        const duration = event.dur ?? 0;
+        const duration = event.dur;
         spans.push({
           event,
           start,
@@ -63,14 +75,31 @@ export function createSpans(traceFile: TraceJsonSchema): ParseResult {
     }
   });
 
+  // these can be too many spans to spread into `Math.min` and `Math.max`
   const parseResult: ParseResult = {
-    firstSpanStart: Math.min(...spans.map(span => span.start)),
-    lastSpanEnd: Math.max(...spans.map(span => span.end)),
+    firstSpanStart: spans.reduce(
+      (min, span) => Math.min(min, span.start),
+      Number.POSITIVE_INFINITY,
+    ),
+    lastSpanEnd: spans.reduce(
+      (max, span) => Math.max(max, span.end),
+      Number.NEGATIVE_INFINITY,
+    ),
     spans,
-    unclosedStack,
+    unclosedStack: [...unclosed],
   };
   return parseResult;
 }
+
+const getOrCreate = <K, V>(map: Map<K, V>, key: K, create: () => V): V => {
+  const existing = map.get(key);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const created = create();
+  map.set(key, created);
+  return created;
+};
 
 export function createSpanTree(
   parseResult: ParseResult,
@@ -92,7 +121,9 @@ export function createSpanTree(
     });
   }
 
-  spans.sort((a, b) => a.start - b.start);
+  // The clock isn't very precise on Windows, so a span and its parent often have the same start. Parents go first, and
+  // those are the ones that end later: in time, or else in the order of the events.
+  spans.reverse().sort((a, b) => a.start - b.start || b.end - a.end);
 
   const root: EventSpan = {
     event: {
@@ -104,9 +135,14 @@ export function createSpanTree(
     duration: lastSpanEnd - firstSpanStart,
     children: [],
   };
-  const stack = [root];
+  // Spans can overlap without being nested when they're from different threads, so each thread gets its own stack.
+  const stacks = new Map<string, EventSpan[]>();
 
   for (const span of spans) {
+    if (span.event.name === "root") {
+      continue;
+    }
+    const stack = getOrCreate(stacks, getThreadKey(span.event), () => [root]);
     let i = stack.length - 1;
     for (; i > 0; i--) {
       // No need to check root at stack[0]

@@ -338,8 +338,10 @@ export const muiTheme: Theme = createTheme({
     MuiTextField: {
       defaultProps: {
         variant: "standard",
-        InputLabelProps: {
-          shrink: true,
+        slotProps: {
+          inputLabel: {
+            shrink: true,
+          },
         },
       },
     },
@@ -371,9 +373,6 @@ export const muiTheme: Theme = createTheme({
             backgroundColor: `${black}66`,
             borderColor: doomRed.main,
           },
-        },
-        iconStandard: {
-          right: "6px",
         },
       },
     },
@@ -441,10 +440,10 @@ export const muiTheme: Theme = createTheme({
           background: `linear-gradient(140deg, ${doomRed.dark}59, ${doomRed.dark}26)`,
           border: `1px solid ${border.glass}`,
           gap: 5,
-        },
-        labelSmall: {
-          paddingLeft: 4,
-          paddingRight: 4,
+          "&.MuiChip-sizeSmall .MuiChip-label": {
+            paddingLeft: 4,
+            paddingRight: 4,
+          },
         },
         label: {
           alignSelf: "baseline",

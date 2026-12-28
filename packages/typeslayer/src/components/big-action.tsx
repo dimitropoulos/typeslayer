@@ -103,8 +103,17 @@ export function BigAction({
         </Typography>
       )}
       <CardContent sx={{ flex: "1 0 auto" }}>
-        <Stack direction="column" gap={2}>
-          <Stack gap={1}>
+        <Stack
+          direction="column"
+          sx={{
+            gap: 2,
+          }}
+        >
+          <Stack
+            sx={{
+              gap: 1,
+            }}
+          >
             <Typography variant="h5">{title}</Typography>
             <Typography
               variant="subtitle1"

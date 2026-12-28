@@ -6,7 +6,7 @@ use crate::{
 use biome_formatter::{IndentStyle, IndentWidth, LineWidth};
 use biome_js_formatter::{context::JsFormatOptions, format_node};
 use biome_js_parser::parse;
-use biome_js_syntax::JsFileSource;
+use biome_languages::JsFileSource;
 use std::collections::HashMap;
 use tauri::State;
 use tokio::sync::Mutex;
@@ -157,16 +157,9 @@ pub async fn get_traces_related_to_typeid(
             TraceEvent::TraceUnionsOrIntersectionsTooLargeDepthLimit { args, .. } => {
                 args.source_id == typeid || args.target_id == typeid
             }
-            TraceEvent::CheckCrossProductUnionDepthLimit { args, .. } => {
-                args.type_ids.contains(&typeid)
-            }
-            TraceEvent::RemoveSubtypesDepthLimit { args, .. } => args.type_ids.contains(&typeid),
             TraceEvent::InstantiateTypeDepthLimit { args, .. } => args.type_id == typeid,
             TraceEvent::RecursiveTypeRelatedToDepthLimit { args, .. } => {
-                args.source_id == typeid
-                    || args.target_id == typeid
-                    || args.source_id_stack.contains(&typeid)
-                    || args.target_id_stack.contains(&typeid)
+                args.source_id == typeid || args.target_id == typeid
             }
             _ => false,
         })
@@ -189,7 +182,7 @@ fn format_type_display(display: &str) -> String {
         .with_indent_width(IndentWidth::default())
         .with_line_width(LineWidth::try_from(80).unwrap());
 
-    let Ok(formatted) = format_node(options, &parsed.syntax()) else {
+    let Ok(formatted) = format_node(options, &parsed.syntax(), Vec::new()) else {
         return display.to_string();
     };
     let Ok(output) = formatted.print() else {
@@ -202,4 +195,25 @@ fn format_type_display(display: &str) -> String {
     let stripped = stripped.trim_end();
     let stripped = stripped.strip_suffix(';').unwrap_or(stripped);
     stripped.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_type_displays() {
+        assert_eq!(
+            format_type_display("{a:string;b?:number}"),
+            "{ a: string; b?: number }"
+        );
+        assert_eq!(format_type_display("'a'|\"b\""), "\"a\" | \"b\"");
+    }
+
+    #[test]
+    fn leaves_truncated_displays_alone() {
+        // `display` is cut off by tsc at some length, which isn't parseable
+        let truncated = "{ a: string; ... 12 more ...; b: ";
+        assert_eq!(format_type_display(truncated), truncated);
+    }
 }

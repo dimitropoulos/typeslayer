@@ -1,4 +1,5 @@
 pub mod command;
+pub mod compiler;
 pub mod init;
 pub mod settings;
 
@@ -10,10 +11,11 @@ use crate::{
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
     app_data::{
         command::{PackageJSON, PackageManager, TSCCommand},
+        compiler::{DEFAULT_FLAGS, LAUNCH_SCRIPT},
         init::{
             init_analyze_trace, init_cpu_profile, init_project_root, init_selected_tsconfig_with,
-            init_session_id, init_settings, init_trace_json, init_type_graph, init_types_json,
-            init_verbose, init_version_and_maybe_clear_outputs,
+            init_session_id, init_settings, init_type_graph, init_types_and_trace, init_verbose,
+            init_version_and_maybe_clear_outputs,
         },
         settings::Settings,
     },
@@ -22,7 +24,7 @@ use crate::{
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::{
         CONFIG_FILENAME, OUTPUTS_DIRECTORY, TSCONFIG_FILENAME, file_mtime_iso, get_platform,
-        quote_if_needed,
+        make_cli_arg, quote_if_needed,
     },
     validate::{
         trace_json::{TRACE_JSON_FILENAME, TraceEvent},
@@ -34,7 +36,6 @@ use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, path::PathBuf};
 use std::{fs::File, io::BufReader};
 use tokio::fs;
-use tokio::process::Command;
 use tracing::{debug, error, info};
 use ts_rs::TS;
 
@@ -83,8 +84,7 @@ impl AppData {
 
         let project_root = init_project_root(&mut cake);
         let outputs_dir = data_dir.join(OUTPUTS_DIRECTORY);
-        let types_json = init_types_json(&outputs_dir, &project_root).await;
-        let trace_json = init_trace_json(&outputs_dir, &project_root).await;
+        let (types_json, trace_json) = init_types_and_trace(&outputs_dir, &project_root).await;
         let analyze_trace = init_analyze_trace(&outputs_dir).await;
         let type_graph = init_type_graph(&outputs_dir).await;
         let cpu_profile = init_cpu_profile(&outputs_dir).await;
@@ -198,66 +198,39 @@ impl AppData {
         Ok(())
     }
 
-    pub fn get_tsc_call(&self, user_flags: &str) -> TSCCommand {
-        let shell;
-        let shell_arg;
-        if cfg!(target_os = "windows") {
-            shell = "cmd".to_string();
-            shell_arg = "/c";
-        } else {
-            shell = "sh".to_string();
-            shell_arg = "-c";
-        };
-
-        let mut args = vec![];
+    /// The command that starts Node.js in the way that the project's package manager wants it
+    fn node_command(&self) -> Vec<&str> {
         match self.package_manager {
             // Yarn PNP may be enabled which puts dependencies in a .zip file.
             // `require` is patched by Yarn to support this.
             // This means it's critically important Node is run through Yarn.
-            PackageManager::Yarn => args.extend(["yarn", "node"]),
+            PackageManager::Yarn => vec!["yarn", "node"],
 
             // Everything else is unlikely to be different but better safe than sorry.
-            PackageManager::PNPM => args.extend(["pnpm", "exec", "node"]),
-            PackageManager::Bun => args.extend(["bun", "run", "node"]),
-            PackageManager::NPM => args.extend(["node"]),
-        };
-
-        // Only here to satisfy lifetimes. Super let when?
-        let max_stack_size_string: String;
-        if let Some(size) = self.settings.max_stack_size {
-            // important: if you don't use the equals sign thingy you'll get
-            //   Error: illegal value for flag --stack-size of type int
-            max_stack_size_string = format!("--stack-size={size}");
-            args.push(&max_stack_size_string);
+            PackageManager::PNPM => vec!["pnpm", "exec", "node"],
+            PackageManager::Bun => vec!["bun", "run", "node"],
+            PackageManager::NPM => vec!["node"],
         }
+    }
 
-        // Only here to satisfy lifetimes. Super let when?
-        let max_old_space_size_string: String;
-        if let Some(max_old_space_size) = self.settings.max_old_space_size {
-            // important: if you don't use the equals sign thingy you'll get
-            //   Error: illegal value for flag --max-old-space-size of type size_t
-            max_old_space_size_string = format!("--max-old-space-size={max_old_space_size}");
-            args.push(&max_old_space_size_string);
-        }
+    pub fn get_tsc_call(&self, user_flags: &str) -> TSCCommand {
+        let mut args = self.node_command();
 
         args.push("--eval");
 
-        let compiler_variant = self.settings.typescript_compiler_variant;
-
         // Only here to satisfy lifetimes. Super let when?
-        let compiler_require = format!(
-            r#""require('{}/bin/{}')""#,
-            compiler_variant.npm_package(),
-            compiler_variant.as_str()
-        );
-        args.push(&compiler_require);
+        let compiler_script = format!(r#""{LAUNCH_SCRIPT}""#);
+        args.push(&compiler_script);
 
         // This "dummy-arg" `slay-gurrrl-slay` is seemingly unavoidable for three reasons:
         // 1) TypeScript itself expects to be called as `node path/to/tsc.js` which results in the first two args to `process.argv` being set to something like `["path/to-node", "path/to/tsc.js", ...]`.
         //    Therefore it ignores the first two args but when `node --eval` is called `process.argv` would ordinarily be set to just `["path/to/node", ...]`.
-        // 2) Something like `node --eval 'require("typescript/bin/tsc")' --project ...` will interpret `--project` as a flag to Node and error with "node: bad option: --project".
+        // 2) Something like `node --eval 'import(...)' --project ...` will interpret `--project` as a flag to Node and error with "node: bad option: --project".
         // 3) The `--` pattern that is more idiomatic is unfortunately always completely stripped by `yarn node` in 1.0, even if there are multiple. Though even if it didn't it'd need to be `-- --` because Node will strip the first `--`, correctly, as that indicates the end of its args leaving TypeScript still needing a dummy arg.
         args.push("slay-gurrrl-slay");
+
+        // Before the extra flags, because the last one wins and that leaves the user free to choose differently.
+        args.extend(DEFAULT_FLAGS);
 
         if !self.settings.extra_tsc_flags.is_empty() {
             args.push(&self.settings.extra_tsc_flags);
@@ -278,16 +251,12 @@ impl AppData {
             args.push(&tsconfig_string);
         }
 
-        TSCCommand {
-            shell,
-            shell_arg: shell_arg.to_string(),
-            command: args.join(" "),
-        }
+        TSCCommand::new(args.join(" "))
     }
 
-    pub fn get_example_tsc_call(&self) -> String {
+    pub async fn get_example_tsc_call(&self) -> String {
         let outputs_dir = self.outputs_dir().to_string_lossy().to_string();
-        let flag = format!("--generateTrace {}", quote_if_needed(&outputs_dir));
+        let flag = make_cli_arg("--generateTrace", &outputs_dir);
         self.get_tsc_call(&flag).to_string()
     }
 
@@ -296,6 +265,8 @@ impl AppData {
         process_controller: &ProcessController,
         flag: String,
     ) -> Result<CommandOutput, String> {
+        self.check_typescript_version().await?;
+
         let outputs_dir = self.outputs_dir().to_string_lossy().to_string();
 
         fs::create_dir_all(&outputs_dir)
@@ -310,22 +281,7 @@ impl AppData {
         info!("[call_typescript] Working directory: {:?}", cwd);
         info!("[call_typescript] Outputs directory: {}", outputs_dir);
 
-        let mut cmd = Command::new(tsc_command.shell);
-        cmd.arg(tsc_command.shell_arg);
-
-        // raw_arg makes sure a command like `npx tsc --project "foo bar"` is interpreted by the shell.
-        // The default with `.arg`, on Windows, is more like `npx tsc --project "\"foo bar\""` but shell quoting is more complicated.
-        #[cfg(target_os = "windows")]
-        {
-            cmd.raw_arg(format!("\"{}\"", tsc_command.command));
-            // Set CREATE_NO_WINDOW https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags
-            cmd.creation_flags(0x08000000);
-        }
-
-        #[cfg(not(target_os = "windows"))]
-        cmd.arg(tsc_command.command);
-
-        cmd.current_dir(cwd);
+        let cmd = tsc_command.into_process(cwd);
 
         let output = process_controller.run_command(cmd).await?;
 

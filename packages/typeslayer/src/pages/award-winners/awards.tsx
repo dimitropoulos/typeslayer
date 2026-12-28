@@ -186,6 +186,15 @@ export const awards = {
           <InlineCode primary>
             TS(2589) Type instantiation is excessively deep and possibly
             infinite.
+          </InlineCode>{" "}
+          or, if TypeScript knows which types keep instantiating each other,{" "}
+          <InlineCode primary>
+            TS(5114) Instantiations of type appear infinitely circular.
+          </InlineCode>{" "}
+          or{" "}
+          <InlineCode primary>
+            TS(5115) Instantiations of the following types appear infinitely
+            circular.
           </InlineCode>
         </Typography>
       </Box>
@@ -261,30 +270,23 @@ export const awards = {
       <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
         <Typography>
           The <InlineCode>checkTypeRelatedTo_DepthLimit</InlineCode> limit is
-          hit when a type relationship check overflows: either the checker
-          reaches its recursion stack limit while comparing deeply nested (or
-          expanding) types or it exhausts the relation-complexity budget.
+          hit when comparing two types takes so many steps that it exhausts the
+          relation-complexity budget.
         </Typography>
         <Typography>
-          In Node.js the maximum number of elements in a map is 2^24. TypeScript
-          therefore limits the number of entries an invocation of{" "}
-          <InlineCode>checkTypeRelatedTo</InlineCode> can add to a relation to
-          1/8th of its remaining capacity. This limit being hit means the
-          relation will be recorded as failing.
+          An invocation of <InlineCode>checkTypeRelatedTo</InlineCode> can add
+          up to 1/8th of what's left of the 16,000,000 entries that a relation
+          may have. This limit being hit means the relation will be recorded as
+          failing.
         </Typography>
         <Typography
           variant="body2"
           sx={{ fontStyle: "italic", color: "text.secondary" }}
         >
-          This triggers one of the following errors:{" "}
+          This triggers the error{" "}
           <InlineCode primary>
             TS(2859) Excessive complexity comparing types
-          </InlineCode>{" "}
-          or{" "}
-          <InlineCode primary>
-            TS(2321) Excessive stack depth comparing types
           </InlineCode>
-          .
         </Typography>
       </Box>
     ),
