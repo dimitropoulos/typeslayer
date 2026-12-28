@@ -36,7 +36,7 @@ use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, path::PathBuf};
 use std::{fs::File, io::BufReader};
 use tokio::fs;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, TS)]
@@ -62,6 +62,8 @@ pub struct AppData {
     pub cake: LayerCake,
     pub type_graph: Option<TypeGraph>,
     pub data_dir: PathBuf,
+    /// Where the compiler and the analysis write their files
+    pub outputs_dir: PathBuf,
     pub platform: String,
     pub version: String,
     pub session_id: String,
@@ -71,7 +73,18 @@ pub struct AppData {
 impl AppData {
     pub async fn new(data_dir: PathBuf, mode: AppMode) -> Result<Self, String> {
         info!("[AppData::new] using base data_dir: {}", data_dir.display());
-        let version = init_version_and_maybe_clear_outputs(&data_dir).await?;
+        // there's nothing yet the first time
+        if let Err(e) = tokio::fs::create_dir_all(&data_dir).await {
+            warn!("could not create {}: {e}", data_dir.display());
+        }
+
+        // The outputs belong to the app. The MCP server makes its own, so it doesn't load, clear, or replace these.
+        let uses_outputs = mode != AppMode::MCP;
+        let version = if uses_outputs {
+            init_version_and_maybe_clear_outputs(&data_dir).await?
+        } else {
+            env!("CARGO_PKG_VERSION").to_string()
+        };
 
         // Build a single LayerCake and reuse it across init functions
         let mut cake = LayerCake::new(LayerCakeInitArgs {
@@ -84,15 +97,27 @@ impl AppData {
 
         let project_root = init_project_root(&mut cake);
         let outputs_dir = data_dir.join(OUTPUTS_DIRECTORY);
-        let (types_json, trace_json) = init_types_and_trace(&outputs_dir, &project_root).await;
-        let analyze_trace = init_analyze_trace(&outputs_dir).await;
-        let type_graph = init_type_graph(&outputs_dir).await;
-        let cpu_profile = init_cpu_profile(&outputs_dir).await;
+        let mut types_json = Vec::new();
+        let mut trace_json = Vec::new();
+        let mut analyze_trace = None;
+        let mut type_graph = None;
+        let mut cpu_profile = None;
+        if uses_outputs {
+            (types_json, trace_json) = init_types_and_trace(&outputs_dir, &project_root).await;
+            analyze_trace = init_analyze_trace(&outputs_dir).await;
+            type_graph = init_type_graph(&outputs_dir).await;
+            cpu_profile = init_cpu_profile(&outputs_dir).await;
+        }
         let settings = init_settings(&mut cake);
         let verbose = init_verbose(&mut cake);
         let session_id = init_session_id(&mut cake);
 
-        let package_manager = Self::find_package_manager(project_root.clone()).await?;
+        let package_manager = match Self::find_package_manager(project_root.clone()).await {
+            Ok(package_manager) => package_manager,
+            // it's looked up again for the project that's benchmarked, and the server has to start to say what's wrong
+            Err(_) if mode == AppMode::MCP => PackageManager::NPM,
+            Err(e) => return Err(e),
+        };
 
         let platform = get_platform();
 
@@ -110,20 +135,23 @@ impl AppData {
             cake,
             type_graph,
             data_dir,
+            outputs_dir,
             platform,
             version,
             session_id,
             mode,
         };
-        app.discover_tsconfigs().await?;
-        app.selected_tsconfig = init_selected_tsconfig_with(&mut app.cake, &app.tsconfig_paths);
-        app.update_typeslayer_config_toml().await;
+        if app.mode != AppMode::MCP {
+            app.discover_tsconfigs().await?;
+            app.selected_tsconfig = init_selected_tsconfig_with(&mut app.cake, &app.tsconfig_paths);
+            app.update_typeslayer_config_toml().await;
+        }
         EventAppStartedSuccess::send(&app, EventAppStartedSuccessArgs {}).await;
         Ok(app)
     }
 
     pub fn outputs_dir(&self) -> PathBuf {
-        self.data_dir.join(OUTPUTS_DIRECTORY)
+        self.outputs_dir.clone()
     }
 
     pub async fn set_project_root(&mut self, new_root: PathBuf) -> Result<(), String> {

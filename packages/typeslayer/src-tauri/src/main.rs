@@ -25,20 +25,20 @@ async fn main() -> Result<(), String> {
         typeslayer_lib::log::init(data_dir.clone());
     }
 
-    // Create AppData as the root of our application (single instance shared by all components)
-
-    let app_data = &*Box::leak(Box::new(Mutex::new(
-        AppData::new(data_dir, mode.clone()).await?,
-    )));
+    let app_data = AppData::new(data_dir, mode.clone()).await?;
 
     if mode == AppMode::MCP {
-        // Run as MCP server (STDIO mode) with shared AppData
         // In MCP mode, stdout is reserved for JSON-RPC protocol, so no HTTP server or GUI
-        if let Err(e) = run_mcp_server(app_data).await {
+        let result = run_mcp_server(app_data).await;
+        if let Err(e) = &result {
             eprintln!("MCP server error: {e}");
-            std::process::exit(1);
         }
+        // Not by returning, because that waits for the next message on stdin
+        std::process::exit(result.is_err().into());
     } else {
+        // the root of our application (single instance shared by all components)
+        let app_data = &*Box::leak(Box::new(Mutex::new(app_data)));
+
         // GUI mode: Spawn HTTP server and Tauri app with shared AppData
 
         // The listener is bound here to make sure the address is open for connections.

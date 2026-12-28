@@ -697,56 +697,22 @@ export const useFriendlyPackageName = () => {
   };
 };
 
-export interface ToolProgress {
-  command: string;
-  startedAt: number;
-}
-
+/** A tool of the MCP server, as an agent sees it */
 export interface ToolDefinition {
-  command: string;
-  displayName: string;
-  description: string;
-  parameters: {
-    name: string;
-    optional: boolean;
-    default?: string | number;
-    description: string;
-  }[];
-  returns: Record<string, unknown>;
-}
-
-export interface ManagedResource {
-  uri: string;
   name: string;
+  title?: string;
   description?: string;
-  mimeType?: string;
+  inputSchema: {
+    properties?: Record<string, { description?: string }>;
+    required?: string[];
+  };
 }
 
-/// Hook to monitor status of active MCP tools
-export function useMcpToolStatus() {
-  return useQuery({
-    queryKey: ["mcp_tool_status"],
-    queryFn: () => invoke<ToolProgress[]>("get_tool_status"),
-    staleTime: 60_000, // Update frequently to show live progress
-    refetchInterval: 60_000, // todo: make this faster later
-  });
-}
-
-/// Hook to fetch available MCP tool definitions from backend
 export function useAvailableTools() {
   return useQuery({
     queryKey: ["available_mcp_tools"],
     queryFn: () => invoke<ToolDefinition[]>("get_available_mcp_tools"),
     staleTime: Number.POSITIVE_INFINITY, // Tool definitions don't change during app lifetime
-  });
-}
-
-/// Hook to fetch available MCP resources from backend
-export function useAvailableResources() {
-  return useQuery({
-    queryKey: ["available_mcp_resources"],
-    queryFn: () => invoke<ManagedResource[]>("get_available_mcp_resources"),
-    staleTime: Number.POSITIVE_INFINITY, // Resource definitions don't change during app lifetime
   });
 }
 

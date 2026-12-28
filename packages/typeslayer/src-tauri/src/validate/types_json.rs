@@ -1,8 +1,11 @@
-use std::{io::BufReader, path::PathBuf};
+use std::{collections::HashMap, io::BufReader, path::PathBuf};
 
 use crate::type_graph::{GraphLinkWithKind, LinkKind};
 
-use super::utils::{Location, TypeId};
+use super::{
+    trace_json::TraceEvent,
+    utils::{Location, TypeId},
+};
 use serde::{Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
 
@@ -362,6 +365,29 @@ pub fn parse_types_json(
     Ok(parsed)
 }
 
+/// The compiler writes every path in here in lowercase, which doesn't work on file systems that are case-sensitive. The
+/// trace has the real ones.
+pub fn restore_paths(types: &mut TypesJsonSchema, trace: &[TraceEvent]) {
+    let real: HashMap<String, &str> = trace
+        .iter()
+        .filter_map(|event| match event {
+            TraceEvent::CreateSourceFile { args, .. } => Some(args.path.as_str()),
+            _ => None,
+        })
+        .map(|path| (path.to_lowercase(), path))
+        .collect();
+    for t in types {
+        for location in [&mut t.first_declaration, &mut t.reference_location]
+            .into_iter()
+            .flatten()
+        {
+            if let Some(path) = real.get(&location.path) {
+                location.path = (*path).to_string();
+            }
+        }
+    }
+}
+
 pub async fn load_types_json(path: PathBuf) -> Result<TypesJsonSchema, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let json_string =
@@ -370,4 +396,32 @@ pub async fn load_types_json(path: PathBuf) -> Result<TypesJsonSchema, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn restores_the_real_paths() {
+        let declared_in = |path: &str| {
+            let position = json!({ "line": 1, "character": 1 });
+            json!({ "id": 1, "flags": [], "firstDeclaration": { "path": path, "start": position, "end": position } })
+        };
+        let mut types: TypesJsonSchema = serde_json::from_value(json!([
+            declared_in("/home/me/src/mybutton.ts"),
+            declared_in("/home/me/src/other.ts"),
+        ]))
+        .unwrap();
+        let trace: Vec<TraceEvent> = serde_json::from_value(json!([
+            { "pid": 1, "tid": 1, "ts": 1, "ph": "X", "dur": 1, "cat": "parse", "name": "createSourceFile", "args": { "path": "/home/Me/src/MyButton.ts" } }
+        ]))
+        .unwrap();
+
+        restore_paths(&mut types, &trace);
+        assert_eq!(types[0].get_path().unwrap(), "/home/Me/src/MyButton.ts");
+        // not known, so it stays the same
+        assert_eq!(types[1].get_path().unwrap(), "/home/me/src/other.ts");
+    }
 }

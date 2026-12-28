@@ -1,9 +1,9 @@
 pub mod constants;
 mod depth_limits;
-mod duplicate_node_modules;
+pub mod duplicate_node_modules;
 mod file_statistics;
 mod hotspots;
-mod node_module_paths;
+pub mod node_module_paths;
 mod spans;
 mod types;
 

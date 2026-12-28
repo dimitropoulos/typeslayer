@@ -11,6 +11,7 @@
 - [does TypeSlayer track me?](#does-typeslayer-track-me)
 - [why does the Type Graph keep moving?](#why-does-the-type-graph-keep-moving)
 - [how is testing a library different?](#how-is-testing-a-library-different)
+- [how do I use this with my AI agent?](#how-do-i-use-this-with-my-ai-agent)
 - [this is a lot. where do I start?](#this-is-a-lot-where-do-i-start)
   - [1. is there _actually_ a problem?](#1-is-there-actually-a-problem)
   - [2. is there an outlier in the Treemap?](#2-is-there-an-outlier-in-the-treemap)
@@ -136,6 +137,8 @@ yep! but only super anonymous data (in fact, the same data used to power the lea
 
 there's no evil empire here: it's very useful to have very basic "someone somewhere ran it at this time" diagnostics along with some some very very basic crash reporting.
 
+that's the same when your agent uses it: it follows the settings of the app.
+
 it couldn't be more transparent: the settings page shows an example of exactly what's sent for each event individually. so, if you consider things like "the number of types in your project" to be secret (completely independent of any way to link it back to you or your project) (??????) then in this case you really can "shut that whole thing down" (as the politicians say).
 
 ## why does the Type Graph keep moving?
@@ -165,6 +168,52 @@ so... to observe the real-world performance of your types, you have to make sure
 in the simplest of terms, that could mean making sure that TypeSlayer is being passed the unit tests for your library, since there is where you're actually calling your library's types.
 
 but in more broad terms, **it might be best to test your library by running TypeSlayer on a different real-world project that uses your library.** that way you can ensure you're getting an accurate picture of how your types perform in a real-world scenario (exactly like you would want to do with any other kind of performance testing).
+
+## how do I use this with my AI agent?
+
+TypeSlayer has an MCP server. your agent starts it by itself, so you only have to tell it once that it's there.
+
+Claude Code:
+
+```bash
+claude mcp add typeslayer -- npx -y typeslayer mcp
+```
+
+Codex:
+
+```bash
+codex mcp add typeslayer -- npx -y typeslayer mcp
+```
+
+Cursor (`.cursor/mcp.json`), and most others:
+
+```json
+{
+  "mcpServers": {
+    "typeslayer": {
+      "command": "npx",
+      "args": ["-y", "typeslayer", "mcp"]
+    }
+  }
+}
+```
+
+VS Code (`.vscode/mcp.json`) wants the same thing, but with `servers` instead of `mcpServers`.
+
+then ask for what you want, in your own words. for example:
+
+- "use typeslayer to bench this project and fix what makes it slow"
+- "use typeslayer to find the slowest package in this monorepo"
+- "did my last change make the types slower? check it with typeslayer"
+- "open that in the typeslayer app, I wanna see it"
+
+good to know:
+
+- it needs TypeScript 7.1 or later in your project, just like the app.
+- it doesn't matter if your project has type errors. the agent also gets to see it when a "fix" adds new ones.
+- the app doesn't have to be open, and it doesn't touch what you have in there.
+- on Linux it needs the same system libraries as the app (WebKitGTK), because it's the same program. it doesn't need a screen.
+- the first `npx` has to download TypeSlayer. if your agent gives up on that, run `npx -y typeslayer mcp` once yourself.
 
 ## this is a lot. where do I start?
 
@@ -212,15 +261,19 @@ if and only if you're extremely interested: hollatcha boy, `dimitropoulos` on th
 
 well lucky you, because although the `npx typeslayer` command does run a tiny postinstall script - all it does is download the TypeSlayer binary for your platform.
 
-if you don't want to run that script, you can always just run the platform-specific binary directly. you can find the download links for all platforms by [searching `@typeslayer` on npm.](https://www.npmjs.com/search?q=%40typeslayer)
+if you don't want to run that script, then don't! it works without it too, as long as your package manager installs optional dependencies.
 
-for example you can do `npx @typeslayer/linux-x64` on Linux, `npx @typeslayer/darwin-x64` on Apple Silicon, or `npx @typeslayer/win32-x64` on Windows.
+you can also always just run the platform-specific binary directly. you can find the download links for all platforms by [searching `@typeslayer` on npm.](https://www.npmjs.com/search?q=%40typeslayer)
+
+for example you can do `npx @typeslayer/linux-x64` on Linux, `npx @typeslayer/darwin-arm64` on Apple Silicon, or `npx @typeslayer/win32-x64` on Windows.
 
 ## why isn't this a CLI tool?
 
 a goal of the project is show intuitive/beautiful interactive visualizations like treemaps and force graphs, inherently not something a terminal can provide.
 
 I don't like CLI tools. I view them as a last resort, at this point in engineering history. if you're someone that stays up late into the night staring at your dotfiles from neovim... I'm happy for you. be happy for me too?
+
+if what you want is the answer and not the pictures, [ask your agent](#how-do-i-use-this-with-my-ai-agent).
 
 ## how do I use this with a monorepo?
 
@@ -232,7 +285,9 @@ that will have to change in the future for the very-simple reason that the peopl
 
 but for now, please just pick one package in your monorepo to analyze at a time.
 
-when you do, though, don't forget that you can just as easily run `tsc --generateTrace` manually on every package in your monorepo, and then gather all the traces and sort them by file size. it's almost a guarantee that the ones at the top of that list are the ones you most care about anyway.
+to find out which one, [ask your agent](#how-do-i-use-this-with-my-ai-agent). it can measure all of them for you.
+
+or do it yourself: don't forget that you can just as easily run `tsc --generateTrace` manually on every package in your monorepo, and then gather all the traces and sort them by file size. it's almost a guarantee that the ones at the top of that list are the ones you most care about anyway.
 
 ## what if I already have trace files?
 

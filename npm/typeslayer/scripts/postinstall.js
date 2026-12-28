@@ -90,16 +90,16 @@ const getBinaryInfo = () => {
       console.log(`📦 Downloading ${npmPackage}@${PACKAGE_VERSION}...`);
       execSync(`npm install --no-save "${npmPackage}@${PACKAGE_VERSION}"`, {
         stdio: "inherit",
+        // not where the user is, because that's their project
+        cwd: join(__dirname, ".."),
       });
 
       // Copy the binary from node_modules to our binaries directory
       const nodeModulesBinaryPath = join(
         __dirname,
         "..",
-        "..",
-        "..",
         "node_modules",
-        npmPackage.replace("@", "").replace("/", "-"),
+        npmPackage,
         binaryName,
       );
 

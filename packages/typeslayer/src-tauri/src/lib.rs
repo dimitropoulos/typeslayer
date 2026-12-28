@@ -40,10 +40,6 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             app.manage(ProcessController::new());
             app.manage(app_data);
 
-            // Initialize MCP status tracker
-            let mcp_tracker = mcp::status::McpStatusTracker::new();
-            app.manage(mcp_tracker);
-
             // Set initial window title based on detected project package.json
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.set_title(&title);
@@ -77,9 +73,7 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::generate::generate_cpu_profile,
             commands::generate::generate_trace,
             commands::generate::generate_type_graph,
-            commands::mcp::get_available_mcp_resources,
             commands::mcp::get_available_mcp_tools,
-            commands::mcp::get_mcp_running_tools,
             commands::preview::get_analyze_trace_preview,
             commands::preview::get_cpu_profile_preview,
             commands::preview::get_trace_json_preview,

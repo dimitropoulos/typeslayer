@@ -27,8 +27,11 @@ regex = "1"
 tokio = { version = "1", features = [
   "fs",
   "macros",
+  "net",
   "process",
   "rt-multi-thread",
+  "signal",
+  "sync",
   "time",
 ] }
 tracing = "0.1"
@@ -84,6 +87,9 @@ biome_rowan = "=0.7.3"
 biome_text_edit = "=0.7.3"
 biome_text_size = "=0.7.3"
 biome_unicode_table = "=0.7.3"
+
+[dev-dependencies]
+rmcp = { version = "3", features = ["client"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"

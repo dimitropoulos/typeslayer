@@ -22,7 +22,10 @@ pub const LAUNCH_SCRIPT: &str = "import(new URL('lib/tsc.js',require('url').path
 
 /// By default the files are divided over 4 checkers that each make their own version of any type that they come across.
 /// That's faster but it counts types double and makes the timings depend on what else is going on.
-pub const DEFAULT_FLAGS: &[&str] = &["--checkers", "1"];
+///
+/// `composite` is off because it can't be combined with the `--incremental false` that's in the default extra flags. It
+/// doesn't affect the type checking.
+pub const DEFAULT_FLAGS: &[&str] = &["--checkers", "1", "--composite", "false"];
 
 /// How long to wait for the package manager to tell the version of TypeScript
 const VERSION_TIMEOUT: Duration = Duration::from_secs(30);
@@ -80,7 +83,7 @@ fn find_installed_version(project_root: &Path) -> Option<TypeScriptVersion> {
     TypeScriptVersion::parse(&version)
 }
 
-fn uses_yarn_pnp(project_root: &Path) -> bool {
+pub fn uses_yarn_pnp(project_root: &Path) -> bool {
     let project_root: PathBuf =
         std::fs::canonicalize(project_root).unwrap_or(project_root.to_path_buf());
     project_root

@@ -9,7 +9,7 @@ pub mod event_type_graph_success;
 pub mod metadata;
 
 use crate::{analytics::metadata::EventMetadata, app_data::AppData};
-use tracing::debug;
+use tracing::{debug, warn};
 
 pub const ANALYTICS_EVENTS_FILENAME: &str = "events.ndjson";
 
@@ -27,13 +27,19 @@ pub trait TypeSlayerEvent: Sized + serde::Serialize + std::fmt::Debug + Send + '
         {
             // write logs to the local file before checking consent because the consent is for sending the files off of the computer over the network - but we can (and should) still keep a local-only log for debugging.
             use std::io::Write;
-            let mut file = std::fs::OpenOptions::new()
+            let json = serde_json::to_string(&event).expect("failed to serialize analytics event");
+            let written = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(&logs_location)
-                .expect("failed to open analytics logs file");
-            let json = serde_json::to_string(&event).expect("failed to serialize analytics event");
-            writeln!(file, "{}", json).expect("failed to write analytics event to logs file");
+                .and_then(|mut file| writeln!(file, "{json}"));
+            // this is no reason to stop, and an agent may run the MCP server where it can't write
+            if let Err(e) = written {
+                warn!(
+                    "[analytics] could not write to {}: {e}",
+                    logs_location.display()
+                );
+            }
         }
 
         if !app_data
