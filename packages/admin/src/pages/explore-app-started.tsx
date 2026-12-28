@@ -1,0 +1,63 @@
+import { BarList } from "../components/bar-list";
+import { Grid, Page, Panel, QueryView, RangePicker } from "../components/page";
+import { StatTile, StatTiles } from "../components/stats";
+import { TimeChart } from "../components/time-chart";
+import { useStats } from "../hooks";
+import { formatNumber, formatShare } from "../utils";
+import { groupPlatforms, PlatformsPanel } from "./platforms";
+import { LAUNCH_KEYS } from "./shared";
+
+export const ExploreAppStartedPage = () => (
+  <Page title="App launches" actions={<RangePicker />}>
+    <QueryView query={useStats("app-started")}>
+      {({
+        launches: { GUI, MCP },
+        projects,
+        firstOpens,
+        overTime,
+        platforms,
+        versions,
+        editors,
+        compilers,
+      }) => (
+        <>
+          <StatTiles>
+            <StatTile label="App launches" value={formatNumber(GUI)} />
+            <StatTile label="MCP server launches" value={formatNumber(MCP)} />
+            <StatTile label="Projects" value={formatNumber(projects)} />
+            <StatTile
+              label="First opens"
+              value={formatNumber(firstOpens)}
+              note={`${formatShare(firstOpens, GUI)} of the app launches`}
+            />
+          </StatTiles>
+          <Panel title="Over time">
+            <TimeChart series={overTime} keys={LAUNCH_KEYS} />
+          </Panel>
+          <Grid>
+            <PlatformsPanel projects={projects} platforms={platforms} />
+            <Panel title="Operating system versions">
+              <BarList
+                total={projects}
+                items={groupPlatforms(
+                  platforms,
+                  platform => platform.name,
+                  true,
+                )}
+              />
+            </Panel>
+            <Panel title="TypeSlayer versions">
+              <BarList total={projects} items={versions} />
+            </Panel>
+            <Panel title="Editors">
+              <BarList total={projects} items={editors} />
+            </Panel>
+            <Panel title="TypeScript compilers">
+              <BarList total={projects} items={compilers} />
+            </Panel>
+          </Grid>
+        </>
+      )}
+    </QueryView>
+  </Page>
+);

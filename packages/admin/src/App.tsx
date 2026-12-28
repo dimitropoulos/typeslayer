@@ -1,178 +1,232 @@
-import ChevronLeft from "@mui/icons-material/ChevronLeft";
-import { Divider, List, Stack } from "@mui/material";
-import Box from "@mui/material/Box";
-import Drawer from "@mui/material/Drawer";
-import IconButton from "@mui/material/IconButton";
-import { useTheme } from "@mui/material/styles";
-import useMediaQuery from "@mui/material/useMediaQuery";
-import { Outlet } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import nightmareA from "./assets/doom-nightmare-a.png";
-import nightmareAdmin from "./assets/doom-nightmare-admin.png";
-import { NAVIGATION, RenderNavItem } from "./components/navigation.tsx";
+import Group from "@mui/icons-material/Group";
+import Insights from "@mui/icons-material/Insights";
+import Menu from "@mui/icons-material/Menu";
+import {
+  Alert,
+  AppBar,
+  Box,
+  Button,
+  Drawer,
+  IconButton,
+  List,
+  ListItemIcon,
+  ListItemText,
+  ListSubheader,
+  Stack,
+  Toolbar,
+  Tooltip,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
+import { Link, Outlet } from "@tanstack/react-router";
+import { InlineCode } from "@typeslayer/common";
+import { Fragment, type ReactNode, useState } from "react";
+import { EVENT_NAMES } from "../shared/api";
+import { ApiError } from "./api";
+import logo from "./assets/doom-nightmare-admin.png";
+import { PersonAvatar } from "./components/avatar";
+import { ListItemLink } from "./components/links";
+import { EVENT_KINDS, EventIcon } from "./event-kinds";
+import { useEventCounts, useMe } from "./hooks";
+import { HEADER_HEIGHT } from "./layout";
+import { EXPLORE_PAGES } from "./pages/explore-pages";
+import { SIGN_OUT_URL } from "./pages/user";
 
-export function App() {
-  const muiTheme = useTheme();
-  const isMdUp = useMediaQuery(muiTheme.breakpoints.up("md"));
-  const drawerWidth = 300;
+const DRAWER_WIDTH = 272;
+const COLLAPSED_WIDTH = 57;
 
-  const collapsedWidth = 64;
+interface NavItem {
+  to: string;
+  title: string;
+  icon: ReactNode;
+  extra?: ReactNode;
+  exact?: boolean;
+}
 
-  const [open, setOpen] = useState<boolean>(isMdUp);
-  const [collapsed, setCollapsed] = useState<boolean>(false);
+const EventCount = ({ name }: { name: (typeof EVENT_NAMES)[number] }) => {
+  const { data } = useEventCounts();
+  return data ? (
+    <InlineCode>{(data[name] ?? 0).toLocaleString("en-US")}</InlineCode>
+  ) : null;
+};
 
-  // keep open state in sync with screen size
-  useEffect(() => {
-    setOpen(isMdUp);
-  }, [isMdUp]);
+const NAVIGATION: { title: string; items: NavItem[] }[] = [
+  {
+    title: "Explore",
+    items: [
+      { to: "/", title: "Overview", icon: <Insights />, exact: true },
+      ...EXPLORE_PAGES.map(({ page, title, Icon }) => ({
+        to: `/explore/${page}`,
+        title,
+        icon: <Icon />,
+      })),
+    ],
+  },
+  {
+    title: "Events",
+    items: EVENT_NAMES.map(name => ({
+      to: `/events/${name}`,
+      title: EVENT_KINDS[name].title,
+      icon: <EventIcon name={name} />,
+      extra: <EventCount name={name} />,
+    })),
+  },
+  {
+    title: "Settings",
+    items: [{ to: "/people", title: "People", icon: <Group /> }],
+  },
+];
 
-  const handleToggle = () => {
-    // on md+ allow collapsing (show icons only)
-    if (isMdUp) {
-      setCollapsed(c => !c);
-    } else {
-      setOpen(o => !o);
-    }
-  };
+const Navigation = ({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onNavigate: () => void;
+}) => (
+  <List component="nav" aria-label="Main" sx={{ py: 1 }}>
+    {NAVIGATION.map(({ title: section, items }) => (
+      <Fragment key={section}>
+        {!collapsed && (
+          <ListSubheader component="div" disableSticky>
+            {section}
+          </ListSubheader>
+        )}
+        {items.map(({ to, title, icon, extra, exact = false }) => (
+          <Tooltip key={to} title={collapsed ? title : ""} placement="right">
+            <ListItemLink
+              to={to}
+              onClick={onNavigate}
+              activeOptions={{ exact, includeSearch: false }}
+              activeProps={{ selected: true }}
+              aria-label={title}
+              sx={{
+                px: 1,
+                py: { xs: 0.75, md: 0.25 },
+                mx: collapsed ? 0.5 : 1,
+              }}
+            >
+              <ListItemIcon sx={{ minWidth: collapsed ? 30 : 38 }}>
+                {icon}
+              </ListItemIcon>
+              {!collapsed && (
+                <>
+                  <ListItemText primary={title} />
+                  {extra}
+                </>
+              )}
+            </ListItemLink>
+          </Tooltip>
+        ))}
+      </Fragment>
+    ))}
+  </List>
+);
+
+const NoAccess = ({ message }: { message: string }) => (
+  <Stack sx={{ alignItems: "center", p: 3, pt: 8, gap: 2 }}>
+    <img src={logo} alt="TypeSlayer Admin" width={150} height={39} />
+    <Alert severity="error" sx={{ maxWidth: 480 }}>
+      {message} Ask an owner of this site to add you.
+    </Alert>
+    <Button variant="contained" href={SIGN_OUT_URL}>
+      Sign out
+    </Button>
+  </Stack>
+);
+
+export const App = () => {
+  const theme = useTheme();
+  const isDesktop = useMediaQuery(theme.breakpoints.up("md"), { noSsr: true });
+  const [isOpen, setIsOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const { data: me, error } = useMe();
+
+  if (!me && error instanceof ApiError && error.status === 403) {
+    return <NoAccess message={error.message} />;
+  }
+
+  const collapsed = isDesktop && isCollapsed;
+  const width = collapsed ? COLLAPSED_WIDTH : DRAWER_WIDTH;
 
   return (
-    <Box sx={{ display: "flex", height: "100vh" }}>
-      <Drawer
-        variant={isMdUp ? "permanent" : "temporary"}
-        open={open}
-        onClose={() => setOpen(false)}
-        ModalProps={{ keepMounted: true }}
+    <>
+      <AppBar
+        position="fixed"
+        elevation={0}
         sx={{
-          width: open ? (collapsed ? collapsedWidth : drawerWidth) : 0,
-          flexShrink: 0,
-          transition: t =>
-            t.transitions.create(["width"], {
-              duration: t.transitions.duration.standard,
-            }),
-          "& .MuiDrawer-paper": {
-            boxSizing: "border-box",
-          },
-        }}
-        slotProps={{
-          paper: {
-            sx: {
-              width: open ? (collapsed ? collapsedWidth : drawerWidth) : 0,
-              transition: t =>
-                t.transitions.create(["width"], {
-                  duration: t.transitions.duration.standard,
-                }),
-              overflow: "visible",
-              // make Paper the positioning context for absolutely positioned children
-              position: "relative",
-            },
-          },
+          zIndex: theme.zIndex.drawer + 1,
+          backgroundColor: "common.black",
+          backgroundImage: "none",
+          borderBottom: 1,
+          borderColor: "divider",
         }}
       >
-        {" "}
-        <Box
+        <Toolbar
+          disableGutters
           sx={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
+            minHeight: `${HEADER_HEIGHT - 1}px !important`,
             px: 1,
+            gap: 1,
           }}
         >
-          <Stack
-            direction="row"
-            sx={{
-              gap: 2,
-              alignItems: "center",
-              p: 2,
-            }}
-          >
-            <img
-              src={collapsed ? nightmareA : nightmareAdmin}
-              alt="admin Logo"
-              style={{ width: collapsed ? 34 : 100, height: 26 }}
-            />
-          </Stack>
-        </Box>
-        <Divider />
-        <List
-          sx={{
-            width: open ? (collapsed ? collapsedWidth : drawerWidth) : 0,
-            height: "100%",
-            display: "flex",
-            flexDirection: "column",
-            flexGrow: 1,
-            overflow: "hidden",
-            overflowY: "auto",
-            gap: 0,
-            marginBottom: 0,
-            py: 1,
-          }}
-        >
-          {NAVIGATION.map((item, index) => (
-            <RenderNavItem
-              key={index}
-              item={item}
-              index={index}
-              collapsed={collapsed}
-            />
-          ))}
-        </List>
-        {/* collapse toggle positioned relative to Drawer Paper so it can sit near the bottom */}
-        {isMdUp && (
           <IconButton
-            onClick={handleToggle}
-            size="small"
-            aria-label="Toggle sidebar"
-            disableRipple
-            sx={{
-              position: "absolute",
-              right: -14,
-              bottom: 18,
-              zIndex: t => t.zIndex.drawer + 2,
-              width: 28,
-              height: 28,
-              p: 0.5,
-              minWidth: 0,
-              borderRadius: "999px",
-              boxShadow: t => t.shadows[2],
-              bgcolor: t => t.palette.background.paper,
-              border: t => `1px solid ${t.palette.divider}`,
-              "&:hover": {
-                bgcolor: t => t.palette.background.paper,
-                opacity: 1,
-              },
-            }}
+            aria-label={isDesktop ? "Make the menu smaller" : "Open the menu"}
+            aria-expanded={isDesktop ? !isCollapsed : isOpen}
+            onClick={() =>
+              isDesktop
+                ? setIsCollapsed(value => !value)
+                : setIsOpen(value => !value)
+            }
           >
-            <ChevronLeft
-              sx={{
-                transform: collapsed ? "rotate(180deg)" : "rotate(0deg)",
-                transition: t =>
-                  t.transitions.create("transform", {
-                    duration: t.transitions.duration.shorter,
-                  }),
-              }}
-            />
+            <Menu />
           </IconButton>
-        )}
-      </Drawer>
+          <Link to="/" style={{ display: "flex" }}>
+            <img src={logo} alt="TypeSlayer Admin" width={100} height={26} />
+          </Link>
+          <Box sx={{ flexGrow: 1 }} />
+          {me && (
+            <Tooltip title={me.name || me.email}>
+              <Link
+                to="/user"
+                aria-label="Your page"
+                style={{ display: "flex", padding: 4, textDecoration: "none" }}
+              >
+                <PersonAvatar person={me} />
+              </Link>
+            </Tooltip>
+          )}
+        </Toolbar>
+      </AppBar>
 
-      <Divider orientation="vertical" />
-
-      <Box
-        component="main"
-        sx={{
-          flexGrow: 1,
-          maxHeight: "100%",
-          overflow: "auto",
-          transition: t =>
-            t.transitions.create(["margin", "width"], {
-              duration: t.transitions.duration.standard,
-            }),
-        }}
-      >
-        <Box sx={{ maxHeight: "100vh", height: "100vh", overflow: "hidden" }}>
+      <Box sx={{ display: "flex", pt: `${HEADER_HEIGHT}px` }}>
+        <Drawer
+          variant={isDesktop ? "permanent" : "temporary"}
+          open={isDesktop || isOpen}
+          onClose={() => setIsOpen(false)}
+          sx={{ width: isDesktop ? width : undefined, flexShrink: 0 }}
+          slotProps={{
+            paper: {
+              sx: {
+                width,
+                maxWidth: "85vw",
+                boxSizing: "border-box",
+                top: HEADER_HEIGHT,
+                height: `calc(100dvh - ${HEADER_HEIGHT}px)`,
+                overflowX: "hidden",
+              },
+            },
+          }}
+        >
+          <Navigation
+            collapsed={collapsed}
+            onNavigate={() => setIsOpen(false)}
+          />
+        </Drawer>
+        <Box component="main" sx={{ flexGrow: 1, minWidth: 0 }}>
           <Outlet />
         </Box>
       </Box>
-    </Box>
+    </>
   );
-}
+};

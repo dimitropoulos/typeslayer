@@ -20,14 +20,21 @@ const extractTwoDigitsAfterMatch = (matchString: string, platform: string) => {
   if (match?.[1]) {
     return match[1];
   }
-  console.error("Could not extract version from platform string:", platform);
   return "Unknown";
+};
+
+/** Windows 11 still says that it's version 10. Only the build number tells them apart. */
+const windowsVersion = (platform: string) => {
+  const build = Number(platform.match(/10\.0\.(\d+)/)?.[1]);
+  return build >= 22000
+    ? "11"
+    : extractTwoDigitsAfterMatch("windows ", platform);
 };
 
 const platforms = {
   windows: (platform: string) => {
     const match = "windows ";
-    const version = extractTwoDigitsAfterMatch(match, platform);
+    const version = windowsVersion(platform);
     const color = "#087CD6";
     return {
       match,
@@ -51,15 +58,11 @@ const platforms = {
       "26": "Tahoe",
     }[version];
 
-    if (!productName) {
-      console.error("Unknown Mac version:", platform, version);
-    }
-
     return {
       match,
       operatingSystem: "Mac",
       version,
-      name: `MacOS ${productName ?? "Unknown"}`,
+      name: `macOS ${productName ?? version}`,
       color,
       icon: <Apple sx={{ fill: color }} />,
     };
@@ -76,10 +79,6 @@ const platforms = {
         version = version.replace(".4", ".04");
       }
     } else {
-      console.error(
-        "Could not extract Ubuntu version from platform string:",
-        platform,
-      );
       version = "Unknown";
     }
 
@@ -211,18 +210,18 @@ type Platform = (platform: string) => {
   icon: React.ReactNode;
 };
 
-export const detectPlatform = (platform: string) => {
-  const lowercased = platform?.toLowerCase() ?? "";
-  for (const [key, value] of Object.entries(platforms)) {
-    const p = platforms[key as keyof typeof platforms](platform);
-    if (lowercased.includes(p.match)) {
-      return value(platform);
-    }
-  }
-  console.log("Unknown platform:", platform);
-  return platforms.unknown(platform);
+/** `unknown` is the last one, and matches everything */
+const detectors = Object.values(platforms).map(detect => ({
+  match: detect("").match,
+  detect,
+}));
+
+export const detectPlatform = (platform: string | null) => {
+  const text = platform ?? "";
+  const lowercased = text.toLowerCase();
+  const found = detectors.find(({ match }) => lowercased.includes(match));
+  return (found?.detect ?? platforms.unknown)(text);
 };
 
-export const PlatformIcon = ({ platform }: { platform: string }) => {
-  return detectPlatform(platform).icon;
-};
+export const PlatformIcon = ({ platform }: { platform: string | null }) =>
+  detectPlatform(platform).icon;
