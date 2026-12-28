@@ -1,87 +1,123 @@
-import { useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useSearch } from "@tanstack/react-router";
 import type {
-  EventAnalyzeTraceFail,
-  EventAnalyzeTraceSuccess,
-  EventAppStartedFail,
-  EventAppStartedSuccess,
-  EventGenerateTraceFail,
-  EventGenerateTraceSuccess,
-  EventTypeGraphFail,
-  EventTypeGraphSuccess,
-} from "@typeslayer/rust-types";
-import { z } from "zod";
+  EventCounts,
+  EventDetail,
+  EventName,
+  EventsResponse,
+  Me,
+  PeopleResponse,
+  Profile,
+  Range,
+  Role,
+  StatsByPage,
+  StatsPage,
+} from "../shared/api";
+import { api } from "./api";
 
-export type Event =
-  | EventAppStartedFail
-  | EventAppStartedSuccess
-  | EventGenerateTraceFail
-  | EventGenerateTraceSuccess
-  | EventAnalyzeTraceFail
-  | EventAnalyzeTraceSuccess
-  | EventTypeGraphFail
-  | EventTypeGraphSuccess;
-
-export type EventByName = {
-  [E in Event as E["name"]]: E;
-};
-
-const API_ORIGIN =
-  import.meta.env.VITE_ADMIN_API_ORIGIN ?? "http://127.0.0.1:8787";
-
-interface ExtraD1Columns {
-  id: number;
-}
-
-const EventSchema = z.object({
-  id: z.number(),
-  name: z.string(),
-  sessionId: z.string(),
-  timestamp: z.number(),
-  version: z.string().nullable(),
-  platform: z.string().nullable(),
-  mode: z.string().nullable(),
-  data: z.json(),
-});
-
-const EventsResponseSchema = z.object({
-  events: z.array(EventSchema),
-});
-
-export type D1Event<E extends Event> = ExtraD1Columns & E;
-
-const fetchEvents = async <E extends Event["name"]>(
-  eventName: E,
-): Promise<D1Event<EventByName[E]>[]> => {
-  const res = await fetch(
-    `${API_ORIGIN}/events/${encodeURIComponent(eventName)}?limit=2000`,
-  );
-  if (!res.ok) {
-    throw new Error(`Failed to load events: ${res.status}`);
-  }
-
-  const json = await res.json();
-  const parsed = EventsResponseSchema.parse(json) as unknown as {
-    events: D1Event<EventByName[E]>[];
-  };
-  return parsed.events;
-};
-
-export const useEvents = <E extends Event["name"]>(eventName: E) =>
-  useQuery({
-    queryKey: ["events", eventName],
-    queryFn: () => fetchEvents(eventName),
-    refetchInterval: 15000,
-  });
+export const useMe = () =>
+  useQuery({ queryKey: ["me"], queryFn: () => api<Me>("me") });
 
 export const useEventCounts = () =>
   useQuery({
-    queryKey: ["eventCounts"],
-    queryFn: async () => {
-      const res = await fetch(`${API_ORIGIN}/events/counts`);
-      if (!res.ok) {
-        throw new Error(`Failed to load event counts: ${res.status}`);
+    queryKey: ["counts"],
+    queryFn: () => api<EventCounts>("counts"),
+  });
+
+export const useRange = (): Range =>
+  useSearch({ strict: false }).range ?? "all";
+
+export const useStats = <Page extends StatsPage>(page: Page) => {
+  const range = useRange();
+  return useQuery({
+    queryKey: ["stats", page, range],
+    queryFn: () => api<StatsByPage[Page]>(`stats/${page}?range=${range}`),
+    placeholderData: keepPreviousData,
+  });
+};
+
+export const useEvents = (name: EventName, search: string) =>
+  useInfiniteQuery({
+    queryKey: ["events", name, search],
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (search) {
+        params.set("search", search);
       }
-      const json = (await res.json()) as Record<Event["name"], number>;
-      return json as Record<string, number>;
+      if (pageParam) {
+        params.set("before", pageParam);
+      }
+      return api<EventsResponse>(`events/${name}?${params}`);
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: page => page.next,
+  });
+
+export const useEvent = (name: EventName, id: number) =>
+  useQuery({
+    queryKey: ["event", name, id],
+    queryFn: () => api<EventDetail>(`events/${name}/${id}`),
+    // events never change
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+export const usePeople = () =>
+  useQuery({
+    queryKey: ["people"],
+    queryFn: () => api<PeopleResponse>("people"),
+  });
+
+export type PeopleChange =
+  | { kind: "add"; email: string; role: Role }
+  | { kind: "role"; email: string; role: Role }
+  | { kind: "remove"; email: string }
+  | { kind: "sync" };
+
+const sendPeopleChange = (change: PeopleChange) => {
+  switch (change.kind) {
+    case "add": {
+      const { email, role } = change;
+      return api<PeopleResponse>("people", {
+        method: "POST",
+        body: { email, role },
+      });
+    }
+    case "role":
+      return api<PeopleResponse>(`people/${encodeURIComponent(change.email)}`, {
+        method: "PUT",
+        body: { role: change.role },
+      });
+    case "remove":
+      return api<PeopleResponse>(`people/${encodeURIComponent(change.email)}`, {
+        method: "DELETE",
+      });
+    case "sync":
+      return api<PeopleResponse>("people/sync", { method: "POST" });
+  }
+};
+
+export const useChangePeople = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: sendPeopleChange,
+    onSuccess: people => queryClient.setQueryData(["people"], people),
+  });
+};
+
+export const useSaveProfile = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (profile: Profile) =>
+      api<Me>("me", { method: "PUT", body: profile }),
+    onSuccess: me => {
+      queryClient.setQueryData(["me"], me);
+      return queryClient.invalidateQueries({ queryKey: ["people"] });
     },
   });
+};

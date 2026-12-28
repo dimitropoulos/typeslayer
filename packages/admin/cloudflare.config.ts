@@ -1,0 +1,63 @@
+import { bindings, defineConfig } from "cf/config";
+import * as entrypoint from "./worker/index.ts" with { type: "cf-worker" };
+
+/** The Cloudflare Access application in front of this site. It's not a secret. */
+const AUDIENCE =
+  "2d1aa0075bd29fcc4229d4e1f30e6748cfbe5c7926e30d3444f3b2730805d28c";
+
+/** The one in front of the previews. It has the same policy. */
+const PREVIEW_AUDIENCE =
+  "531d33b255f974321386de4aa93aeb326dc0b2b48b3c49f1755a52b3bb6cab33";
+
+export default defineConfig(({ isPreview }) => ({
+  accountId: "e1e688c40fb67f44eda57c81b1eeea5e",
+  worker: {
+    name: "typeslayer-admin",
+    entrypoint,
+    compatibilityDate: "2026-12-28",
+    // Cloudflare Access protects this domain and the previews, and nothing else. So the Worker can't
+    // have any other address.
+    domains: [
+      "admin.typeslayer.dev",
+      // the previews, for example 41.pr.admin.typeslayer.dev for pull request 41
+      {
+        hostname: "pr.admin.typeslayer.dev",
+        production: false,
+        previews: true,
+      },
+    ],
+    workersDev: false,
+    previewUrls: false,
+    assets: {
+      notFoundHandling: "single-page-application",
+      runWorkerFirst: ["/api/*"],
+    },
+    env: {
+      ACCESS_AUDIENCE: bindings.text(isPreview ? PREVIEW_AUDIENCE : AUDIENCE),
+      DB: bindings.d1({
+        name: "typeslayer",
+        id: "596c57a4-d75a-4fd4-8586-984daeb0d9e5",
+        // there's no local copy of the events
+        dev: { remote: true },
+      }),
+      // Locally this is a separate and empty one, and all previews share another one. So trying
+      // things out can't lock anybody out.
+      PEOPLE: isPreview
+        ? bindings.d1({
+            name: "typeslayer-admin-preview",
+            id: "2c1e4217-ee43-4025-b780-bbd6d623feab",
+          })
+        : bindings.d1({
+            name: "typeslayer-admin",
+            id: "a66088af-8f3c-4ce7-b1bd-c57096555f68",
+          }),
+    },
+    // Who you are in `cf dev`
+    access: {
+      dev: {
+        aud: AUDIENCE,
+        identity: { email: process.env.ADMIN_AS ?? "you@example.com" },
+      },
+    },
+  },
+}));

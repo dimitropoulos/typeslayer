@@ -20,6 +20,7 @@ export const StatChip = ({
         flexDirection: column ? "column" : "row",
         border: 1,
         alignItems: "center",
+        minWidth: 0,
         borderColor: t => t.palette.primary.dark,
       }}
     >
@@ -48,8 +49,7 @@ export const StatChip = ({
           py: 0.5,
           px: 1,
 
-          wordBreak: "keep-all",
-          whiteSpace: "nowrap",
+          overflowWrap: "anywhere",
         }}
       >
         {value}

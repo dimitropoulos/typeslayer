@@ -1,10 +1,9 @@
-import type { PackageManager } from "@typeslayer/rust-types";
 import { Bun, NPM, PNPM, Yarn } from "../assets/icons";
 
 export const PackageManagerIcon = ({
   packageManager,
 }: {
-  packageManager: PackageManager;
+  packageManager: string | null;
 }) => {
   switch (packageManager) {
     case "npm":
@@ -16,6 +15,6 @@ export const PackageManagerIcon = ({
     case "bun":
       return <Bun />;
     default:
-      throw new Error(`Unknown package manager: ${packageManager}`);
+      return null;
   }
 };

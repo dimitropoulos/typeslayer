@@ -1,9 +1,7 @@
-/// <reference types="@cloudflare/workers-types" />
-
 import CssBaseline from "@mui/material/CssBaseline";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-// import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import ReactDOM from "react-dom/client";
+import { ApiError } from "./api";
 import { AppRouterProvider } from "./routes";
 
 import "@fontsource/roboto/300.css";
@@ -16,18 +14,10 @@ import { muiTheme } from "@typeslayer/common";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // Don't refetch on window focus in desktop app
-      refetchOnWindowFocus: false,
-      // we're not over the internet so no reason to retry
-      retry: 0,
-      // Cache data for 5 minutes
-      staleTime: 1000 * 60 * 5,
-      // Keep data in cache for 10 minutes
-      gcTime: 1000 * 60 * 10,
-    },
-    mutations: {
-      // we're not over the internet so no reason to retry
-      retry: 0,
+      staleTime: 60 * 1000,
+      retry: (failures, error) =>
+        // trying again doesn't help if the server says that we did something wrong
+        failures < 2 && !(error instanceof ApiError && error.status < 500),
     },
   },
 });
@@ -43,6 +33,5 @@ ReactDOM.createRoot(root).render(
       <CssBaseline />
       <AppRouterProvider />
     </ThemeProvider>
-    {/* <ReactQueryDevtools initialIsOpen={false} /> */}
   </QueryClientProvider>,
 );
