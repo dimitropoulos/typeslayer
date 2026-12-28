@@ -3,6 +3,7 @@ use crate::{
     app_data::AppData,
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     validate::{
+        compiler_outputs::{checker_id_from_filename, has_compiler_outputs, load_compiler_outputs},
         trace_json::{TRACE_JSON_FILENAME, load_trace_json},
         types_json::{TYPES_JSON_FILENAME, load_types_json},
         utils::CPU_PROFILE_FILENAME,
@@ -52,6 +53,12 @@ where
     app_data.update_typeslayer_config_toml().await;
 
     Ok(())
+}
+
+fn invalid_format(filename: &str, error: String) -> String {
+    format!(
+        "Invalid {filename} format. TypeSlayer needs the outputs of TypeScript 7.1 or later. {error}"
+    )
 }
 
 // Helper to find paired trace/types files
@@ -112,18 +119,71 @@ async fn regenerate_analysis_after_upload(
     Ok(())
 }
 
+/// The compiler writes a types file for each checker. Those can't be used separately, nor without the `trace.json` that's
+/// next to them, so uploading any of them means uploading all of them.
+async fn upload_compiler_outputs(
+    state: &State<'_, &Mutex<AppData>>,
+    dir: PathBuf,
+) -> Result<(), String> {
+    let (outputs, types, trace) = load_compiler_outputs(dir)
+        .await
+        .map_err(|e| invalid_format("trace", e))?;
+
+    {
+        let mut app_data = state.lock().await;
+        let outputs_dir = app_data.outputs_dir();
+        tokio::fs::create_dir_all(&outputs_dir)
+            .await
+            .map_err(|e| format!("Failed to create outputs directory: {e}"))?;
+        for (filename, contents) in [
+            (TYPES_JSON_FILENAME, &outputs.types_json),
+            (TRACE_JSON_FILENAME, &outputs.trace_json),
+        ] {
+            tokio::fs::write(outputs_dir.join(filename), contents)
+                .await
+                .map_err(|e| format!("Failed to write {filename}: {e}"))?;
+        }
+
+        app_data.types_json = types;
+        app_data.trace_json = trace;
+        app_data.analyze_trace = None;
+        app_data.type_graph = None;
+        app_data.update_typeslayer_config_toml().await;
+    }
+
+    if let Err(e) = regenerate_analysis_after_upload(state).await {
+        tracing::warn!("Failed to regenerate analysis after upload: {e}");
+    }
+
+    Ok(())
+}
+
+/// The directory to give to [`upload_compiler_outputs`], if that's what this file is part of
+fn find_compiler_outputs_dir(file_path: &Path) -> Option<PathBuf> {
+    let dir = file_path.parent()?;
+    let filename = file_path.file_name()?.to_str()?;
+
+    let is_compiler_output = checker_id_from_filename(filename).is_some()
+        || (filename == TRACE_JSON_FILENAME && has_compiler_outputs(dir));
+    is_compiler_output.then(|| dir.to_path_buf())
+}
+
 #[tauri::command]
 pub async fn upload_trace_json(
     state: State<'_, &Mutex<AppData>>,
     file_path: PathBuf,
 ) -> Result<(), String> {
+    if let Some(dir) = find_compiler_outputs_dir(&file_path) {
+        return upload_compiler_outputs(&state, dir).await;
+    }
+
     upload_file_with_validation(
         file_path.clone(),
         TRACE_JSON_FILENAME,
         async |path: PathBuf| {
             load_trace_json(path)
                 .await
-                .map_err(|e| format!("Invalid trace.json format: {e}"))
+                .map_err(|e| invalid_format(TRACE_JSON_FILENAME, e))
         },
         |data, parsed| {
             data.trace_json = parsed;
@@ -144,7 +204,7 @@ pub async fn upload_trace_json(
             async |path| {
                 load_types_json(path)
                     .await
-                    .map_err(|e| format!("Invalid types.json format: {e}"))
+                    .map_err(|e| invalid_format(TYPES_JSON_FILENAME, e))
             },
             |data, parsed| {
                 data.types_json = parsed;
@@ -167,7 +227,9 @@ pub async fn upload_types_json(
     state: State<'_, &Mutex<AppData>>,
     file_path: PathBuf,
 ) -> Result<(), String> {
-    use Path;
+    if let Some(dir) = find_compiler_outputs_dir(&file_path) {
+        return upload_compiler_outputs(&state, dir).await;
+    }
 
     upload_file_with_validation(
         file_path.clone(),
@@ -175,7 +237,7 @@ pub async fn upload_types_json(
         async |path| {
             load_types_json(path)
                 .await
-                .map_err(|e| format!("Invalid types.json format: {e}"))
+                .map_err(|e| invalid_format(TYPES_JSON_FILENAME, e))
         },
         |data, parsed| {
             data.types_json = parsed;
@@ -196,7 +258,7 @@ pub async fn upload_types_json(
             async |path| {
                 load_trace_json(path)
                     .await
-                    .map_err(|e| format!("Invalid trace.json format: {e}"))
+                    .map_err(|e| invalid_format(TRACE_JSON_FILENAME, e))
             },
             |data, parsed| {
                 data.trace_json = parsed;
@@ -297,4 +359,30 @@ pub async fn upload_type_graph(
     .await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::utils::tests::TempDir;
+
+    #[test]
+    fn finds_the_directory_of_compiler_outputs() {
+        let dir = TempDir::new();
+        let path = |name: &str| dir.path().join(name);
+        std::fs::write(path("trace.json"), "[]").unwrap();
+        assert_eq!(find_compiler_outputs_dir(&path("trace.json")), None);
+        assert_eq!(find_compiler_outputs_dir(&path("types.json")), None);
+
+        std::fs::write(path("types_0.json"), "[]").unwrap();
+        for name in ["trace.json", "types_0.json"] {
+            assert_eq!(
+                find_compiler_outputs_dir(&path(name)),
+                Some(dir.path().to_path_buf()),
+                "{name}"
+            );
+        }
+        // someone's own name for it, which may have nothing to do with the files around it
+        assert_eq!(find_compiler_outputs_dir(&path("trace-old.json")), None);
+    }
 }

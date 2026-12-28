@@ -14,7 +14,7 @@ run:
 npx typeslayer
 ```
 
-in the root package you want to inspect (i.e. colocated to your package.json). The tool will:
+in the root package you want to inspect (i.e. colocated to your package.json). It needs to have TypeScript 7.1 or later. The tool will:
 
 1. start a local web UI,
 2. run TypeScript tooling to produce traces and CPU profiles
@@ -24,7 +24,7 @@ in the root package you want to inspect (i.e. colocated to your package.json). T
 
 - ["but I just want to see my code"](./FAQ.md#but-i-just-want-to-see-my-code)
 - [why do I see lots of `<anonymous>` everywhere?](./FAQ.md#why-do-i-see-lots-of-anonymous-everywhere)
-- [what about `tsgo`?](./FAQ.md#what-about-tsgo)
+- [which versions of TypeScript does it work with?](./FAQ.md#which-versions-of-typescript-does-it-work-with)
 - [what about `Svelte` or `Vue`?](./FAQ.md#what-about-svelte-or-vue)
 - [where does TypeSlayer store my data?](./FAQ.md#where-does-typeslayer-store-my-data)
 - [how sensitive is the data in the outputs?](./FAQ.md#how-sensitive-is-the-data-in-the-outputs)

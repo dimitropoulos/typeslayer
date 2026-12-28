@@ -87,7 +87,11 @@ export function RelationAward({
         <AlertTitle>
           No <InlineCode>"{title}"</InlineCode> Relations Found
         </AlertTitle>
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             Your codebase has no types with this relation.
           </Typography>
@@ -110,7 +114,12 @@ export function RelationAward({
               key={targetId}
             >
               <ListItemText>
-                <Stack sx={{ flexGrow: 1 }} gap={0}>
+                <Stack
+                  sx={{
+                    gap: 0,
+                    flexGrow: 1,
+                  }}
+                >
                   <TypeSummary
                     typeId={targetId}
                     flags={[]}
@@ -119,7 +128,11 @@ export function RelationAward({
                     name={getHumanReadableName(maybeResolvedType)}
                     suppressActions
                   />
-                  <Stack gap={0.5}>
+                  <Stack
+                    sx={{
+                      gap: 0.5,
+                    }}
+                  >
                     <MaybePathCaption
                       maybePath={typeGraph?.pathMap[targetId]}
                     />
@@ -184,7 +197,11 @@ export function RelationAward({
         }}
       >
         {hasItems && selectedItem ? (
-          <Stack gap={3}>
+          <Stack
+            sx={{
+              gap: 3,
+            }}
+          >
             <DisplayRecursiveType
               id={selectedItem[targetToSourcesIndex.targetId]}
             />
@@ -192,7 +209,11 @@ export function RelationAward({
             {selectedItem && hasItems && (
               <>
                 <Divider />
-                <Stack gap={1}>
+                <Stack
+                  sx={{
+                    gap: 1,
+                  }}
+                >
                   <Typography variant="h6">
                     {selectedItem[
                       targetToSourcesIndex.sourceIds

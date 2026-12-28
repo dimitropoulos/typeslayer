@@ -23,7 +23,14 @@ function AppBrand({
   nightmare?: boolean;
 }) {
   return (
-    <Stack direction="row" gap={2} alignItems="center" sx={{ p: 2 }}>
+    <Stack
+      direction="row"
+      sx={{
+        gap: 2,
+        alignItems: "center",
+        p: 2,
+      }}
+    >
       <img
         src={
           collapsed
@@ -98,16 +105,18 @@ export function App() {
             boxSizing: "border-box",
           },
         }}
-        PaperProps={{
-          sx: {
-            width: open ? (collapsed ? collapsedWidth : drawerWidth) : 0,
-            transition: t =>
-              t.transitions.create(["width"], {
-                duration: t.transitions.duration.standard,
-              }),
-            overflow: "visible",
-            // make Paper the positioning context for absolutely positioned children
-            position: "relative",
+        slotProps={{
+          paper: {
+            sx: {
+              width: open ? (collapsed ? collapsedWidth : drawerWidth) : 0,
+              transition: t =>
+                t.transitions.create(["width"], {
+                  duration: t.transitions.duration.standard,
+                }),
+              overflow: "visible",
+              // make Paper the positioning context for absolutely positioned children
+              position: "relative",
+            },
           },
         }}
       >

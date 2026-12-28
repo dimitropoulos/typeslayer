@@ -107,7 +107,12 @@ export const Step3Diagnostics = () => {
   return (
     <>
       <Step step={3}>
-        <Stack flexDirection="column" gap={2}>
+        <Stack
+          sx={{
+            flexDirection: "column",
+            gap: 2,
+          }}
+        >
           {processingError && (
             <Alert
               severity="error"
@@ -133,7 +138,7 @@ export const Step3Diagnostics = () => {
             />
             <BigAction
               title="CPU Profile"
-              description="a v8 CPU profile from the TypeScript compiler during type checking (a critical tool for identifying bottlenecks)"
+              description="a CPU profile from the TypeScript compiler during type checking (a critical tool for identifying bottlenecks)"
               unlocks={["SpeedScope"]}
               taskId="generate_cpu_profile"
             />
@@ -150,7 +155,13 @@ export const Step3Diagnostics = () => {
               taskId="generate_type_graph"
             />
           </Stack>
-          <Stack direction="row" gap={2} alignItems="center">
+          <Stack
+            direction="row"
+            sx={{
+              gap: 2,
+              alignItems: "center",
+            }}
+          >
             <Button
               variant="contained"
               size="large"

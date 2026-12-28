@@ -8,12 +8,11 @@ use crate::{
         event_generate_trace_success::EventGenerateTraceSuccess,
         event_type_graph_fail::EventTypeGraphFail, event_type_graph_success::EventTypeGraphSuccess,
     },
-    app_data::{AppData, settings::TypeScriptCompilerVariant},
+    app_data::AppData,
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::{AVAILABLE_EDITORS, default_extra_tsc_flags},
 };
 use serde::Serialize;
-use std::str::FromStr;
 use tauri::State;
 use tokio::sync::Mutex;
 use tracing::debug;
@@ -121,68 +120,6 @@ pub async fn set_apply_tsc_project_flag(
 ) -> Result<(), String> {
     let mut app_data = state.lock().await;
     app_data.settings.apply_tsc_project_flag = value;
-    app_data.update_typeslayer_config_toml().await;
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn get_max_old_space_size(
-    state: State<'_, &Mutex<AppData>>,
-) -> Result<Option<i32>, String> {
-    let app_data = state.lock().await;
-    Ok(app_data.settings.max_old_space_size)
-}
-
-#[tauri::command]
-pub async fn set_max_old_space_size(
-    state: State<'_, &Mutex<AppData>>,
-    size: Option<i32>,
-) -> Result<(), String> {
-    let mut app_data = state.lock().await;
-    app_data.settings.max_old_space_size = size;
-    app_data.update_typeslayer_config_toml().await;
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn get_max_stack_size(state: State<'_, &Mutex<AppData>>) -> Result<Option<i32>, String> {
-    let app_data = state.lock().await;
-    Ok(app_data.settings.max_stack_size)
-}
-
-#[tauri::command]
-pub async fn set_max_stack_size(
-    state: State<'_, &Mutex<AppData>>,
-    size: Option<i32>,
-) -> Result<(), String> {
-    let mut app_data = state.lock().await;
-    app_data.settings.max_stack_size = size;
-    app_data.update_typeslayer_config_toml().await;
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn get_typescript_compiler_variant(
-    state: State<'_, &Mutex<AppData>>,
-) -> Result<String, String> {
-    let app_data = state.lock().await;
-    Ok(app_data
-        .settings
-        .typescript_compiler_variant
-        .as_str()
-        .to_string())
-}
-
-#[tauri::command]
-pub async fn set_typescript_compiler_variant(
-    state: State<'_, &Mutex<AppData>>,
-    variant: String,
-) -> Result<(), String> {
-    let compiler_variant = TypeScriptCompilerVariant::from_str(&variant)
-        .map_err(|_| format!("Invalid TypeScript compiler variant: {}", variant))?;
-
-    let mut app_data = state.lock().await;
-    app_data.settings.typescript_compiler_variant = compiler_variant;
     app_data.update_typeslayer_config_toml().await;
     Ok(())
 }

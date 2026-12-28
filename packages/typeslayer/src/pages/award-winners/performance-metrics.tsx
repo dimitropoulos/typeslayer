@@ -83,10 +83,19 @@ const ShowHotSpots = () => {
             onClick={event => handleListItemClick(event, index)}
           >
             <ListItemText>
-              <Typography variant="h6" justifyContent="center">
+              <Typography
+                variant="h6"
+                sx={{
+                  justifyContent: "center",
+                }}
+              >
                 {getFilename(path)}
               </Typography>
-              <Stack gap={0.5}>
+              <Stack
+                sx={{
+                  gap: 0.5,
+                }}
+              >
                 <MaybePathCaption maybePath={path} />
                 <InlineBarGraph
                   label={`${duration.toLocaleString()}ms`}
@@ -272,7 +281,11 @@ const HotSpotItem = ({ hotSpot: rootHotSpot }: { hotSpot: HotSpot }) => {
   }, [path, showToast]);
 
   return (
-    <Stack gap={3}>
+    <Stack
+      sx={{
+        gap: 3,
+      }}
+    >
       <Typography>
         👋 Hi. this section got a quite big overhaul recently to show a lot more
         information and be a lot more useful but it's not quite ready yet. in
@@ -292,16 +305,30 @@ const HotSpotItem = ({ hotSpot: rootHotSpot }: { hotSpot: HotSpot }) => {
 
         {path ? <OpenablePath absolutePath={path} /> : null}
         {types && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+            }}
+          >
             Types: {types.join(", ")}
           </Typography>
         )}
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+          }}
+        >
           Time: {duration}ms
         </Typography>
       </Stack>
 
-      <Stack gap={1}>
+      <Stack
+        sx={{
+          gap: 1,
+        }}
+      >
         <Typography variant="h6">Execution Tree</Typography>
         <Box sx={{ position: "relative" }}>
           <Span

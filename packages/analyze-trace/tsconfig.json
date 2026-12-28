@@ -2,10 +2,10 @@
   "compilerOptions": {
     "outDir": "dist",
     "module": "ESNext",
-    "moduleResolution": "Node",
+    "moduleResolution": "bundler",
     "target": "ES2024",
+    "types": ["node"],
     "strict": true,
-    "esModuleInterop": true,
     "resolveJsonModule": true,
     "skipLibCheck": true
   },

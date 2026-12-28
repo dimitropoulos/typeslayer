@@ -85,3 +85,71 @@ pub fn analyze_trace(
 
     Ok(result)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        treemap::build_treemap_from_trace,
+        type_graph::TypeGraph,
+        utils::tests::TempDir,
+        validate::{
+            compiler_outputs::normalize_compiler_outputs,
+            trace_json::parse_trace_json,
+            types_json::{TYPES_JSON_FILENAME, parse_types_json},
+        },
+    };
+    use std::path::PathBuf;
+
+    /// Goes through everything that TypeSlayer does with the outputs of the compiler, for every supported version of it
+    #[test]
+    fn works_with_the_outputs_of_every_supported_version() {
+        let traces = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../testbed/traces");
+        let mut versions = 0;
+        for entry in fs::read_dir(traces).unwrap() {
+            let version = entry.unwrap().path();
+            if !version.is_dir() {
+                continue;
+            }
+            versions += 1;
+
+            let dir = TempDir::new();
+            for file in fs::read_dir(&version).unwrap() {
+                let file = file.unwrap();
+                fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+            }
+            normalize_compiler_outputs(dir.path()).unwrap();
+
+            let open = |filename: &str| {
+                let path = dir.path().join(filename);
+                let file = File::open(&path).unwrap();
+                (path, BufReader::new(file))
+            };
+            let (path, reader) = open(TYPES_JSON_FILENAME);
+            let types =
+                parse_types_json(path, reader).unwrap_or_else(|e| panic!("{version:?} {e}"));
+            assert!(types.iter().enumerate().all(|(index, t)| t.id == index));
+            let (path, reader) = open(TRACE_JSON_FILENAME);
+            let trace =
+                parse_trace_json(path, reader).unwrap_or_else(|e| panic!("{version:?} {e}"));
+
+            let result = analyze_trace(&dir.path().to_string_lossy(), None)
+                .unwrap_or_else(|e| panic!("{version:?} {e}"));
+            assert!(result.unterminated_events.is_empty(), "{version:?}");
+            assert!(
+                result
+                    .depth_limits
+                    .values()
+                    .any(|events| !events.is_empty())
+            );
+            assert!(result.file_statistics.total_files > 0);
+
+            let treemap = build_treemap_from_trace(&trace).unwrap();
+            assert!(!treemap.is_empty());
+            assert!(treemap.iter().all(|node| node.value > 0.0), "{version:?}");
+
+            TypeGraph::from_types(&types, 100);
+        }
+        assert!(versions > 0);
+    }
+}

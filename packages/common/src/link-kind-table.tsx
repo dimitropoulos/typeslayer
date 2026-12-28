@@ -179,7 +179,11 @@ const Explainer = ({
             flexDirection: "row",
           }}
         >
-          <Typography fontStyle="italic">
+          <Typography
+            sx={{
+              fontStyle: "italic",
+            }}
+          >
             ....what's all this stuff mean??
           </Typography>
         </Stack>

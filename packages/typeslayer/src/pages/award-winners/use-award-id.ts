@@ -9,7 +9,7 @@ const getAwardIdFromRoute = (route: string | undefined): AwardId => {
     return fallbackAward;
   }
   const entry = Object.entries(awards).find(
-    ([_, award]) => award.route === route,
+    ([, award]) => award.route === route,
   );
   return entry ? (entry[0] as AwardId) : fallbackAward;
 };

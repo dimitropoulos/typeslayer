@@ -10,8 +10,10 @@ Validate compiler output files directly:
 
 ```bash
 npx @typeslayer/validate --trace ./trace.json
-npx @typeslayer/validate --types ./types.json
+npx @typeslayer/validate --types ./types_0.json
 ```
+
+This is for the outputs of TypeScript 7.1 and later. For anything older, use version 0.1.32 or below of this package.
 
 ### Trace JSON Validation
 
@@ -37,6 +39,29 @@ import { typesJsonSchema, type TypesJsonSchema } from "@typeslayer/validate";
 const types: TypesJsonSchema = typesJsonSchema.parse(jsonData);
 ```
 
+### Several checkers
+
+TypeScript type checks with several "checkers" in parallel, and each of them writes a `types_<checkerId>.json` with ids of its own. `mergeCheckers` makes that look like the outputs of a single checker.
+
+```ts
+import {
+  mergeCheckers,
+  traceJsonSchema,
+  typesJsonSchema,
+} from "@typeslayer/validate";
+
+const merged = mergeCheckers({
+  typesByChecker: new Map([
+    [0, types0JsonData],
+    [1, types1JsonData],
+  ]),
+  trace: traceJsonData,
+});
+
+const types = typesJsonSchema.parse(merged.types);
+const events = traceJsonSchema.parse(merged.trace);
+```
+
 ### CPU Profile Validation
 
 ```ts
@@ -51,6 +76,8 @@ const profile = tscCpuProfileSchema.parse(jsonData);
   - `traceJsonSchema` - Validates TypeScript trace events
   - `typesJsonSchema` - Validates type information
   - `tscCpuProfileSchema` - Validates CPU profile data
+  - `mergeCheckers()` - Merges the types of several checkers
+  - `getCheckerId()` - Which checker a `types_<checkerId>.json` is from
 - **Node export (`@typeslayer/validate/node`)**: Node.js-specific utilities
   - `validateTraceJson()` - Stream-based trace validation
   - `readTraceJson()` - Read and parse trace.json files

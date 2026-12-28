@@ -4,7 +4,7 @@
 
 - ["but I just want to see my code"](#but-i-just-want-to-see-my-code)
 - [why do I see lots of `<anonymous>` everywhere?](#why-do-i-see-lots-of-anonymous-everywhere)
-- [what about `tsgo`?](#what-about-tsgo)
+- [which versions of TypeScript does it work with?](#which-versions-of-typescript-does-it-work-with)
 - [what about `Svelte` or `Vue`?](#what-about-svelte-or-vue)
 - [where does TypeSlayer store my data?](#where-does-typeslayer-store-my-data)
 - [how sensitive is the data in the outputs?](#how-sensitive-is-the-data-in-the-outputs)
@@ -86,15 +86,19 @@ to cheat a bit: when it's a literal value (like a string literal, number literal
 
 but sometimes, try as one might, there's just no material way to "spell" the type in question. it's more common than you might realize, and in those situations all we can do is fallback to showing `<anonymous>` as a placeholder in the TypeSlayer UI.
 
-## what about `tsgo`?
+## which versions of TypeScript does it work with?
 
-while I hope and expect [TypeScript-Go](https://github.com/microsoft/typescript-go) will have the `--generateTrace` flag (which TypeSlayer requires), it currently does not.
+7.1 and later.
 
-we, here at TypeSlayer Inc., like to think that this flag hadn't yet been prioritized because... well.. it wasn't especially useful or easy to use before. that's like, the whole reason, like, that TypeSlayer was made.. so TypeSlayer's existence gives some much-needed motivation for keeping the flag around (we hope).
+if you have performance problems and you're not on TypeScript 7 yet, then upgrading is the best thing you can do, and you may not even need TypeSlayer anymore after that. if you can't upgrade, use an older version of TypeSlayer: `npx typeslayer@0.1.32`.
 
-so in the meantime, if you're looking for a way to generate trace, **you can still use `tsc` to get the same type relations information whether or not you're already on `tsgo`**.
+a few things that are good to know:
 
-after all, the trace file reports information about the types in your source code, independent from the compiler used to generate it. it's a representation of the type information in your code, not the compiler that generated it - so it ultimately shouldn't deeply matter if `tsgo` has the flag or not for the near term.
+- **TypeSlayer runs it with `--checkers 1`.** by default TypeScript splits your project over several type checkers that work in parallel, and they all do some of the same work because they don't share types with each other. that's great for getting done quickly, but not so great for finding out what's slow. if you want to see what it looks like with more of them, add something like `--checkers 4` to the flags in `Customize Flags`. TypeSlayer will merge the results, but the same type can then be in there more than once.
+- **the CPU profile is a converted one.** TypeScript isn't written in JavaScript anymore, so there's no V8 profile. TypeSlayer converts the profile that it writes instead (`--pprofDir`). it tells you where the time went, but not in which order things happened.
+- **some of the type-level limits don't say which types were involved.** that's because TypeScript doesn't record it.
+- **there are no options for memory and stack size.** TypeScript doesn't run in Node.js anymore, so it uses as much memory as it needs. if that's too much for your computer, `GOMEMLIMIT=4GiB npx typeslayer` makes it clean up more often (which is slower). that's not a hard limit though: if it really needs more, it takes more.
+- what about `tsgo`? that was the name of the previews. it's just called `tsc` now.
 
 ## what about `Svelte` or `Vue`?
 
@@ -102,7 +106,7 @@ TypeSlayer is built on top of the TypeScript compiler, which means it works with
 
 that said it seems like it requires extra work to be able to directly call `tsc` with the `--generateTrace` flag. that's a prerequisites.
 
-for the case of Vue, there's an option in the `Customize Flags` area of the Setup to use `vue-tsc` instead of regular `tsc`. can't make too many promises about downstream/fractured ecosystem tools like that, but hey maybe it'll work.
+for the case of Vue, there used to be an option to use `vue-tsc` instead of regular `tsc`. `vue-tsc` works by patching the JavaScript that TypeScript used to be made of though, so it can't run on top of TypeScript 7 (yet). if you need it, use an older version of TypeSlayer: `npx typeslayer@0.1.32`.
 
 as for Svelte, I don't know much about it so how about you tell me what it needs?
 
@@ -232,9 +236,9 @@ when you do, though, don't forget that you can just as easily run `tsc --generat
 
 ## what if I already have trace files?
 
-if you already have the `trace.json` and `types.json` files generated from previous runs of `tsc --generateTrace`, you can still use TypeSlayer. I'm reluctant to give you these instructions because if _the reason_ you didn't use TypeSlayer to generate the trace is that something is wrong with TypeSlayer, I'd really like to know about it. Consider these instructions a last resort.
+if you already have the `trace.json` and `types_0.json` (and `types_1.json`, etc.) files generated from previous runs of `tsc --generateTrace` with TypeScript 7.1 or later, you can still use TypeSlayer. I'm reluctant to give you these instructions because if _the reason_ you didn't use TypeSlayer to generate the trace is that something is wrong with TypeSlayer, I'd really like to know about it. Consider these instructions a last resort.
 
-so whatch'yer gonna do is take your trace files and navigate to `Raw Data | trace.json`. there, you'll find an `Upload` button. the `trace.json` and `types.json` files are always a pair, so you if you upload one of them, TypeSlayer will find the other that matches it.
+so whatch'yer gonna do is take your trace files and navigate to `Raw Data | trace.json`. there, you'll find an `Upload` button. those files always belong together, so if you upload one of them, TypeSlayer will find the others that are next to it.
 
 once that completes, go to `Raw Data | analyze-trace.json` and `Raw Data | type-graph.json` and hit the `Regenerate` button on both of those pages.
 

@@ -34,7 +34,7 @@ async fn main() -> Result<(), String> {
     if mode == AppMode::MCP {
         // Run as MCP server (STDIO mode) with shared AppData
         // In MCP mode, stdout is reserved for JSON-RPC protocol, so no HTTP server or GUI
-        if let Err(e) = run_mcp_server(app_data) {
+        if let Err(e) = run_mcp_server(app_data).await {
             eprintln!("MCP server error: {e}");
             std::process::exit(1);
         }

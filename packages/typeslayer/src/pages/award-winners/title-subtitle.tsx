@@ -12,7 +12,13 @@ export function TitleSubtitle({
 }) {
   return (
     <Stack sx={{ gap: 2, py: 1, pb: 2, px: 2 }}>
-      <Stack direction="row" gap={2} alignItems="center">
+      <Stack
+        direction="row"
+        sx={{
+          gap: 2,
+          alignItems: "center",
+        }}
+      >
         {icon}
         <Typography variant="h4">{title}</Typography>
       </Stack>

@@ -100,7 +100,12 @@ export const Treemap = () => {
     return (
       <Box sx={{ mx: 4, mt: 4 }}>
         <Typography variant="h4">Treemap</Typography>
-        <Typography color="text.secondary" sx={{ mt: 2 }}>
+        <Typography
+          sx={{
+            color: "text.secondary",
+            mt: 2,
+          }}
+        >
           No trace data available. Please generate a trace.json file first.
         </Typography>
       </Box>
@@ -195,7 +200,12 @@ export const Treemap = () => {
   return (
     <Box sx={{ height: "100vh", display: "flex", flexDirection: "column" }}>
       <Box sx={{ p: 1, mt: 3, mx: 2 }}>
-        <Stack direction="row" gap={1}>
+        <Stack
+          direction="row"
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography variant="h2">Compilation Time Treemap</Typography>
           <Popover
             id={id}
@@ -242,7 +252,13 @@ export const Treemap = () => {
           ) : null}
           {totalFiles ? <StatPill label="files" value={totalFiles} /> : null}
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mt: 1,
+          }}
+        >
           File compilation times visualized by directory and duration
           (milliseconds)
         </Typography>

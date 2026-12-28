@@ -184,7 +184,11 @@ const CreateABugReport = ({
   return (
     <>
       <DialogContent dividers>
-        <Stack gap={2}>
+        <Stack
+          sx={{
+            gap: 2,
+          }}
+        >
           <TextField
             fullWidth
             multiline
@@ -415,7 +419,12 @@ const UploadABugReport = ({ onClose }: { onClose: () => void }) => {
                 Drop a bug report <InlineCode>.zip</InlineCode> file here to
                 restore
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                }}
+              >
                 (or click to select a file)
               </Typography>
             </>

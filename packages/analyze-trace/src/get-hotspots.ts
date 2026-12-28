@@ -31,7 +31,8 @@ async function getHotspotsWorker({
   typeRegistry: TypeRegistry;
   options: AnalyzeTraceOptions;
 }): Promise<HotSpot[]> {
-  if (span.event.cat === "check") {
+  // `checkSourceFiles` is all files at once
+  if (span.event.cat === "check" && span.event.name !== "checkSourceFiles") {
     currentFile = span.event.args.path;
   }
 
@@ -233,14 +234,12 @@ async function makeHotFrame({
 
     case "checkExpression":
     case "checkVariableDeclaration": {
-      const filePath = event.args.path;
-      const path = filePath ? { path: normalize(filePath) } : {};
       const frame: HotSpot = {
         description: event.name,
         start,
         end,
         duration,
-        ...path,
+        path: normalize(event.args.path),
         children: [],
       };
       return frame;

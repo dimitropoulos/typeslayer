@@ -1,4 +1,5 @@
 export type { AppMode } from "./AppMode";
+export type { CountAndMax } from "./CountAndMax";
 export type { DepthLimitKind } from "./DepthLimitKind";
 export type { EventAnalyzeTraceFail } from "./EventAnalyzeTraceFail";
 export type { EventAnalyzeTraceFailData } from "./EventAnalyzeTraceFailData";
@@ -7,11 +8,13 @@ export type { EventAnalyzeTraceSuccessData } from "./EventAnalyzeTraceSuccessDat
 export type { EventAppStartedFail } from "./EventAppStartedFail";
 export type { EventAppStartedFailData } from "./EventAppStartedFailData";
 export type { EventAppStartedSuccess } from "./EventAppStartedSuccess";
+export type { EventAppStartedSuccessArgs } from "./EventAppStartedSuccessArgs";
 export type { EventAppStartedSuccessData } from "./EventAppStartedSuccessData";
 export type { EventGenerateTraceFail } from "./EventGenerateTraceFail";
 export type { EventGenerateTraceFailData } from "./EventGenerateTraceFailData";
 export type { EventGenerateTraceSuccess } from "./EventGenerateTraceSuccess";
 export type { EventGenerateTraceSuccessData } from "./EventGenerateTraceSuccessData";
+export type { EventMetadata } from "./EventMetadata";
 export type { EventTypeGraphFail } from "./EventTypeGraphFail";
 export type { EventTypeGraphFailData } from "./EventTypeGraphFailData";
 export type { EventTypeGraphSuccess } from "./EventTypeGraphSuccess";
@@ -24,4 +27,3 @@ export type { Settings } from "./Settings";
 export type { SourceHistory } from "./SourceHistory";
 export type { StrippedDirectionData } from "./StrippedDirectionData";
 export type { StrippedLinkKindData } from "./StrippedLinkKindData";
-export type { TypeScriptCompilerVariant } from "./TypeScriptCompilerVariant";

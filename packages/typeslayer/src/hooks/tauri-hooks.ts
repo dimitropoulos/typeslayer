@@ -18,10 +18,7 @@ import {
   type TypeId,
 } from "@typeslayer/validate";
 import { useEffect } from "react";
-import {
-  friendlyPath,
-  type TypeScriptCompilerVariant,
-} from "../components/utils";
+import { friendlyPath } from "../components/utils";
 import type {
   GraphLink,
   GraphLinkStats,
@@ -816,37 +813,6 @@ export const useDataDir = () => {
   });
 };
 
-export const useMaxOldSpaceSize = () => {
-  const queryClient = useQueryClient();
-
-  const query = useQuery({
-    queryKey: ["max_old_space_size"],
-    queryFn: () => invoke<number | null>("get_max_old_space_size"),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-
-  const mutation = useMutation({
-    mutationFn: (size: number | null) =>
-      invoke<void>("set_max_old_space_size", { size }),
-    onSettled: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ["get_tsc_example_call"],
-      });
-    },
-    onSuccess: (_, size) => {
-      queryClient.setQueryData(["max_old_space_size"], size);
-    },
-  });
-
-  return {
-    data: query.data,
-    isLoading: query.isLoading,
-    error: query.error,
-    set: mutation.mutateAsync,
-    isSettingValue: mutation.isPending,
-  };
-};
-
 export const useGetAnalyzeTracePreview = () => {
   return useQuery({
     queryKey: ["get_analyze_trace_preview"],
@@ -900,37 +866,6 @@ export const useTreemap = () => {
     queryFn: () => invoke<TreemapNode[]>("get_treemap_data"),
     staleTime: Number.POSITIVE_INFINITY,
   });
-};
-
-export const useMaxStackSize = () => {
-  const queryClient = useQueryClient();
-
-  const query = useQuery({
-    queryKey: ["max_stack_size"],
-    queryFn: () => invoke<number | null>("get_max_stack_size"),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-
-  const mutation = useMutation({
-    mutationFn: (size: number | null) =>
-      invoke<void>("set_max_stack_size", { size }),
-    onSettled: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ["get_tsc_example_call"],
-      });
-    },
-    onSuccess: (_, size) => {
-      queryClient.setQueryData(["max_stack_size"], size);
-    },
-  });
-
-  return {
-    data: query.data,
-    isLoading: query.isLoading,
-    error: query.error,
-    set: mutation.mutateAsync,
-    isSettingValue: mutation.isPending,
-  };
 };
 
 export const useValidateAnalyzeTrace = () => {
@@ -1038,38 +973,6 @@ export const useClearOutputs = () => {
       await queryClient.invalidateQueries();
     },
   });
-};
-
-export const useTypeScriptCompilerVariant = () => {
-  const queryClient = useQueryClient();
-
-  const query = useQuery({
-    queryKey: ["typescript_compiler_variant"],
-    queryFn: () =>
-      invoke<TypeScriptCompilerVariant>("get_typescript_compiler_variant"),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-
-  const mutation = useMutation({
-    mutationFn: (variant: TypeScriptCompilerVariant) =>
-      invoke<void>("set_typescript_compiler_variant", { variant }),
-    onSettled: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ["get_tsc_example_call"],
-      });
-    },
-    onSuccess: (_, variant) => {
-      queryClient.setQueryData(["typescript_compiler_variant"], variant);
-    },
-  });
-
-  return {
-    data: query.data,
-    isLoading: query.isLoading,
-    error: query.error,
-    set: mutation.mutateAsync,
-    isSettingValue: mutation.isPending,
-  };
 };
 
 // get_max_nodes getter and setter

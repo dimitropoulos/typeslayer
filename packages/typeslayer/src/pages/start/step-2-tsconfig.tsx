@@ -31,8 +31,18 @@ export const Step2Tsconfig = () => {
 
   return (
     <Step step={2}>
-      <Stack direction="row" gap={2}>
-        <Stack gap={1} sx={{ width: "100%" }}>
+      <Stack
+        direction="row"
+        sx={{
+          gap: 2,
+        }}
+      >
+        <Stack
+          sx={{
+            gap: 1,
+            width: "100%",
+          }}
+        >
           <Typography>
             select the <InlineCode>tsconfig.json</InlineCode> to use for type
             checking (TypeSlayer will run <InlineCode>tsc</InlineCode> with it)
@@ -50,8 +60,10 @@ export const Step2Tsconfig = () => {
                       <Typography>&lt;no tsconfig&gt;</Typography>
                       <Typography
                         variant="caption"
-                        fontFamily="monospace"
                         color="textSecondary"
+                        sx={{
+                          fontFamily: "monospace",
+                        }}
                       >
                         run <InlineCode>tsc</InlineCode> without the{" "}
                         <InlineCode>--project</InlineCode> flag
@@ -67,8 +79,10 @@ export const Step2Tsconfig = () => {
                     <Typography>{filename}</Typography>
                     <Typography
                       variant="caption"
-                      fontFamily="monospace"
                       color="textSecondary"
+                      sx={{
+                        fontFamily: "monospace",
+                      }}
                     >
                       {selected}
                     </Typography>
@@ -81,8 +95,10 @@ export const Step2Tsconfig = () => {
                   <Typography>&lt;no tsconfig&gt;</Typography>
                   <Typography
                     variant="caption"
-                    fontFamily="monospace"
                     color="textSecondary"
+                    sx={{
+                      fontFamily: "monospace",
+                    }}
                   >
                     run <InlineCode>tsc</InlineCode> without the{" "}
                     <InlineCode>--project</InlineCode> flag
@@ -97,8 +113,10 @@ export const Step2Tsconfig = () => {
                       <Typography>{filename}</Typography>
                       <Typography
                         variant="caption"
-                        fontFamily="monospace"
                         color="textSecondary"
+                        sx={{
+                          fontFamily: "monospace",
+                        }}
                       >
                         {path}
                       </Typography>

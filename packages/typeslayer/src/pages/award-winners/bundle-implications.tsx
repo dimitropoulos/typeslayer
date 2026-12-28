@@ -31,7 +31,11 @@ const DuplicatePackages = () => {
   const hasItems = duplicatePackages.length > 0;
 
   const items = (
-    <Stack gap={3}>
+    <Stack
+      sx={{
+        gap: 3,
+      }}
+    >
       {duplicatePackages.map(({ instances, name }) => (
         <Stack key={name} sx={{ ml: 3, mr: 6 }}>
           <Typography

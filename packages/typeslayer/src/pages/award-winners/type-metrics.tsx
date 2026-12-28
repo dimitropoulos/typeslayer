@@ -117,7 +117,12 @@ export function TypeMetricsAward({ awardId }: { awardId: TypeMetricsAwardId }) {
             key={id}
           >
             <ListItemText>
-              <Stack sx={{ flexGrow: 1 }} gap={0}>
+              <Stack
+                sx={{
+                  gap: 0,
+                  flexGrow: 1,
+                }}
+              >
                 <TypeSummary
                   typeId={id}
                   name={name}
@@ -125,7 +130,11 @@ export function TypeMetricsAward({ awardId }: { awardId: TypeMetricsAwardId }) {
                   showFlags={false}
                   suppressActions
                 />
-                <Stack gap={0.5}>
+                <Stack
+                  sx={{
+                    gap: 0.5,
+                  }}
+                >
                   <MaybePathCaption maybePath={path} />
                   <InlineBarGraph
                     label={`${value.toLocaleString()} ${unit}`}

@@ -98,11 +98,7 @@ pub fn create_depth_limits(trace_file: &[TraceEvent]) -> IndexMap<DepthLimitKind
         });
     }
     if let Some(v) = depth_limits.get_mut(&DepthLimitKind::GetTypeAtFlowNode) {
-        v.sort_by(|a, b| {
-            num_arg(b, "flowId")
-                .partial_cmp(&num_arg(a, "flowId"))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        v.sort_by(|a, b| num_arg(b, "depth").total_cmp(&num_arg(a, "depth")));
     }
     if let Some(v) = depth_limits.get_mut(&DepthLimitKind::InstantiateType) {
         v.sort_by(|a, b| {
@@ -118,8 +114,9 @@ pub fn create_depth_limits(trace_file: &[TraceEvent]) -> IndexMap<DepthLimitKind
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
     }
-
-    // RemoveSubtypes: not sorted
+    if let Some(v) = depth_limits.get_mut(&DepthLimitKind::RemoveSubtypes) {
+        v.sort_by(|a, b| num_arg(b, "estimatedCount").total_cmp(&num_arg(a, "estimatedCount")));
+    }
 
     if let Some(v) = depth_limits.get_mut(&DepthLimitKind::TraceUnionsOrIntersectionsTooLarge) {
         v.sort_by(|a, b| {

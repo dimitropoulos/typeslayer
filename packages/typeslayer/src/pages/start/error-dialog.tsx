@@ -13,7 +13,11 @@ import {
 import { useCallback } from "react";
 import { BugReport } from "../../components/bug-report";
 import { stripAnsi } from "../../components/utils";
-import { ErrorHelper } from "./error-helper";
+import {
+  ErrorHelper,
+  TYPESCRIPT_TOO_OLD,
+  TypeScriptTooOldError,
+} from "./error-helper";
 
 const ErrorStreamSection = ({
   title,
@@ -99,6 +103,20 @@ export const ErrorDialog = ({
 }) => {
   const errorDialogTitle = processingError ?? "Diagnostics failed";
 
+  if (errorDialogTitle.includes(TYPESCRIPT_TOO_OLD)) {
+    return (
+      <Dialog open={open} onClose={onClose} maxWidth="md">
+        <DialogTitle>TypeScript is too old</DialogTitle>
+        <DialogContent dividers>
+          <TypeScriptTooOldError processingError={errorDialogTitle} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose}>Close</Button>
+        </DialogActions>
+      </Dialog>
+    );
+  }
+
   if (!processingErrorStderr && !processingErrorStdout) {
     return (
       <Dialog open={open} onClose={onClose} maxWidth="xl" fullWidth>
@@ -117,13 +135,13 @@ export const ErrorDialog = ({
     <Dialog open={open} onClose={onClose} maxWidth="xl" fullWidth>
       <DialogTitle>Error</DialogTitle>
       <DialogContent dividers>
-        <Stack gap={2}>
+        <Stack
+          sx={{
+            gap: 2,
+          }}
+        >
           <Typography variant="h5">{"TypeSlayer System Error"}</Typography>
-          <ErrorHelper
-            processingError={errorDialogTitle}
-            processingErrorStderr={processingErrorStderr}
-            processingErrorStdout={processingErrorStdout}
-          />
+          <ErrorHelper processingErrorStdout={processingErrorStdout} />
           {processingErrorStdout ? (
             <ErrorStreamSection
               title="STDOUT"

@@ -58,13 +58,24 @@ export const Step1PackageJson = () => {
 
   return (
     <Step step={1}>
-      <Stack gap={1} sx={{ width: "100%" }}>
+      <Stack
+        sx={{
+          gap: 1,
+          width: "100%",
+        }}
+      >
         <Typography>
           locate the <InlineCode>package.json</InlineCode> of the package you'd
           like to investigate or type in the directory here
         </Typography>
 
-        <Stack direction="row" gap={1} width="100%">
+        <Stack
+          direction="row"
+          sx={{
+            gap: 1,
+            width: "100%",
+          }}
+        >
           <Button onClick={locatePackageJson} variant="outlined">
             Locate
           </Button>

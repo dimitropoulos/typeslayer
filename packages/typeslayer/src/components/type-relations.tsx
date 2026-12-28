@@ -39,11 +39,20 @@ const LastDitchEffort = ({ typeId }: { typeId: number }) => {
 
   if (events?.length === 0) {
     return (
-      <Stack gap={1}>
+      <Stack
+        sx={{
+          gap: 1,
+        }}
+      >
         <Typography color="textSecondary">
           no other types reference <InlineCode>{typeId}</InlineCode>
         </Typography>
-        <Typography color="textDisabled" maxWidth="610px">
+        <Typography
+          color="textDisabled"
+          sx={{
+            maxWidth: "610px",
+          }}
+        >
           that means that there are no other types that have relations pointing
           to this type. this type may still have types it points to (which
           you'll see on the panel to the left). TypeSlayer also went ahead and
@@ -57,7 +66,11 @@ const LastDitchEffort = ({ typeId }: { typeId: number }) => {
   }
 
   return (
-    <Stack gap={1}>
+    <Stack
+      sx={{
+        gap: 1,
+      }}
+    >
       <Typography color="textSecondary">
         no types found with relations to <InlineCode>{typeId}</InlineCode>.
       </Typography>

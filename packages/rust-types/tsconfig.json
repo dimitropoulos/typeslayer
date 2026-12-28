@@ -5,7 +5,6 @@
     "moduleResolution": "bundler",
     "declaration": true,
     "strict": true,
-    "esModuleInterop": false,
     "forceConsistentCasingInFileNames": true,
     "noEmitOnError": true,
     "resolveJsonModule": true,

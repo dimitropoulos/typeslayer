@@ -31,9 +31,9 @@ export type DepthLimitsRecord = {
 };
 
 export const createDepthLimits = (traceFile: TraceJsonSchema) => {
-  const limitNamesSet = new Set(
-    depthLimits.map(d => d.shape.name),
-  ) as unknown as Set<string>;
+  const limitNamesSet = new Set<string>(
+    depthLimits.map(d => d.shape.name.value),
+  );
   const limitEvents = traceFile.filter(event => limitNamesSet.has(event.name));
 
   return {
@@ -59,7 +59,7 @@ export const createDepthLimits = (traceFile: TraceJsonSchema) => {
           event_checktypes__getTypeAtFlowNode_DepthLimit.safeParse(event)
             .success,
       ) as EventChecktypes__GetTypeAtFlowNode_DepthLimit[]
-    ).sort((a, b) => a.args.flowId - b.args.flowId),
+    ).sort((a, b) => a.args.depth - b.args.depth),
 
     instantiateType_DepthLimit: (
       limitEvents.filter(
@@ -76,10 +76,12 @@ export const createDepthLimits = (traceFile: TraceJsonSchema) => {
       ) as EventChecktypes__RecursiveTypeRelatedTo_DepthLimit[]
     ).sort((a, b) => a.args.depth - b.args.depth),
 
-    removeSubtypes_DepthLimit: limitEvents.filter(
-      event =>
-        event_checktypes__removeSubtypes_DepthLimit.safeParse(event).success,
-    ) as EventChecktypes__RemoveSubtypes_DepthLimit[],
+    removeSubtypes_DepthLimit: (
+      limitEvents.filter(
+        event =>
+          event_checktypes__removeSubtypes_DepthLimit.safeParse(event).success,
+      ) as EventChecktypes__RemoveSubtypes_DepthLimit[]
+    ).sort((a, b) => a.args.estimatedCount - b.args.estimatedCount),
 
     traceUnionsOrIntersectionsTooLarge_DepthLimit: (
       limitEvents.filter(

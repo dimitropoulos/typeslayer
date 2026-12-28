@@ -1,6 +1,6 @@
 use crate::{
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
-    app_data::{Settings, settings::TypeScriptCompilerVariant},
+    app_data::Settings,
     layercake::{
         LayerCake, ResolveArrayOfStringsArgs, ResolveBoolArgs, ResolveNumberArgs, ResolveStringArgs,
     },
@@ -10,6 +10,7 @@ use crate::{
         default_extra_tsc_flags, detect_project_root_from_cwd, validate_project_root_path,
     },
     validate::{
+        compiler_outputs::{has_compiler_outputs, load_compiler_outputs},
         trace_json::{TRACE_JSON_FILENAME, TraceEvent, load_trace_json},
         types_json::{TYPES_JSON_FILENAME, TypesJsonSchema, load_types_json},
         utils::CPU_PROFILE_FILENAME,
@@ -104,64 +105,40 @@ pub fn init_project_root(cake: &mut LayerCake) -> PathBuf {
     path
 }
 
-pub async fn init_types_json(outputs_dir: &Path, project_root: &Path) -> TypesJsonSchema {
-    let type_paths = [
-        outputs_dir.join(TYPES_JSON_FILENAME.trim_start_matches('/')),
-        project_root.join(TYPES_JSON_FILENAME.trim_start_matches('/')),
-    ];
-    for p in type_paths {
-        if p.exists() {
-            match load_types_json(p.clone()).await {
-                Ok(parsed) => {
-                    debug!(
-                        "[init_types_json] [{}] loaded from {:?}",
-                        TYPES_JSON_FILENAME, p
-                    );
-                    return parsed;
-                }
-                Err(e) => info!(
-                    "[init_types_json] [{}] startup ingestion failed at {}: {e}",
-                    TYPES_JSON_FILENAME,
-                    p.display()
-                ),
+/// These are a pair, so either both of them are there or neither is.
+pub async fn init_types_and_trace(
+    outputs_dir: &Path,
+    project_root: &Path,
+) -> (TypesJsonSchema, Vec<TraceEvent>) {
+    let types_path = outputs_dir.join(TYPES_JSON_FILENAME);
+    let trace_path = outputs_dir.join(TRACE_JSON_FILENAME);
+    if types_path.exists() && trace_path.exists() {
+        match tokio::try_join!(load_types_json(types_path), load_trace_json(trace_path)) {
+            Ok(outputs) => {
+                debug!("[init_types_and_trace] loaded from {outputs_dir:?}");
+                return outputs;
+            }
+            Err(e) => {
+                info!("[init_types_and_trace] startup ingestion failed at {outputs_dir:?}: {e}")
             }
         }
     }
-    debug!(
-        "[init_types_json] [{}] no valid file found at startup",
-        TYPES_JSON_FILENAME
-    );
-    Vec::new()
-}
 
-pub async fn init_trace_json(outputs_dir: &Path, project_root: &Path) -> Vec<TraceEvent> {
-    let trace_paths = [
-        outputs_dir.join(TRACE_JSON_FILENAME.trim_start_matches('/')),
-        project_root.join(TRACE_JSON_FILENAME.trim_start_matches('/')),
-    ];
-    for p in trace_paths {
-        if p.exists() {
-            match load_trace_json(p.clone()).await {
-                Ok(parsed) => {
-                    debug!(
-                        "[init_trace_json] [{}] loaded from {:?}",
-                        TRACE_JSON_FILENAME, p
-                    );
-                    return parsed;
-                }
-                Err(e) => info!(
-                    "[init_trace_json] [{}] startup ingestion failed at {}: {e}",
-                    TRACE_JSON_FILENAME,
-                    p.display()
-                ),
+    // someone may have used `--generateTrace .`
+    if has_compiler_outputs(project_root) {
+        match load_compiler_outputs(project_root.to_path_buf()).await {
+            Ok((_, types, trace)) => {
+                debug!("[init_types_and_trace] loaded from {project_root:?}");
+                return (types, trace);
+            }
+            Err(e) => {
+                info!("[init_types_and_trace] startup ingestion failed at {project_root:?}: {e}")
             }
         }
     }
-    debug!(
-        "[init_trace_json] [{}] No valid file found at startup",
-        TRACE_JSON_FILENAME
-    );
-    Vec::new()
+
+    debug!("[init_types_and_trace] no valid files found at startup");
+    (Vec::new(), Vec::new())
 }
 
 pub async fn init_analyze_trace(outputs_dir: &Path) -> Option<AnalyzeTraceResult> {
@@ -279,67 +256,6 @@ pub fn init_settings(cake: &mut LayerCake) -> Settings {
         file: "settings.applyTscProjectFlag",
         default: || true,
     });
-    let max_old_space_size = {
-        let val = cake.resolve_string(ResolveStringArgs {
-            env: "MAX_OLD_SPACE_SIZE",
-            flag: "--max-old-space-size",
-            file: "settings.maxOldSpaceSize",
-            default: || "".to_string(),
-            validate: |s| {
-                if s.is_empty() {
-                    Ok(s.to_string())
-                } else {
-                    s.parse::<i32>()
-                        .map(|_| s.to_string())
-                        .map_err(|e| format!("Invalid maxOldSpaceSize value {s:?}: {e}"))
-                }
-            },
-        });
-        if val.is_empty() {
-            None
-        } else {
-            Some(val.parse::<i32>().unwrap())
-        }
-    };
-
-    let max_stack_size = {
-        let val = cake.resolve_string(ResolveStringArgs {
-            env: "MAX_STACK_SIZE",
-            flag: "--max-stack-size",
-            file: "settings.maxStackSize",
-            default: || "".to_string(),
-            validate: |s| {
-                if s.is_empty() {
-                    Ok(s.to_string())
-                } else {
-                    s.parse::<i32>()
-                        .map(|_| s.to_string())
-                        .map_err(|e| format!("Invalid maxStackSize value {s:?}: {e}"))
-                }
-            },
-        });
-        if val.is_empty() {
-            None
-        } else {
-            Some(val.parse::<i32>().unwrap())
-        }
-    };
-    let typescript_compiler_variant = {
-        let variant_str = cake.resolve_string(ResolveStringArgs {
-            env: "TYPESCRIPT_COMPILER_VARIANT",
-            flag: "--typescript-compiler-variant",
-            file: "settings.typescriptCompilerVariant",
-            default: || TypeScriptCompilerVariant::default().as_str().to_string(),
-            validate: |s| {
-                s.parse::<TypeScriptCompilerVariant>()
-                    .map(|_| s.to_string())
-                    .map_err(|_| format!("Invalid TypeScript compiler variant '{}'", s))
-            },
-        });
-        variant_str
-            .parse::<TypeScriptCompilerVariant>()
-            .unwrap_or_else(|_| TypeScriptCompilerVariant::default())
-    };
     let max_nodes = cake.resolve_number(ResolveNumberArgs {
         env: "MAX_NODES",
         flag: "--max-nodes",
@@ -396,9 +312,6 @@ pub fn init_settings(cake: &mut LayerCake) -> Settings {
         preferred_editor,
         extra_tsc_flags,
         apply_tsc_project_flag,
-        max_old_space_size,
-        max_stack_size,
-        typescript_compiler_variant,
         max_nodes,
         award_limit,
         analytics_consent,

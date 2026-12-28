@@ -26,7 +26,11 @@ export const DocsPage = () => {
       id: "my-code",
       title: <span>"but I just want to see my code"</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography gutterBottom>
             here's a reminder from step 4 of the prerequisites in{" "}
             <Link href="/start">Start</Link>
@@ -87,7 +91,11 @@ export const DocsPage = () => {
         </span>
       ),
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             you live in a world where some types don't have names. it's actually{" "}
             <Link
@@ -150,50 +158,60 @@ export const DocsPage = () => {
       ),
     },
     {
-      id: "tsgo",
-      title: (
-        <span>
-          what about <InlineCode>tsgo</InlineCode>?
-        </span>
-      ),
+      id: "typescript-versions",
+      title: <span>which versions of TypeScript does it work with?</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
+          <Typography>7.1 and later.</Typography>
           <Typography>
-            while I hope and expect{" "}
-            <Link
-              href="https://github.com/microsoft/typescript-go"
-              onClick={createOpenHandler(
-                "https://github.com/microsoft/typescript-go",
-              )}
-            >
-              TypeScript-Go
-            </Link>{" "}
-            will have the <InlineCode>--generateTrace</InlineCode> flag (which
-            TypeSlayer requires), it currently does not.
+            if you have performance problems and you're not on TypeScript 7 yet,
+            then upgrading is the best thing you can do, and you may not even
+            need TypeSlayer anymore after that. if you can't upgrade, use an
+            older version of TypeSlayer:{" "}
+            <InlineCode>npx typeslayer@0.1.32</InlineCode>.
           </Typography>
+          <Typography>a few things that are good to know:</Typography>
           <Typography>
-            we, here at TypeSlayer Inc., like to think that this flag hadn't yet
-            been prioritized because... well.. it wasn't especially useful or
-            easy to use before. that's like, the whole reason, like, that
-            TypeSlayer was made.. so TypeSlayer's existence gives some
-            much-needed motivation for keeping the flag around (we hope).
-          </Typography>
-          <Typography>
-            so in the meantime, if you're looking for a way to generate trace,
             <strong>
-              you can still use <InlineCode>tsc</InlineCode> to get the same
-              type relations information whether or not you're already on{" "}
-              <InlineCode>tsgo</InlineCode>
-            </strong>
-            .
+              TypeSlayer runs it with <InlineCode>--checkers 1</InlineCode>.
+            </strong>{" "}
+            by default TypeScript splits your project over several type checkers
+            that work in parallel, and they all do some of the same work because
+            they don't share types with each other. that's great for getting
+            done quickly, but not so great for finding out what's slow. if you
+            want to see what it looks like with more of them, add something like{" "}
+            <InlineCode>--checkers 4</InlineCode> to the flags in{" "}
+            <InlineCode>Customize Flags</InlineCode>. TypeSlayer will merge the
+            results, but the same type can then be in there more than once.
           </Typography>
           <Typography>
-            after all, the trace file reports information about the types in
-            your source code, independent from the compiler used to generate it.
-            it's a representation of the type information in your code, not the
-            compiler that generated it - so it ultimately shouldn't deeply
-            matter if <InlineCode>tsgo</InlineCode> has the flag or not for the
-            near term.
+            <strong>the CPU profile is a converted one.</strong> TypeScript
+            isn't written in JavaScript anymore, so there's no V8 profile.
+            TypeSlayer converts the profile that it writes instead (
+            <InlineCode>--pprofDir</InlineCode>). it tells you where the time
+            went, but not in which order things happened.
+          </Typography>
+          <Typography>
+            <strong>
+              some of the type-level limits don't say which types were involved.
+            </strong>{" "}
+            that's because TypeScript doesn't record it.
+          </Typography>
+          <Typography>
+            <strong>there are no options for memory and stack size.</strong>{" "}
+            TypeScript doesn't run in Node.js anymore, so it uses as much memory
+            as it needs. if that's too much for your computer,{" "}
+            <InlineCode>GOMEMLIMIT=4GiB npx typeslayer</InlineCode> makes it
+            clean up more often (which is slower). that's not a hard limit
+            though: if it really needs more, it takes more.
+          </Typography>
+          <Typography>
+            what about <InlineCode>tsgo</InlineCode>? that was the name of the
+            previews. it's just called <InlineCode>tsc</InlineCode> now.
           </Typography>
         </Stack>
       ),
@@ -207,7 +225,11 @@ export const DocsPage = () => {
         </span>
       ),
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             TypeSlayer is built on top of the TypeScript compiler, which means
             it works with any framework or library that uses{" "}
@@ -220,12 +242,13 @@ export const DocsPage = () => {
             prerequisites.
           </Typography>
           <Typography>
-            for the case of Vue, there's an option in the{" "}
-            <InlineCode>Customize Flags</InlineCode> area of the Setup to use{" "}
+            for the case of Vue, there used to be an option to use{" "}
             <InlineCode>vue-tsc</InlineCode> instead of regular{" "}
-            <InlineCode>tsc</InlineCode>. can't make too many promises about
-            downstream/fractured ecosystem tools like that, but hey maybe it'll
-            work.
+            <InlineCode>tsc</InlineCode>. <InlineCode>vue-tsc</InlineCode> works
+            by patching the JavaScript that TypeScript used to be made of
+            though, so it can't run on top of TypeScript 7 (yet). if you need
+            it, use an older version of TypeSlayer:{" "}
+            <InlineCode>npx typeslayer@0.1.32</InlineCode>.
           </Typography>
           <Typography>
             as for Svelte, I don't know much about it so how about you tell me
@@ -238,7 +261,11 @@ export const DocsPage = () => {
       id: "data-storage",
       title: <span>where does TypeSlayer store my data?</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Stack>
             <Typography>
               Linux: <InlineCode>~/.local/share/typeslayer/</InlineCode>
@@ -262,7 +289,11 @@ export const DocsPage = () => {
       id: "data-sensitivity",
       title: <span>how sensitive is the data in the outputs?</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             it's about as tame as data can get. if you're worried about your
             source code being exposed, you can rest easy. the trace files are
@@ -292,7 +323,11 @@ export const DocsPage = () => {
       id: "data-tracking",
       title: <span>does TypeSlayer track me?</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             yep! but only super anonymous data (in fact, the same data used to
             power the leaderboard). if that bothers you then you can turn it off
@@ -321,7 +356,11 @@ export const DocsPage = () => {
       id: "type-graph-moving",
       title: <span>why does the Type Graph keep moving?</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             the Type Graph is a thing called a "force directed graph". it's a
             way of visualizing a graph where the nodes (in this case, your
@@ -368,7 +407,11 @@ export const DocsPage = () => {
       id: "testing-libraries",
       title: <span>how is testing a library different?</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             benchmarking the performance of types is actually quite akin to any
             other kid of performance testing. if I have a function in my
@@ -409,10 +452,19 @@ export const DocsPage = () => {
       id: "overwhelmed",
       title: <span>this is a lot. where do I start?</span>,
       description: (
-        <Stack gap={2}>
+        <Stack
+          sx={{
+            gap: 2,
+          }}
+        >
           <Typography>ask yourself these questions:</Typography>
           <Step step={1}>
-            <Stack direction="column" gap={1}>
+            <Stack
+              direction="column"
+              sx={{
+                gap: 1,
+              }}
+            >
               <Typography variant="h5">
                 is there <em>actually</em> a problem?
               </Typography>
@@ -433,7 +485,12 @@ export const DocsPage = () => {
             </Stack>
           </Step>
           <Step step={2}>
-            <Stack direction="column" gap={1}>
+            <Stack
+              direction="column"
+              sx={{
+                gap: 1,
+              }}
+            >
               <Typography variant="h5">
                 is there an outlier in the <Link href="/treemap">Treemap</Link>?
               </Typography>
@@ -453,7 +510,12 @@ export const DocsPage = () => {
             </Stack>
           </Step>
           <Step step={3}>
-            <Stack direction="column" gap={1}>
+            <Stack
+              direction="column"
+              sx={{
+                gap: 1,
+              }}
+            >
               <Typography variant="h5">
                 does anything look weird in{" "}
                 <Link href="/perfetto">Perfetto</Link>?
@@ -488,7 +550,12 @@ export const DocsPage = () => {
             </Stack>
           </Step>
           <Step step={4}>
-            <Stack direction="column" gap={1}>
+            <Stack
+              direction="column"
+              sx={{
+                gap: 1,
+              }}
+            >
               <Typography variant="h5">
                 are there any <Link href="/award-winners">Award Winners</Link>{" "}
                 that stand out?
@@ -512,7 +579,12 @@ export const DocsPage = () => {
             </Stack>
           </Step>
           <Step step={5}>
-            <Stack direction="column" gap={1}>
+            <Stack
+              direction="column"
+              sx={{
+                gap: 1,
+              }}
+            >
               <Typography variant="h5">
                 sometimes, you still gotta RTFM
               </Typography>
@@ -531,7 +603,11 @@ export const DocsPage = () => {
       id: "consulting",
       title: <span>can I pay you to help me? 💸</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             not me, Dimitri. I'm happily employed and not taking consulting gigs
             at the moment.
@@ -568,7 +644,11 @@ export const DocsPage = () => {
       id: "postinstall",
       title: <span>but I refuse to run postinstall scripts..</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             well lucky you, because although the{" "}
             <InlineCode>npx typeslayer</InlineCode> command does run a tiny
@@ -602,7 +682,11 @@ export const DocsPage = () => {
       id: "y-not-cli",
       title: <span>why isn't this a CLI tool?</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             a goal of the project is show intuitive/beautiful interactive
             visualizations like treemaps and force graphs, inherently not
@@ -621,7 +705,11 @@ export const DocsPage = () => {
       id: "monorepo",
       title: <span>how do I use this with a monorepo?</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>one step at a time.</Typography>
           <Typography>
             down, Lassie. right now, TypeSlayer is very single-package focused.
@@ -649,24 +737,28 @@ export const DocsPage = () => {
       id: "manual-mode",
       title: <span>what if I already have trace files?</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             if you already have the <InlineCode>trace.json</InlineCode> and{" "}
-            <InlineCode>types.json</InlineCode> files generated from previous
-            runs of <InlineCode>tsc --generateTrace</InlineCode>, you can still
-            use TypeSlayer. I'm reluctant to give you these instructions because
-            if <em>the reason</em> you didn't use TypeSlayer to generate the
-            trace is that something is wrong with TypeSlayer, I'd really like to
-            know about it. Consider these instructions a last resort.
+            <InlineCode>types_0.json</InlineCode> (and{" "}
+            <InlineCode>types_1.json</InlineCode>, etc.) files generated from
+            previous runs of <InlineCode>tsc --generateTrace</InlineCode> with
+            TypeScript 7.1 or later, you can still use TypeSlayer. I'm reluctant
+            to give you these instructions because if <em>the reason</em> you
+            didn't use TypeSlayer to generate the trace is that something is
+            wrong with TypeSlayer, I'd really like to know about it. Consider
+            these instructions a last resort.
           </Typography>
           <Typography>
             so whatch'yer gonna do is take your trace files and navigate to{" "}
             <Link href="/raw-data/trace-json">Raw Data | trace.json</Link> .
-            there, you'll find an <InlineCode>Upload</InlineCode> button. the{" "}
-            <InlineCode>trace.json</InlineCode> and{" "}
-            <InlineCode>types.json</InlineCode> files are always a pair, so you
-            if you upload one of them, TypeSlayer will find the other that
-            matches it.
+            there, you'll find an <InlineCode>Upload</InlineCode> button. those
+            files always belong together, so if you upload one of them,
+            TypeSlayer will find the others that are next to it.
           </Typography>
           <Typography>
             once that completes, go to{" "}
@@ -690,7 +782,11 @@ export const DocsPage = () => {
       id: "going-for-a-while",
       title: <span>what if it's been going for a long time?</span>,
       description: (
-        <Stack gap={1}>
+        <Stack
+          sx={{
+            gap: 1,
+          }}
+        >
           <Typography>
             the first question on your mind might be "how long is a while?". the
             leaderboard is a tool that can help you understand that!
@@ -798,7 +894,13 @@ export const DocsPage = () => {
         >
           {selected.title}
         </Typography>
-        <Box maxWidth={700}>{selected.description}</Box>
+        <Box
+          sx={{
+            maxWidth: 700,
+          }}
+        >
+          {selected.description}
+        </Box>
       </Box>
     </Stack>
   );
