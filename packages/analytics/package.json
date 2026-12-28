@@ -1,6 +1,6 @@
 {
   "name": "@typeslayer/analytics",
-  "version": "0.1.33",
+  "version": "0.1.32",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.31.0",
