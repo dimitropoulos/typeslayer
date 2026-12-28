@@ -102,8 +102,10 @@ pub fn create_span_tree(parse_result: ParseResult, options: &AnalyzeTraceOptions
         });
     }
 
-    // Sort spans by start time
-    spans.sort_by(|a, b| a.start.total_cmp(&b.start));
+    // The clock isn't very precise on Windows, so a span and its parent often have the same start. Parents go first, and
+    // those are the ones that end later: in time, or else in the order of the events.
+    spans.reverse();
+    spans.sort_by(|a, b| a.start.total_cmp(&b.start).then(b.end.total_cmp(&a.end)));
 
     let root = EventSpan {
         event: EventSpanEvent::Root {
@@ -232,6 +234,30 @@ mod tests {
             check_file("E", 3, 5.0, "a.ts"),
         ])));
         assert_eq!(unmatched.unwrap_err(), "Unmatched end event");
+    }
+
+    #[test]
+    fn nests_spans_that_start_at_the_same_time_as_their_parent() {
+        let second = 1_000_000.0;
+        let parse_result = create_spans(&events(json!([
+            check_file("B", 2, 0.0, "a.ts"),
+            compare(2, 0.0, second, 21),
+            check_file("E", 2, 2.0 * second, "a.ts"),
+            // these end at the same time too
+            check_file("B", 2, 2.0 * second, "b.ts"),
+            compare(2, 2.0 * second, second, 22),
+            check_file("E", 2, 3.0 * second, "b.ts"),
+        ])))
+        .unwrap();
+
+        let tree = create_span_tree(parse_result, &AnalyzeTraceOptions::default());
+        assert_eq!(
+            describe(&tree),
+            json!({ "root": [
+                { "a.ts": [{ "21": [] }] },
+                { "b.ts": [{ "22": [] }] },
+            ] })
+        );
     }
 
     #[test]

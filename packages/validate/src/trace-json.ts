@@ -67,7 +67,8 @@ const category = {
 const eventCommon = {
   pid: z.number().int().positive(),
   tid: z.number().int().positive(),
-  ts: z.number().positive(),
+  /** can be 0, because the clock isn't that precise on Windows */
+  ts: z.number().nonnegative(),
 };
 
 /*

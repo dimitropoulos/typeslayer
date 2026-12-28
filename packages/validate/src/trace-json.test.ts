@@ -111,6 +111,7 @@ describe("other events", () => {
 
   it.each([
     { ...program, name: "findSourceFile", args: { fileName: "/a.ts" } },
+    { ...program, name: "processTypeReferences", ts: 0 },
     { ...program, name: "processTypeReferences" },
     {
       ...program,

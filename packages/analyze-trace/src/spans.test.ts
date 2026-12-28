@@ -75,6 +75,23 @@ it("keeps unclosed events and rejects unmatched ends", () => {
   ).toThrow("Unmatched end event");
 });
 
+it("nests spans that start at the same time as their parent", () => {
+  const parseResult = createSpans([
+    checkFile("B", 2, 0, "a.ts"),
+    compare(2, 0, second, 21),
+    checkFile("E", 2, 2 * second, "a.ts"),
+    // these end at the same time too
+    checkFile("B", 2, 2 * second, "b.ts"),
+    compare(2, 2 * second, second, 22),
+    checkFile("E", 2, 3 * second, "b.ts"),
+  ]);
+  expect(describeSpan(createSpanTree(parseResult, defaultOptions))).toEqual([
+    "root",
+    ["a.ts", 21],
+    ["b.ts", 22],
+  ]);
+});
+
 it("only nests spans within their own thread", () => {
   const parseResult = createSpans([
     checkFile("B", 2, 0, "a.ts"),

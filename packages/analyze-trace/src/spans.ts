@@ -121,7 +121,9 @@ export function createSpanTree(
     });
   }
 
-  spans.sort((a, b) => a.start - b.start);
+  // The clock isn't very precise on Windows, so a span and its parent often have the same start. Parents go first, and
+  // those are the ones that end later: in time, or else in the order of the events.
+  spans.reverse().sort((a, b) => a.start - b.start || b.end - a.end);
 
   const root: EventSpan = {
     event: {
