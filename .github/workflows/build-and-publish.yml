@@ -74,7 +74,7 @@ jobs:
       - name: Install workspace dependencies
         env:
           TYPESLAYER_SKIP_POSTINSTALL: true
-        run: pnpm install --frozen-lockfile --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Build internal libraries (@typeslayer/*)
         run: pnpm --filter @typeslayer/common build && pnpm --filter @typeslayer/validate build && pnpm --filter @typeslayer/analyze-trace build && pnpm --filter @typeslayer/analytics build
