@@ -45,14 +45,22 @@ impl Metrics {
                 value.trim_end_matches(['s', 'K']).parse::<f64>().ok()
             })
         };
+        let files = value("Files")? as u64;
+        let check = match value("Check time") {
+            Some(check) => check,
+            // The compiler leaves it out if it's exactly 0. Without files that happens on Windows, where the clock isn't as
+            // precise.
+            None if files == 0 => 0.0,
+            None => return None,
+        };
         Some(Self {
-            files: value("Files")? as u64,
+            files,
             types: value("Types")? as u64,
             instantiations: value("Instantiations")? as u64,
             memory_kb: value("Memory used").unwrap_or(0.0) as u64,
             parse: value("Parse time").unwrap_or(0.0),
             bind: value("Bind time").unwrap_or(0.0),
-            check: value("Check time")?,
+            check,
             total: value("Total time")?,
         })
     }
@@ -451,6 +459,18 @@ mod tests {
     }
 
     const DIAGNOSTICS: &str = "Files:              209\nLines:            58667\nTypes:            71845\nInstantiations:  440643\nMemory used:     55981K\nParse time:      0.103s\nBind time:       0.045s\nCheck time:      1.172s\nTotal time:      1.326s\n";
+
+    #[test]
+    fn having_nothing_to_check_can_take_no_time() {
+        let without_check = |files: usize| {
+            DIAGNOSTICS
+                .replace("Check time:      1.172s\n", "")
+                .replace("209", &files.to_string())
+        };
+        assert_eq!(Metrics::parse(&without_check(0)).unwrap().check, 0.0);
+        // it stopped before it got to that
+        assert_eq!(Metrics::parse(&without_check(209)), None);
+    }
 
     #[test]
     fn reads_the_diagnostics() {
