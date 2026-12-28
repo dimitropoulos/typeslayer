@@ -1,6 +1,6 @@
 import { cp, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { analyzeTrace, defaultOptions } from "./analyze-trace";
@@ -36,12 +36,15 @@ describe("analyzeTrace", () => {
     const checkedFiles = result.hotSpots
       .filter(({ description }) => description.startsWith("Check file"))
       .map(({ path }) => path);
-    expect(checkedFiles.toSorted()).toEqual([
-      "/testbed/tiny/lib.d.ts",
-      "/testbed/tiny/src/demons.ts",
-      "/testbed/tiny/src/index.ts",
-      "/testbed/tiny/src/weapons.ts",
-    ]);
+    // with backslashes on Windows
+    expect(checkedFiles.toSorted()).toEqual(
+      [
+        "/testbed/tiny/lib.d.ts",
+        "/testbed/tiny/src/demons.ts",
+        "/testbed/tiny/src/index.ts",
+        "/testbed/tiny/src/weapons.ts",
+      ].map(normalize),
+    );
     expect(result.depthLimits.checkCrossProductUnion_DepthLimit).toHaveLength(
       1,
     );
