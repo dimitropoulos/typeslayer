@@ -6,7 +6,14 @@ import {
   retainSearchParams,
   RouterProvider,
 } from "@tanstack/react-router";
-import { isRange, isSource, type Range, type Source } from "../shared/api";
+import {
+  isMcpTool,
+  isRange,
+  isSource,
+  type McpTool,
+  type Range,
+  type Source,
+} from "../shared/api";
 import { App } from "./App";
 import { EventDetailPage } from "./pages/event-detail";
 import { EventsPage, NoEventSelected } from "./pages/events";
@@ -23,9 +30,12 @@ import { UserPage } from "./pages/user";
 const rootRoute = createRootRoute({
   component: App,
   notFoundComponent: NotFoundPage,
-  validateSearch: (search): { range?: Range; source?: Source } => ({
+  validateSearch: (
+    search,
+  ): { range?: Range; source?: Source; tool?: McpTool } => ({
     ...(isRange(search.range) && { range: search.range }),
     ...(isSource(search.source) && { source: search.source }),
+    ...(isMcpTool(search.tool) && { tool: search.tool }),
   }),
   // the range stays the same from page to page
   search: { middlewares: [retainSearchParams<{ range?: Range }>(["range"])] },

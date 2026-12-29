@@ -17,6 +17,19 @@ export type EventName = (typeof EVENT_NAMES)[number];
 export const isEventName = (name: string): name is EventName =>
   (EVENT_NAMES as readonly string[]).includes(name);
 
+/** The tools of the MCP server, and its prompt `slay`. They're in `packages/typeslayer/src-tauri/src/mcp/mod.rs`. */
+export const MCP_TOOLS = [
+  "benchmark",
+  "inspect",
+  "find_projects",
+  "open_in_app",
+  "slay",
+] as const;
+export type McpTool = (typeof MCP_TOOLS)[number];
+
+export const isMcpTool = (tool: unknown): tool is McpTool =>
+  (MCP_TOOLS as readonly unknown[]).includes(tool);
+
 export const RANGES = ["30d", "90d", "1y", "all"] as const;
 export type Range = (typeof RANGES)[number];
 
@@ -74,7 +87,10 @@ export interface PeopleResponse {
   access: AccessState | null;
 }
 
-export type EventCounts = Partial<Record<EventName, number>>;
+export interface EventCounts {
+  events: Partial<Record<EventName, number>>;
+  tools: Record<McpTool, Outcomes>;
+}
 
 interface EventBase {
   id: number;

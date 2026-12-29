@@ -27,7 +27,7 @@ import type {
   EventTypeGraphSuccess,
 } from "@typeslayer/rust-types";
 import type { ReactNode } from "react";
-import { type EventDetail, isEventName } from "../../shared/api";
+import { type EventDetail, isEventName, isMcpTool } from "../../shared/api";
 import { classifyTraceFailure } from "../../shared/failure-kinds";
 import { ListItemLink } from "../components/links";
 import { PackageManagerIcon } from "../components/package-manager-icon";
@@ -356,6 +356,7 @@ const Session = ({ event: { session } }: { event: EventDetail }) => (
           key={id}
           to="/events/$name/$id"
           params={{ name, id: String(id) }}
+          search={isMcpTool(tool) ? { tool } : {}}
           activeOptions={{ includeSearch: false }}
           activeProps={{ selected: true }}
           sx={{ px: 1, py: 0.25, mx: 0 }}

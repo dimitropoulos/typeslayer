@@ -1,4 +1,4 @@
-import { isEventName, isRange, isSource } from "../shared/api";
+import { isEventName, isMcpTool, isRange, isSource } from "../shared/api";
 import { findMe, signedInEmail } from "./auth";
 import type { Env } from "./env";
 import { getCounts, getEvent, listEvents } from "./events";
@@ -85,7 +85,11 @@ const handle = async (request: Request, env: Env, ctx: ExecutionContext) => {
     if (second === undefined) {
       const search = searchParams.get("search") ?? "";
       const before = searchParams.get("before");
-      return json(await listEvents(env, first, search, before));
+      const tool = searchParams.get("tool");
+      if (tool !== null && !isMcpTool(tool)) {
+        throw new HttpError(400, "That's not a tool.");
+      }
+      return json(await listEvents(env, first, search, before, tool));
     }
     if (/^\d+$/.test(second)) {
       return json(await getEvent(env, first, Number(second)));

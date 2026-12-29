@@ -11,6 +11,7 @@ import type {
   EventDetail,
   EventName,
   EventsResponse,
+  McpTool,
   Me,
   PeopleResponse,
   Profile,
@@ -53,13 +54,24 @@ export const useStats = <Page extends StatsPage>(
   });
 };
 
-export const useEvents = (name: EventName, search: string) =>
+/** Undefined for all of them */
+export const useTool = (): McpTool | undefined =>
+  useSearch({ strict: false }).tool;
+
+export const useEvents = (
+  name: EventName,
+  search: string,
+  tool: McpTool | undefined,
+) =>
   useInfiniteQuery({
-    queryKey: ["events", name, search],
+    queryKey: ["events", name, search, tool],
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams();
       if (search) {
         params.set("search", search);
+      }
+      if (tool) {
+        params.set("tool", tool);
       }
       if (pageParam) {
         params.set("before", pageParam);

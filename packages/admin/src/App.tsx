@@ -20,25 +20,28 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useParams } from "@tanstack/react-router";
 import { InlineCode } from "@typeslayer/common";
 import { Fragment, type ReactNode, useState } from "react";
-import { EVENT_NAMES } from "../shared/api";
+import { EVENT_NAMES, MCP_TOOLS, type McpTool } from "../shared/api";
 import { ApiError } from "./api";
 import logo from "./assets/doom-nightmare-admin.png";
 import { PersonAvatar } from "./components/avatar";
 import { ListItemLink } from "./components/links";
-import { EVENT_KINDS } from "./event-kinds";
-import { useEventCounts, useMe } from "./hooks";
+import { EVENT_KINDS, TOOL_ICONS } from "./event-kinds";
+import { useEventCounts, useMe, useTool } from "./hooks";
 import { HEADER_HEIGHT } from "./layout";
 import { EXPLORE_PAGES } from "./pages/explore-pages";
 import { SIGN_OUT_URL } from "./pages/user";
+import { formatNumber } from "./utils";
 
 const DRAWER_WIDTH = 272;
 const COLLAPSED_WIDTH = 57;
 
 interface NavItem {
   to: string;
+  /** only the calls of this one */
+  tool?: McpTool;
   title: string;
   icon: ReactNode;
   exact?: boolean;
@@ -49,9 +52,44 @@ interface NavItem {
 const EventCount = ({ name }: { name: (typeof EVENT_NAMES)[number] }) => {
   const { data } = useEventCounts();
   return data ? (
-    <InlineCode>{(data[name] ?? 0).toLocaleString("en-US")}</InlineCode>
+    <InlineCode>{(data.events[name] ?? 0).toLocaleString("en-US")}</InlineCode>
   ) : null;
 };
+
+const ToolCount = ({ tool }: { tool: McpTool }) => {
+  const { data } = useEventCounts();
+  if (!data) {
+    return null;
+  }
+  const { success, fail } = data.tools[tool];
+  return (
+    <Stack direction="row" sx={{ gap: 1.5, alignItems: "center" }}>
+      {fail > 0 && (
+        <Stack
+          direction="row"
+          title={`${formatNumber(fail)} failed`}
+          sx={{ gap: 0.5, alignItems: "center" }}
+        >
+          <ErrorOutlineOutlined color="error" sx={{ fontSize: 14 }} />
+          <InlineCode>{fail.toLocaleString("en-US")}</InlineCode>
+        </Stack>
+      )}
+      <InlineCode>{success.toLocaleString("en-US")}</InlineCode>
+    </Stack>
+  );
+};
+
+/** The tools do very different things, so each has its own row. Both outcomes are in the list that it opens. */
+const TOOL_ITEMS = MCP_TOOLS.map((tool): NavItem => {
+  const Icon = TOOL_ICONS[tool];
+  return {
+    to: "/events/mcp_tool_call_success",
+    tool,
+    title: `MCP tool calls: ${tool}`,
+    icon: <Icon />,
+    child: { label: tool, count: <ToolCount tool={tool} /> },
+  };
+});
 
 const NAVIGATION: { title: string; items: NavItem[] }[] = [
   {
@@ -60,22 +98,24 @@ const NAVIGATION: { title: string; items: NavItem[] }[] = [
       { to: "/", title: "Overview", icon: <Insights />, exact: true },
       ...EXPLORE_PAGES.flatMap(({ page, title, Icon }): NavItem[] => [
         { to: `/explore/${page}`, title, icon: <Icon /> },
-        ...EVENT_NAMES.filter(name => EVENT_KINDS[name].page === page).map(
-          name => {
-            const worked = EVENT_KINDS[name].outcome === "success";
-            const label = worked ? "Worked" : "Failed";
-            return {
-              to: `/events/${name}`,
-              title: `${title}: ${label}`,
-              icon: worked ? (
-                <CheckCircleOutlined color="success" />
-              ) : (
-                <ErrorOutlineOutlined color="error" />
-              ),
-              child: { label, count: <EventCount name={name} /> },
-            };
-          },
-        ),
+        ...(page === "mcp"
+          ? TOOL_ITEMS
+          : EVENT_NAMES.filter(name => EVENT_KINDS[name].page === page).map(
+              (name): NavItem => {
+                const worked = EVENT_KINDS[name].outcome === "success";
+                const label = worked ? "Worked" : "Failed";
+                return {
+                  to: `/events/${name}`,
+                  title: `${title}: ${label}`,
+                  icon: worked ? (
+                    <CheckCircleOutlined color="success" />
+                  ) : (
+                    <ErrorOutlineOutlined color="error" />
+                  ),
+                  child: { label, count: <EventCount name={name} /> },
+                };
+              },
+            )),
       ]),
     ],
   },
@@ -91,46 +131,74 @@ const Navigation = ({
 }: {
   collapsed: boolean;
   onNavigate: () => void;
-}) => (
-  <List component="nav" aria-label="Main" sx={{ py: 1 }}>
-    {NAVIGATION.map(({ title: section, items }) => (
-      <Fragment key={section}>
-        {!collapsed && (
-          <ListSubheader component="div" disableSticky>
-            {section}
-          </ListSubheader>
-        )}
-        {items.map(({ to, title, icon, child, exact = false }) => (
-          <Tooltip key={to} title={collapsed ? title : ""} placement="right">
-            <ListItemLink
-              to={to}
-              onClick={onNavigate}
-              activeOptions={{ exact, includeSearch: false }}
-              activeProps={{ selected: true }}
-              aria-label={title}
-              sx={{
-                px: 1,
-                pl: child && !collapsed ? 5 : 1,
-                py: child ? { xs: 0.5, md: 0 } : { xs: 0.75, md: 0.25 },
-                mx: collapsed ? 0.5 : 1,
-              }}
-            >
-              <ListItemIcon sx={{ minWidth: collapsed ? 30 : child ? 32 : 38 }}>
-                {icon}
-              </ListItemIcon>
-              {!collapsed && (
-                <>
-                  <ListItemText primary={child?.label ?? title} />
-                  {child?.count}
-                </>
-              )}
-            </ListItemLink>
-          </Tooltip>
-        ))}
-      </Fragment>
-    ))}
-  </List>
-);
+}) => {
+  const { name } = useParams({ strict: false });
+  const currentTool = useTool();
+  const showsToolCalls = name?.startsWith("mcp_tool_call_") ?? false;
+  /** Undefined if the address is enough to know it */
+  const isSelected = ({ to, tool }: NavItem) => {
+    if (tool) {
+      return showsToolCalls && tool === currentTool;
+    }
+    return to === "/explore/mcp" && showsToolCalls && !currentTool
+      ? true
+      : undefined;
+  };
+
+  return (
+    <List component="nav" aria-label="Main" sx={{ py: 1 }}>
+      {NAVIGATION.map(({ title: section, items }) => (
+        <Fragment key={section}>
+          {!collapsed && (
+            <ListSubheader component="div" disableSticky>
+              {section}
+            </ListSubheader>
+          )}
+          {items.map(item => {
+            const { to, tool, title, icon, child, exact = false } = item;
+            const selected = isSelected(item);
+            return (
+              <Tooltip
+                key={title}
+                title={collapsed ? title : ""}
+                placement="right"
+              >
+                <ListItemLink
+                  to={to}
+                  search={tool ? { tool } : {}}
+                  onClick={onNavigate}
+                  activeOptions={{ exact, includeSearch: false }}
+                  {...(selected === undefined
+                    ? { activeProps: { selected: true } }
+                    : { selected })}
+                  aria-label={title}
+                  sx={{
+                    px: 1,
+                    pl: child && !collapsed ? 5 : 1,
+                    py: child ? { xs: 0.5, md: 0 } : { xs: 0.75, md: 0.25 },
+                    mx: collapsed ? 0.5 : 1,
+                  }}
+                >
+                  <ListItemIcon
+                    sx={{ minWidth: collapsed ? 30 : child ? 32 : 38 }}
+                  >
+                    {icon}
+                  </ListItemIcon>
+                  {!collapsed && (
+                    <>
+                      <ListItemText primary={child?.label ?? title} />
+                      {child?.count}
+                    </>
+                  )}
+                </ListItemLink>
+              </Tooltip>
+            );
+          })}
+        </Fragment>
+      ))}
+    </List>
+  );
+};
 
 const NoAccess = ({ message }: { message: string }) => (
   <Stack sx={{ alignItems: "center", p: 3, pt: 8, gap: 2 }}>

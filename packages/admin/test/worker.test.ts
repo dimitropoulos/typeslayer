@@ -134,6 +134,13 @@ test("only the very first one becomes the owner, others have to be on the list",
   }
 });
 
+test("events can be filtered by a tool that exists", async () => {
+  await as(OWNER, "GET", "me");
+  const list = "events/mcp_tool_call_success?tool=";
+  expect((await as(OWNER, "GET", `${list}benchmark`)).status).toBe(200);
+  expect((await as(OWNER, "GET", `${list}nonsense`)).status).toBe(400);
+});
+
 test("viewers can look, but not change who has access", async () => {
   await as(OWNER, "POST", "people", {
     email: "Viewer@Example.com",

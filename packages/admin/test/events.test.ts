@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { getEvent, listEvents } from "../worker/events";
+import type { McpTool } from "../shared/api";
+import { getCounts, getEvent, listEvents } from "../worker/events";
 import { spreadOf, startOf, toSeries } from "../worker/numbers";
 import { getStats } from "../worker/stats";
 import { createEnv, type FakeEvent } from "./fake-env";
@@ -189,6 +190,43 @@ test("knows which tools agents use, and whether projects got faster", async () =
     null,
   );
   expect(events).toMatchObject([{ tool: "inspect", mode: "MCP" }]);
+});
+
+test("counts and lists the calls of each tool", async () => {
+  const env = createEnv([
+    launch("/a", 1),
+    toolCall("a", "benchmark"),
+    toolCall("a", "benchmark", { reason: "It's too old." }),
+    toolCall("a", "inspect"),
+    // anybody can send events
+    toolCall("b", "something else"),
+  ]);
+  expect(await getCounts(env)).toEqual({
+    events: {
+      app_started_success: 1,
+      mcp_tool_call_success: 3,
+      mcp_tool_call_fail: 1,
+    },
+    tools: {
+      benchmark: { success: 1, fail: 1 },
+      inspect: { success: 1, fail: 0 },
+      find_projects: { success: 0, fail: 0 },
+      open_in_app: { success: 0, fail: 0 },
+      slay: { success: 0, fail: 0 },
+    },
+  });
+
+  const toolsOf = async (tool: McpTool | null) => {
+    const list = await listEvents(env, "mcp_tool_call_success", "", null, tool);
+    return list.events.map(event => event.tool).sort();
+  };
+  expect(await toolsOf("inspect")).toEqual(["inspect"]);
+  expect(await toolsOf("slay")).toEqual([]);
+  expect(await toolsOf(null)).toEqual([
+    "benchmark",
+    "inspect",
+    "something else",
+  ]);
 });
 
 test("every page has statistics, even without any events", async () => {
