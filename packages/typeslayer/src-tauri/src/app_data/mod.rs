@@ -11,7 +11,7 @@ use crate::{
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
     app_data::{
         command::{PackageJSON, PackageManager, TSCCommand},
-        compiler::{DEFAULT_FLAGS, LAUNCH_SCRIPT},
+        compiler::{DEFAULT_FLAGS, fix_dashes, launch_script, needs_declaration},
         init::{
             init_analyze_trace, init_cpu_profile, init_project_root, init_selected_tsconfig_with,
             init_session_id, init_settings, init_type_graph, init_types_and_trace, init_verbose,
@@ -247,7 +247,7 @@ impl AppData {
         args.push("--eval");
 
         // Only here to satisfy lifetimes. Super let when?
-        let compiler_script = format!(r#""{LAUNCH_SCRIPT}""#);
+        let compiler_script = format!(r#""{}""#, launch_script(&self.project_root));
         args.push(&compiler_script);
 
         // This "dummy-arg" `slay-gurrrl-slay` is seemingly unavoidable for three reasons:
@@ -260,8 +260,9 @@ impl AppData {
         // Before the extra flags, because the last one wins and that leaves the user free to choose differently.
         args.extend(DEFAULT_FLAGS);
 
-        if !self.settings.extra_tsc_flags.is_empty() {
-            args.push(&self.settings.extra_tsc_flags);
+        let extra_flags = fix_dashes(&self.settings.extra_tsc_flags);
+        if !extra_flags.is_empty() {
+            args.push(&extra_flags);
         }
 
         if !user_flags.is_empty() {
@@ -311,12 +312,17 @@ impl AppData {
 
         let cmd = tsc_command.into_process(cwd);
 
-        let output = process_controller.run_command(cmd).await?;
+        const CANCELED: &str = "Command canceled";
+        let output = process_controller.run_command(cmd).await?.ok_or(CANCELED)?;
+        if !needs_declaration(&output.stdout) {
+            return Ok(output);
+        }
 
-        let Some(output) = output else {
-            return Err("Command canceled".to_string());
-        };
-
+        info!("[call_typescript] Trying it again with --declaration");
+        let cmd = self
+            .get_tsc_call(&format!("{flag} --declaration"))
+            .into_process(cwd);
+        let output = process_controller.run_command(cmd).await?.ok_or(CANCELED)?;
         Ok(output)
     }
 }

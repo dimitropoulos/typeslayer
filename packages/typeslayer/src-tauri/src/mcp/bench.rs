@@ -1,6 +1,6 @@
 //! Runs the compiler, and makes sense of what comes out
 
-use super::{insights::Insights, projects::Project};
+use super::{insights::Insights, projects::Project, setup};
 use crate::{
     analytics::{
         TypeSlayerEvent,
@@ -186,6 +186,8 @@ impl Benchmark<'_> {
                 TraceEvent::CreateSourceFile { args, .. } => Some(args.path.clone()),
                 _ => None,
             })
+            // it also looks for the output of other projects, which doesn't have to be there
+            .filter(|path| std::path::Path::new(path).exists())
             .collect();
         files.insert(project.tsconfig.to_string_lossy().into_owned());
         let (types, insights) = tokio::task::spawn_blocking(move || {
@@ -362,8 +364,9 @@ pub fn explain_failure(stdout: &str, stderr: &str, exit_code: Option<i32>) -> St
     let config_error = CONFIG_ERROR
         .get_or_init(|| Regex::new(r"(?m)^\S.*\.json\(\d+,\d+\): error TS\d+: ").unwrap());
 
+    let how_to_unblock = setup::how_to_unblock(&output);
     let advice = if has(&["TypeSlayer needs TypeScript"]) {
-        "The TypeScript of this project is too old. Tell the user this, and ask before you upgrade it for them. TypeScript 7 is a rewrite of the compiler that's about 10 times as fast, so upgrading may be all that's needed. After upgrading, run `benchmark` again."
+        setup::TOO_OLD
     } else if has(&[
         "Cannot find module 'typescript",
         "Cannot find package 'typescript",
@@ -380,6 +383,8 @@ pub fn explain_failure(stdout: &str, stderr: &str, exit_code: Option<i32>) -> St
         "The compiler ran out of memory. Make a temporary tsconfig next to this one that extends it and has only part of the files in `include`, and pass that as `project`. Repeat with other parts to find the one that needs all the memory. A type that grows without end is the usual reason."
     } else if has(&["panic:", "goroutine ", "Debug Failure", "SIGSEGV"]) {
         "The compiler crashed. That's a bug in TypeScript, not in the project. Check whether a newer version of TypeScript fixes it, or find the file that causes it by benchmarking parts of the project with a temporary tsconfig."
+    } else if let Some(advice) = &how_to_unblock {
+        advice
     } else if config_error.is_match(&output) {
         CONFIG_ADVICE
     } else if has(&["error TS18002", "error TS18003"]) {
@@ -545,6 +550,16 @@ mod tests {
                 "tsconfig.json(2,1): error TS1005: '}' expected.\nerror TS18003: No inputs were found",
                 Some(2),
                 "didn't accept the configuration",
+            ),
+            (
+                "src/a.ts(1,12): error TS1136: Property assignment expected.",
+                Some(2),
+                "syntax errors in the code",
+            ),
+            (
+                "tsconfig.json(5,13): error TS5108: Option 'target=ES5' has been removed.",
+                Some(2),
+                "use `es2015` or later",
             ),
             ("sh: 1: yarn: not found", Some(127), "isn't on the PATH"),
             ("something else", Some(1), "stopped before it was done"),

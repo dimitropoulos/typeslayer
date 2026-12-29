@@ -3,6 +3,7 @@
 use super::{
     bench::{Metrics, Run},
     insights::{Declaration, HotCode, Place, SourceFiles, describe, place_of},
+    setup,
 };
 use crate::{
     analyze_trace::DepthLimitKind,
@@ -228,6 +229,9 @@ pub fn report(
     if let Some(baseline) = baseline {
         write_comparison(&mut out, run, baseline, previous, paths);
     } else {
+        if let Some(missing) = setup::what_is_missing(&run.errors) {
+            let _ = writeln!(out, "\n{missing}");
+        }
         write_errors(&mut out, &run.errors);
         if metrics.total < 2.0 {
             let _ = writeln!(

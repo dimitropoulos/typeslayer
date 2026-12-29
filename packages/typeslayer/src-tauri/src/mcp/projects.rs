@@ -3,7 +3,7 @@
 use crate::{
     app_data::{AppData, command::PackageManager, compiler::uses_yarn_pnp},
     process_controller::ProcessController,
-    utils::TSCONFIG_FILENAME,
+    utils::{TSCONFIG_FILENAME, default_extra_tsc_flags},
 };
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -178,7 +178,8 @@ impl Project {
         app.project_root = self.root.clone();
         app.selected_tsconfig = Some(self.tsconfig.clone());
         app.settings.apply_tsc_project_flag = true;
-        app.settings.extra_tsc_flags += " --extendedDiagnostics";
+        // not the ones from the app: nobody would know why it doesn't work if there's a mistake in those
+        app.settings.extra_tsc_flags = default_extra_tsc_flags() + " --extendedDiagnostics";
         app.outputs_dir = outputs_dir;
         app.package_manager = self.package_manager().await;
         app

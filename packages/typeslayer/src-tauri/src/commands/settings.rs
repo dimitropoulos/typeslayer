@@ -10,7 +10,7 @@ use crate::{
         event_mcp_tool_call_success::EventMcpToolCallSuccess,
         event_type_graph_fail::EventTypeGraphFail, event_type_graph_success::EventTypeGraphSuccess,
     },
-    app_data::AppData,
+    app_data::{AppData, compiler::fix_dashes},
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::{AVAILABLE_EDITORS, default_extra_tsc_flags},
 };
@@ -104,7 +104,7 @@ pub async fn set_extra_tsc_flags(
     flags: String,
 ) -> Result<(), String> {
     let mut app_data = state.lock().await;
-    app_data.settings.extra_tsc_flags = flags;
+    app_data.settings.extra_tsc_flags = fix_dashes(&flags);
     app_data.update_typeslayer_config_toml().await;
     Ok(())
 }

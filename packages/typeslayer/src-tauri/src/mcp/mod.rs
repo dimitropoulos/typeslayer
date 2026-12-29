@@ -8,6 +8,7 @@ mod bench;
 mod insights;
 mod projects;
 mod report;
+mod setup;
 
 use crate::{
     analytics::{
@@ -61,7 +62,7 @@ const INSTRUCTIONS: &str = "\
 TypeSlayer finds out why TypeScript type checking is slow (in `tsc`, CI, or the editor), and measures whether a change made it better. Use it whenever someone wants to benchmark, profile, diagnose or fix slow types or a slow type check.
 
 How to fix a slow project:
-1. Call `benchmark`. It runs the project's own TypeScript, so nothing has to be prepared. The first one is the baseline. The report says where the time goes and what the likely causes are.
+1. Call `benchmark`. It runs the project's own TypeScript (7.1 or later) and turns on tracing by itself. If something about the project is in the way, the result says what it is and how to fix it: do that, and call it again. The first one is the baseline. The report says where the time goes and what the likely causes are.
 2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type.
 3. Make one change at a time, and call `benchmark` again. It compares with the baseline: time, the number of types and instantiations, and new type errors. Undo what doesn't help. Never change files while a benchmark is going on, because that makes it useless.
 4. Stop when it's fast enough or when what's left is evenly spread out. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
@@ -1299,6 +1300,64 @@ mod tests {
             (&json!(2), &json!(1))
         );
         assert!(!serde_json::to_string(&recorded).unwrap().contains("ecret"));
+    }
+
+    #[tokio::test]
+    async fn gets_past_problems_with_the_setup() {
+        let Some(project) = project() else { return };
+        let configure = |options: &str, rest: &str| {
+            write(
+                &project,
+                "tsconfig.json",
+                &format!(
+                    r#"{{ "compilerOptions": {{ "types": [], {options} }}, "include": ["one.ts"]{rest} }}"#
+                ),
+            );
+        };
+        write(&project, "one.ts", "export const one: number = 1;\n");
+        let data_dir = TempDir::new();
+        let mut base = app_data(project.path(), data_dir.path());
+        base.settings.analytics_consent.clear();
+        let benchmark = async |base: &AppData| {
+            let outputs = TempDir::new();
+            bench::Benchmark {
+                base,
+                project: projects::resolve(None, project.path()).unwrap(),
+                number: 1,
+                outputs_dir: outputs.path().to_path_buf(),
+                on_stage: &|_| {},
+            }
+            .run()
+            .await
+        };
+
+        // `composite` normally turns on what these need
+        configure(
+            r#""composite": true, "declarationMap": true, "emitDeclarationOnly": true"#,
+            "",
+        );
+        let run = benchmark(&base).await.unwrap();
+        assert_eq!(run.errors, Vec::<String>::new());
+
+        // a mistake in the flags of the app
+        base.settings.extra_tsc_flags = "--build --nonsense".to_string();
+        benchmark(&base).await.unwrap();
+
+        configure(r#""target": "es5""#, "");
+        let error = benchmark(&base).await.unwrap_err();
+        assert!(error.contains("- `target`: use `es2015`"), "{error}");
+
+        configure(
+            r#""strict": true"#,
+            r#", "extends": "./.nuxt/tsconfig.json""#,
+        );
+        let run = benchmark(&base).await.unwrap();
+        let missing = setup::what_is_missing(&run.errors).unwrap();
+        assert!(missing.contains("nuxt prepare"), "{missing}");
+
+        write(&project, "one.ts", "export const one = {;\n");
+        let error = benchmark(&base).await.unwrap_err();
+        assert!(error.starts_with("There are syntax errors"), "{error}");
     }
 
     #[tokio::test]

@@ -210,6 +210,7 @@ then ask for what you want, in your own words. for example:
 good to know:
 
 - it needs TypeScript 7.1 or later in your project, just like the app.
+- it needs TypeScript 7.1 or later in your project. if you have tools that aren't ready for that (like typescript-eslint), you can [install it next to 6](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) as `@typescript/native` and TypeSlayer finds it there. if something else about your project is in the way, your agent gets told what it is and how to fix it.
 - it doesn't matter if your project has type errors. the agent also gets to see it when a "fix" adds new ones.
 - the app doesn't have to be open, and it doesn't touch what you have in there.
 - on Linux it needs the same system libraries as the app (WebKitGTK), because it's the same program. it doesn't need a screen.

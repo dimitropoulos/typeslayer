@@ -13,12 +13,24 @@ use std::{
 };
 use tracing::{debug, warn};
 
+/// The compiler is normally here
+const PACKAGE: &str = "typescript";
+/// Tools like typescript-eslint need the API of TypeScript 6. For projects that have those, the TypeScript team recommends to
+/// have 6 as `typescript`, and to install the new one with this name:
+/// https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/
+const PACKAGE_NEXT_TO_6: &str = "@typescript/native";
+
 /// What to `--eval` with Node.js to run the compiler. This ends up between double quotes in a shell, which can be
 /// `cmd` too, so it only uses characters that aren't special in either.
 ///
 /// `package.json` is the only file that can be resolved, because the `exports` don't have the script that starts the
 /// compiler. It's also an ES module, which `require` doesn't work for in every version of Node.js.
-pub const LAUNCH_SCRIPT: &str = "import(new URL('lib/tsc.js',require('url').pathToFileURL(require.resolve('typescript/package.json'))))";
+pub fn launch_script(project_root: &Path) -> String {
+    let package = compiler_package(project_root);
+    format!(
+        "import(new URL('lib/tsc.js',require('url').pathToFileURL(require.resolve('{package}/package.json'))))"
+    )
+}
 
 /// By default the files are divided over 4 checkers that each make their own version of any type that they come across.
 /// That's faster but it counts types double and makes the timings depend on what else is going on.
@@ -67,7 +79,7 @@ impl Display for TypeScriptVersion {
 }
 
 /// Find the version of TypeScript the way that Node.js would, looking for it in the `node_modules` of every parent directory
-fn find_installed_version(project_root: &Path) -> Option<TypeScriptVersion> {
+fn find_installed_version(project_root: &Path, package: &str) -> Option<TypeScriptVersion> {
     #[derive(Deserialize)]
     struct PackageVersion {
         version: String,
@@ -77,10 +89,31 @@ fn find_installed_version(project_root: &Path) -> Option<TypeScriptVersion> {
     let project_root = std::fs::canonicalize(project_root).ok()?;
     let package_json = project_root
         .ancestors()
-        .map(|dir| dir.join("node_modules/typescript/package.json"))
+        .map(|dir| dir.join("node_modules").join(package).join("package.json"))
         .find_map(|path| std::fs::read(path).ok())?;
     let PackageVersion { version } = serde_json::from_slice(&package_json).ok()?;
     TypeScriptVersion::parse(&version)
+}
+
+/// Which package has the compiler that TypeSlayer can use
+fn compiler_package(project_root: &Path) -> &'static str {
+    let is_new_enough = |package| {
+        find_installed_version(project_root, package).is_some_and(|version| version.check().is_ok())
+    };
+    let is_next_to_6 = if uses_yarn_pnp(project_root) {
+        // there's no node_modules to look in
+        project_root.ancestors().any(|dir| {
+            std::fs::read_to_string(dir.join("package.json"))
+                .is_ok_and(|json| json.contains(&format!("\"{PACKAGE_NEXT_TO_6}\"")))
+        })
+    } else {
+        !is_new_enough(PACKAGE) && is_new_enough(PACKAGE_NEXT_TO_6)
+    };
+    if is_next_to_6 {
+        PACKAGE_NEXT_TO_6
+    } else {
+        PACKAGE
+    }
 }
 
 pub fn uses_yarn_pnp(project_root: &Path) -> bool {
@@ -94,24 +127,26 @@ pub fn uses_yarn_pnp(project_root: &Path) -> bool {
 impl AppData {
     /// Fails if the project has a version of TypeScript that's too old
     pub async fn check_typescript_version(&self) -> Result<(), String> {
+        let package = compiler_package(&self.project_root);
         let version = if matches!(self.package_manager, PackageManager::Yarn)
             && uses_yarn_pnp(&self.project_root)
         {
             // there's no node_modules to look in, only Yarn knows
-            self.ask_for_version().await
+            self.ask_for_version(package).await
         } else {
-            find_installed_version(&self.project_root)
+            find_installed_version(&self.project_root, package)
         };
-        debug!("[check_typescript_version] found {version:?}");
+        debug!("[check_typescript_version] found {version:?} of {package}");
 
         // If it's not there, Node.js is going to say so. It's the one that knows where it should have been.
         version.map_or(Ok(()), TypeScriptVersion::check)
     }
 
-    async fn ask_for_version(&self) -> Option<TypeScriptVersion> {
-        let script =
-            r#""console.log('installed-version='+require('typescript/package.json').version)""#;
-        let command = [self.node_command(), vec!["--eval", script]].concat();
+    async fn ask_for_version(&self, package: &str) -> Option<TypeScriptVersion> {
+        let script = format!(
+            r#""console.log('installed-version='+require('{package}/package.json').version)""#
+        );
+        let command = [self.node_command(), vec!["--eval", &script]].concat();
         let mut process = TSCCommand::new(command.join(" ")).into_process(&self.project_root);
         process.stdin(Stdio::null()).kill_on_drop(true);
 
@@ -139,6 +174,21 @@ fn parse_version_output(stdout: &str) -> Option<TypeScriptVersion> {
     TypeScriptVersion::parse(captures.get(1)?.as_str())
 }
 
+/// macOS turns `--` into a dash while someone types, which the compiler takes for the name of a file
+pub fn fix_dashes(flags: &str) -> String {
+    static REGEX: OnceLock<Regex> = OnceLock::new();
+    REGEX
+        .get_or_init(|| Regex::new(r"(^|\s)[—–]-?").unwrap())
+        .replace_all(flags, "$1--")
+        .into_owned()
+}
+
+/// These settings need `declaration` or `composite`. A project that has `composite` doesn't need `declaration`, but it does
+/// if `composite` is turned off by our flags.
+pub fn needs_declaration(stdout: &str) -> bool {
+    stdout.contains("error TS5069: ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,8 +198,8 @@ mod tests {
         Some(TypeScriptVersion { major, minor })
     }
 
-    fn install(dir: &Path, version: &str) {
-        let package_dir = dir.join("node_modules/typescript");
+    fn install(dir: &Path, package: &str, version: &str) {
+        let package_dir = dir.join("node_modules").join(package);
         std::fs::create_dir_all(&package_dir).unwrap();
         std::fs::write(
             package_dir.join("package.json"),
@@ -186,14 +236,50 @@ mod tests {
         let dir = TempDir::new();
         let project = dir.path().join("packages").join("app");
         std::fs::create_dir_all(&project).unwrap();
-        assert_eq!(find_installed_version(&project), None);
+        assert_eq!(find_installed_version(&project, PACKAGE), None);
 
         // hoisted to the root of a monorepo
-        install(dir.path(), "7.1.2");
-        assert_eq!(find_installed_version(&project), version(7, 1));
+        install(dir.path(), PACKAGE, "7.1.2");
+        assert_eq!(find_installed_version(&project, PACKAGE), version(7, 1));
 
-        install(&project, "5.9.3");
-        assert_eq!(find_installed_version(&project), version(5, 9));
+        install(&project, PACKAGE, "5.9.3");
+        assert_eq!(find_installed_version(&project, PACKAGE), version(5, 9));
+    }
+
+    #[test]
+    fn finds_the_new_compiler_next_to_the_old_one() {
+        let dir = TempDir::new();
+        assert_eq!(compiler_package(dir.path()), PACKAGE);
+        install(dir.path(), PACKAGE, "6.0.2");
+        assert_eq!(compiler_package(dir.path()), PACKAGE);
+        install(dir.path(), PACKAGE_NEXT_TO_6, "7.0.2");
+        assert_eq!(compiler_package(dir.path()), PACKAGE);
+        install(dir.path(), PACKAGE_NEXT_TO_6, "7.1.2");
+        assert_eq!(compiler_package(dir.path()), PACKAGE_NEXT_TO_6);
+        assert!(launch_script(dir.path()).contains("'@typescript/native/package.json'"));
+        install(dir.path(), PACKAGE, "7.1.2");
+        assert_eq!(compiler_package(dir.path()), PACKAGE);
+
+        // without a node_modules
+        let dir = TempDir::new();
+        std::fs::write(dir.path().join(".pnp.cjs"), "").unwrap();
+        std::fs::write(dir.path().join("package.json"), "{}").unwrap();
+        assert_eq!(compiler_package(dir.path()), PACKAGE);
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{ "devDependencies": { "@typescript/native": "npm:typescript@^7.1.0" } }"#,
+        )
+        .unwrap();
+        assert_eq!(compiler_package(dir.path()), PACKAGE_NEXT_TO_6);
+    }
+
+    #[test]
+    fn repairs_dashes_from_macos() {
+        assert_eq!(
+            fix_dashes("—noEmit --incremental false —noErrorTruncation —-project ./a—b.json"),
+            "--noEmit --incremental false --noErrorTruncation --project ./a—b.json"
+        );
+        assert_eq!(fix_dashes("--noEmit -b"), "--noEmit -b");
     }
 
     #[test]
@@ -219,8 +305,9 @@ mod tests {
 
     #[test]
     fn the_launch_script_is_safe_between_double_quotes() {
-        assert!(!LAUNCH_SCRIPT.contains(['"', '$', '`', '\\', '!', '%', '&', '|', '<', '>', '^']));
+        let script = launch_script(Path::new("."));
+        assert!(!script.contains(['"', '$', '`', '\\', '!', '%', '&', '|', '<', '>', '^']));
         // the frontend starts a new line for every flag
-        assert!(!LAUNCH_SCRIPT.contains(" --"));
+        assert!(!script.contains(" --"));
     }
 }

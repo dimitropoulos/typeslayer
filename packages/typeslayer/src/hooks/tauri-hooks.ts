@@ -322,9 +322,9 @@ export function useExtraTscFlags() {
         queryKey: ["get_tsc_example_call"],
       });
     },
-    onSuccess: (_, flags) => {
-      queryClient.setQueryData(["extra_tsc_flags"], flags);
-    },
+    // not what was sent, because it can repair them
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["extra_tsc_flags"] }),
   });
 
   return {
