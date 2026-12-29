@@ -61,7 +61,7 @@ impl Paths {
         }
     }
 
-    fn place(&self, place: &Place) -> String {
+    pub fn place(&self, place: &Place) -> String {
         match place.line {
             0 => self.show(&place.path),
             line => format!("{}:{line}", self.show(&place.path)),
@@ -81,11 +81,20 @@ pub fn count(n: u64) -> String {
     result
 }
 
-fn duration(ms: f64) -> String {
+pub fn duration(ms: f64) -> String {
     if ms >= 1000.0 {
         format!("{:.2}s", ms / 1000.0)
     } else {
         format!("{ms:.0}ms")
+    }
+}
+
+/// Of a text
+pub fn size(bytes: usize) -> String {
+    match bytes {
+        ..1_000 => format!("{bytes} bytes"),
+        1_000..1_000_000 => format!("{:.1} kB", bytes as f64 / 1e3),
+        _ => format!("{:.1} MB", bytes as f64 / 1e6),
     }
 }
 
@@ -96,7 +105,7 @@ fn types_made(n: usize) -> String {
     }
 }
 
-fn percent(part: f64, total: f64) -> String {
+pub fn percent(part: f64, total: f64) -> String {
     if total <= 0.0 {
         return "0%".to_string();
     }
@@ -104,7 +113,7 @@ fn percent(part: f64, total: f64) -> String {
 }
 
 /// The package that a file is from, unless it's the project's own
-fn package_of(path: &str) -> Option<&str> {
+pub fn package_of(path: &str) -> Option<&str> {
     let (_, inside) = path.rsplit_once("node_modules/")?;
     let parts = if inside.starts_with('@') { 2 } else { 1 };
     let end = inside
@@ -115,7 +124,7 @@ fn package_of(path: &str) -> Option<&str> {
 }
 
 /// `lib.dom.d.ts` and the others that come with the compiler. Every project has the types of those.
-fn is_standard_library(path: &str) -> bool {
+pub fn is_standard_library(path: &str) -> bool {
     package_of(path)
         .is_some_and(|package| package == "typescript" || package.starts_with("@typescript/"))
         && path
@@ -331,6 +340,7 @@ pub fn report(
 
     write_comparisons(&mut out, run, paths);
     write_causes(&mut out, run, paths, &mut sources);
+    write_worth_knowing(&mut out, run, paths, &mut sources);
     write_next_steps(&mut out, run, baseline.is_some());
     out
 }
@@ -527,7 +537,7 @@ fn write_comparison(
     }
 }
 
-fn describe_with_place(run: &Run, id: usize, paths: &Paths) -> String {
+pub fn describe_with_place(run: &Run, id: usize, paths: &Paths) -> String {
     let place = run
         .types
         .get(id)
@@ -737,11 +747,45 @@ fn write_causes(out: &mut String, run: &Run, paths: &Paths, sources: &mut Source
     if causes.is_empty() {
         let _ = writeln!(
             out,
-            "Nothing stands out: no declaration makes an unusual number of types, and there are no very large unions. Work from the slowest code above. If that's evenly spread out too, then the project may just be this big, and that's worth telling the user."
+            "Nothing stands out: no declaration makes an unusual number of types, and there are no very large unions. Work from the slowest code above, and see `awards` for the largest and most used types. If that's evenly spread out too, then the project may just be this big, and that's worth telling the user."
         );
     }
     for (i, cause) in causes.iter().enumerate() {
         let _ = writeln!(out, "{}. {cause}", i + 1);
+    }
+}
+
+/// What doesn't have to be slow, but is unusual enough to tell someone about
+fn write_worth_knowing(out: &mut String, run: &Run, paths: &Paths, sources: &mut SourceFiles) {
+    let literals = &run.insights.huge_literals;
+    if literals.is_empty() {
+        return;
+    }
+    let _ = writeln!(
+        out,
+        "\n## Worth knowing\n\nThis may not be what's slow, but the user probably wants to hear about it.\n\n**String literal types with a very long text.** The compiler keeps all of it as a type. When something with that type is exported, then the text is also in its `.d.ts` file, or that can't be made at all (TS7056). To fix it: annotate it as `string` if nobody needs the exact text as a type, or load it from a file that isn't code."
+    );
+    for literal in literals.iter().take(5) {
+        let _ = match &literal.place {
+            Some(place) => writeln!(
+                out,
+                "- {} at {}{} [id {}]",
+                size(literal.bytes),
+                paths.place(place),
+                source_line(sources, place),
+                literal.id
+            ),
+            None => writeln!(
+                out,
+                "- {} [id {}], made out of other types: `{}`",
+                size(literal.bytes),
+                literal.id,
+                describe(&run.types, &run.insights.names, literal.id)
+            ),
+        };
+    }
+    if literals.len() > 5 {
+        let _ = writeln!(out, "- … {} more", literals.len() - 5);
     }
 }
 
@@ -753,7 +797,7 @@ fn write_next_steps(out: &mut String, run: &Run, has_baseline: bool) {
     );
     let _ = writeln!(
         out,
-        "\nIf that's not enough, then this is what the compiler wrote. These files can be huge, so search in them with a script instead of reading them. The next benchmark replaces them.\n- {} has every type, by id (the paths in it are in lowercase)\n- {} has what the compiler did and how long that took",
+        "\nThere's more than what's in this report:\n- `awards` has the winners of every category: the largest unions, the most used and most instantiated types, the longest types, and so on\n- `treemap` has the time of every directory and file\n- `query` answers anything else about the trace and the types, in SQL\n\nThis is what the compiler wrote. These files can be huge, so use `query` instead of reading them. The next benchmark replaces them.\n- {} has every type, by id (the paths in it are in lowercase)\n- {} has what the compiler did and how long that took",
         run.outputs_dir.join(TYPES_JSON_FILENAME).display(),
         run.outputs_dir.join(TRACE_JSON_FILENAME).display()
     );
@@ -909,6 +953,19 @@ fn inspect_line(run: &Run, file: &Path, line: usize, paths: &Paths) -> Result<St
             _ => declared = Some(((start, end), vec![t.id])),
         }
     }
+    for literal in &run.insights.huge_literals {
+        if let Some(place) = &literal.place
+            && place.line == line
+            && is_file(&place.path)
+        {
+            let _ = writeln!(
+                out,
+                "\nThere's a string literal type of {} here [id {}].",
+                size(literal.bytes),
+                literal.id
+            );
+        }
+    }
     match declared {
         Some((_, ids)) => {
             out.push('\n');
@@ -917,7 +974,7 @@ fn inspect_line(run: &Run, file: &Path, line: usize, paths: &Paths) -> Result<St
         None => {
             let _ = writeln!(
                 out,
-                "\nNo types are declared here. Use `inspect` on the whole file to see what's slow in it."
+                "\nNo types with a location of their own are declared here. Use `inspect` on the whole file to see what's slow in it."
             );
         }
     }
@@ -1100,6 +1157,25 @@ fn write_types(out: &mut String, run: &Run, ids: &[usize], name: Option<&str>, p
             paths.place(place),
             source_line(&mut sources, place),
             types_made(made)
+        );
+    }
+
+    let largest = ids
+        .iter()
+        .filter_map(|id| types[*id].display.as_ref())
+        .map(String::len)
+        .max()
+        .unwrap_or(0);
+    if largest >= 1_000 {
+        let _ = writeln!(
+            out,
+            "Written out, {} {}.",
+            if ids.len() > 1 {
+                "the longest one is"
+            } else {
+                "it's"
+            },
+            size(largest)
         );
     }
 

@@ -1,5 +1,6 @@
 import AccountTree from "@mui/icons-material/AccountTree";
 import Bolt from "@mui/icons-material/Bolt";
+import EmojiEvents from "@mui/icons-material/EmojiEvents";
 import GeneratingTokens from "@mui/icons-material/GeneratingTokens";
 import Hub from "@mui/icons-material/Hub";
 import ManageSearch from "@mui/icons-material/ManageSearch";
@@ -7,6 +8,8 @@ import OpenInNew from "@mui/icons-material/OpenInNew";
 import PowerSettingsNew from "@mui/icons-material/PowerSettingsNew";
 import SmartToy from "@mui/icons-material/SmartToy";
 import Speed from "@mui/icons-material/Speed";
+import TableChart from "@mui/icons-material/TableChart";
+import ViewQuilt from "@mui/icons-material/ViewQuilt";
 import ZoomIn from "@mui/icons-material/ZoomIn";
 import type { SvgIconComponent } from "@mui/icons-material";
 import type { EventName, McpTool, Outcome, StatsPage } from "../shared/api";
@@ -66,6 +69,9 @@ export const EVENT_KINDS: Record<EventName, EventKind> = {
 export const TOOL_ICONS: Record<McpTool, SvgIconComponent> = {
   benchmark: Speed,
   inspect: ManageSearch,
+  awards: EmojiEvents,
+  treemap: ViewQuilt,
+  query: TableChart,
   find_projects: AccountTree,
   open_in_app: OpenInNew,
   slay: Bolt,

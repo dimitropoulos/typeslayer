@@ -76,6 +76,8 @@ const ShowHotSpots = () => {
     <List>
       {hotSpots.map(({ path, duration }, index) => {
         const relativeTime = duration / firstHotSpot.duration;
+        // it's in microseconds, like everything in a trace
+        const milliseconds = Math.round(duration / 1000);
         return (
           <ListItemButton
             key={path}
@@ -98,7 +100,7 @@ const ShowHotSpots = () => {
               >
                 <MaybePathCaption maybePath={path} />
                 <InlineBarGraph
-                  label={`${duration.toLocaleString()}ms`}
+                  label={`${milliseconds.toLocaleString()}ms`}
                   width={`${relativeTime * 100}%`}
                   rank={index + 1}
                 />

@@ -178,7 +178,7 @@ const ToolCard = ({
       </AccordionSummary>
       <AccordionDetails>
         <Stack sx={{ gap: 2 }}>
-          <Typography>{description}</Typography>
+          <Typography sx={{ whiteSpace: "pre-wrap" }}>{description}</Typography>
           {parameters.length > 0 && (
             <Typography variant="h6">Parameters</Typography>
           )}

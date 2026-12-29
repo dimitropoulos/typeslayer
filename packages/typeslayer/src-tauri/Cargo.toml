@@ -87,6 +87,12 @@ biome_rowan = "=0.7.3"
 biome_text_edit = "=0.7.3"
 biome_text_size = "=0.7.3"
 biome_unicode_table = "=0.7.3"
+rusqlite = { version = "0.44", default-features = false, features = [
+  "bundled",
+  "fallible_uint",
+  "hooks",
+  "limits",
+] }
 
 [dev-dependencies]
 rmcp = { version = "3", features = ["client"] }

@@ -21,6 +21,9 @@ export const isEventName = (name: string): name is EventName =>
 export const MCP_TOOLS = [
   "benchmark",
   "inspect",
+  "awards",
+  "treemap",
+  "query",
   "find_projects",
   "open_in_app",
   "slay",

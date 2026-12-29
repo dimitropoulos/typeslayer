@@ -4,11 +4,15 @@
 //! everything that it needs to know to do that is in the instructions, the descriptions of the tools, and the reports.
 
 mod app;
+mod awards;
 mod bench;
 mod insights;
 mod projects;
+mod query;
 mod report;
 mod setup;
+mod slices;
+mod treemap;
 
 use crate::{
     analytics::{
@@ -20,8 +24,10 @@ use crate::{
     },
     app_data::{AppData, init::generate_session_id},
 };
+use awards::Awards;
 use bench::{Benchmark, Run};
 use projects::Project;
+use query::Database;
 use report::{Paths, Summary};
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
@@ -63,9 +69,11 @@ TypeSlayer finds out why TypeScript type checking is slow (in `tsc`, CI, or the 
 
 How to fix a slow project:
 1. Call `benchmark`. It runs the project's own TypeScript (7.1 or later) and turns on tracing by itself. If something about the project is in the way, the result says what it is and how to fix it: do that, and call it again. The first one is the baseline. The report says where the time goes and what the likely causes are.
-2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type.
+2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `awards` has the largest and most used types of every kind, `treemap` has the time of every directory and file, and `query` answers anything else about the trace and the types in SQL.
 3. Make one change at a time, and call `benchmark` again. It compares with the baseline: time, the number of types and instantiations, and new type errors. Undo what doesn't help. Never change files while a benchmark is going on, because that makes it useless.
 4. Stop when it's fast enough or when what's left is evenly spread out. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
+
+Use the same tools when someone only wants to know what's in their types, or what's unusual about them: call `benchmark`, then `awards`. Tell the user about what stands out, also if it isn't slow.
 
 Don't trade correctness for speed: no `any`, `@ts-ignore`, `skipLibCheck`, or leaving out files, unless the user agrees to it.";
 
@@ -211,6 +219,32 @@ struct FindProjectsParameters {
 struct InspectParameters {
     /// Anything from a report: the path of a file (`src/file.ts`), a line in one (`src/file.ts:12`), the name of a type as it's declared (`Props`), or the id of a type (`1234`)
     target: String,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+struct AwardsParameters {
+    /// Show everyone in this category, like `source_unionTypes`. Leave it out for the winner of every category, which is also where the names of the categories are.
+    category: Option<String>,
+    /// With a `category`: leave out the types that are from dependencies and from TypeScript itself, and those without a location
+    own_code_only: Option<bool>,
+    /// With a `category`: how many to show. The default is 25, and 200 is the most.
+    limit: Option<usize>,
+    /// With a `category`: how many to skip
+    offset: Option<usize>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+struct TreemapParameters {
+    /// Only show what's in this directory, like `src/components`
+    directory: Option<String>,
+    /// How many lines to show at most. The default is 60, and 500 is the most.
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+struct QueryParameters {
+    /// One `SELECT` statement, for SQLite
+    sql: String,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
@@ -434,11 +468,75 @@ impl TypeSlayerMcpServer {
         &self,
         Parameters(InspectParameters { target }): Parameters<InspectParameters>,
     ) -> Outcome {
-        let run = self.latest().await?;
-        let paths = Paths(self.shared.working_directory.clone());
-        tokio::task::spawn_blocking(move || report::inspect(&run, &target, &paths))
+        self.look(move |run, paths| report::inspect(run, &target, paths))
             .await
-            .map_err(|e| e.to_string())?
+    }
+
+    #[tool(
+        title = "See the award winners",
+        description = "Which types are the largest and the most used, in the last benchmark. There's a category for everything that a type can be made of or used for: the most union members, intersection members and type arguments, the most instantiated generic types, the types that are the most in unions, conditional types, `keyof`, constraints and so on, and the types that are the longest when written out (which also finds huge string literals). Also hot spots, every limit of the compiler that was hit, duplicate packages, and how many types there are of each kind. Without `category` it shows the winner of every category, with `category` it shows everyone in it. Use it to see what's unusual about the types of a project, also if they aren't slow.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn awards(
+        &self,
+        Parameters(AwardsParameters {
+            category,
+            own_code_only,
+            limit,
+            offset,
+        }): Parameters<AwardsParameters>,
+    ) -> Outcome {
+        self.look(move |run, paths| {
+            let awards = run
+                .awards
+                .get_or_init(|| Awards::new(run))
+                .as_ref()
+                .map_err(String::clone)?;
+            match category.filter(|category| !category.trim().is_empty()) {
+                Some(category) => awards.category(
+                    run,
+                    &category,
+                    own_code_only == Some(true),
+                    offset.unwrap_or(0),
+                    limit,
+                    paths,
+                ),
+                None => Ok(awards.overview(run, paths)),
+            }
+        })
+        .await
+    }
+
+    #[tool(
+        title = "See the treemap",
+        description = "How long the last benchmark took to check every directory and file, as a tree with the slowest ones first (a heatmap of the project). Use it to see which part of a project the time goes to, and `directory` to go deeper into one of them.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn treemap(
+        &self,
+        Parameters(TreemapParameters { directory, limit }): Parameters<TreemapParameters>,
+    ) -> Outcome {
+        self.look(move |run, paths| treemap::treemap(run, directory.as_deref(), limit, paths))
+            .await
+    }
+
+    #[tool(
+        title = "Query the trace",
+        description = "Runs a SQL query (SQLite, only `SELECT`) on the trace and the types of the last benchmark, for what the other tools don't answer. It's like the trace processor of Perfetto. Shows 200 rows at most. The tables:\n\n- `slice`: what the compiler did. `id`, `parent_id` and `depth` (what it's a part of), `name`, `category`, `start_ms`, `dur_ms`, `self_ms` (without its children), `path`, `line`, `end_line`, `source_id` and `target_id` (the types that were compared), `type_id`, `args` (JSON). Names: `checkSourceFile`, `checkExpression`, `checkVariableDeclaration`, `checkDeferredNode`, `structuredTypeRelatedTo` (is source assignable to target?), `getVariancesWorker`, `createSourceFile` (parsing), `bindSourceFile`, `findSourceFile`, `resolveModuleNamesWorker`, … and `…_DepthLimit` for limits that were hit, with a `dur_ms` of 0. Small pieces of code aren't in a trace, only what took a while. Parsing and binding happen in parallel, so the times of those overlap.\n- `type`: `id`, `name`, `kind` (like `Union` or `Object`), `display` (written out, the first 4,000 characters; NULL if it only has a name), `display_bytes` (of all of it), `path`, `line`, `end_line`, `package` (NULL for the project's own code), `union_members`, `intersection_members`, `type_arguments`, `alias_type_arguments` (how many).\n- `relation`: `source_id` is made of `target_id`, `kind` says how: `unionTypes`, `intersectionTypes`, `typeArguments`, `aliasTypeArguments`, `instantiatedType`, `conditionalCheckType`, `conditionalExtendsType`, `constraintType`, `keyofType`, `aliasType`, …\n- `file`: `path`, `package`, `check_ms`.\n\nExamples:\n- `SELECT name, path, line, COUNT(*) AS types FROM type WHERE package IS NULL AND path IS NOT NULL GROUP BY name, path, line ORDER BY types DESC LIMIT 20`\n- `SELECT s.dur_ms, s.path, s.line, c.dur_ms AS compare_ms, coalesce(a.display, a.name) AS source, coalesce(b.display, b.name) AS target FROM slice s JOIN slice c ON c.parent_id = s.id JOIN type a ON a.id = c.source_id JOIN type b ON b.id = c.target_id WHERE c.name = 'structuredTypeRelatedTo' ORDER BY c.dur_ms DESC LIMIT 10`",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn query(
+        &self,
+        Parameters(QueryParameters { sql }): Parameters<QueryParameters>,
+    ) -> Outcome {
+        self.look(move |run, paths| {
+            run.database
+                .get_or_init(|| Database::new(run, paths))
+                .as_ref()
+                .map_err(String::clone)?
+                .query(&sql)
+        })
+        .await
     }
 
     #[tool(
@@ -458,6 +556,15 @@ impl TypeSlayerMcpServer {
         Ok(format!(
             "Benchmark {number} is open in the TypeSlayer app. The Treemap, Award Winners and Type Graph in the menu on the left show it."
         ))
+    }
+
+    /// Finds something in the last benchmark
+    async fn look(&self, find: impl FnOnce(&Run, &Paths) -> Outcome + Send + 'static) -> Outcome {
+        let run = self.latest().await?;
+        let paths = Paths(self.shared.working_directory.clone());
+        tokio::task::spawn_blocking(move || find(&run, &paths))
+            .await
+            .map_err(|e| e.to_string())?
     }
 
     async fn latest(&self) -> Result<Arc<Run>, String> {
@@ -1026,6 +1133,9 @@ mod tests {
         // everything else needs this first
         for (tool, arguments) in [
             ("inspect", json!({ "target": "slow.ts" })),
+            ("awards", json!({})),
+            ("treemap", json!({})),
+            ("query", json!({ "sql": "SELECT 1" })),
             ("open_in_app", json!({})),
         ] {
             let error = agent.call(tool, arguments).await.unwrap_err();
@@ -1133,6 +1243,95 @@ mod tests {
         assert_eq!(outputs.len(), 1);
         agent.shared.clean_up().await;
         assert!(!agent.shared.directory.exists());
+    }
+
+    #[tokio::test]
+    async fn answers_anything_about_a_benchmark() {
+        let Some(project) = project() else { return };
+        let text = "All work and no play. ".repeat(1_000);
+        write(&project, "slow.ts", SLOW);
+        write(
+            &project,
+            "text.ts",
+            &format!("// a comment\nexport const text = \"{text}\" as const;\n"),
+        );
+        // more than 100,000 combinations
+        write(
+            &project,
+            "limit.ts",
+            "type D = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;\n\nexport type Many = `${D}${D}${D}${D}${D}${D}`;\n",
+        );
+        let agent = Agent::new(project.path(), MAX_WAIT).await;
+        let report = agent.call("benchmark", json!({})).await.unwrap();
+        assert!(report.contains("## Worth knowing"), "{report}");
+        assert!(report.contains("- 22.0 kB at text.ts:2"), "{report}");
+        let line = agent
+            .call("inspect", json!({ "target": "text.ts:2" }))
+            .await
+            .unwrap();
+        assert!(line.contains("string literal type of 22.0 kB"), "{line}");
+
+        let awards = agent.call("awards", json!({})).await.unwrap();
+        assert!(awards.contains("`trivia_largestDisplay`"), "{awards}");
+        assert!(awards.contains("1,000 union members: `Boxes"), "{awards}");
+        let unions = agent
+            .call(
+                "awards",
+                json!({ "category": "source_unionTypes", "own_code_only": true, "limit": 1 }),
+            )
+            .await
+            .unwrap();
+        assert!(unions.contains("\n1. 1,000 union members"), "{unions}");
+        assert!(!unions.contains("\n2. "), "{unions}");
+        let limit = agent
+            .call(
+                "awards",
+                json!({ "category": "checkCrossProductUnion_DepthLimit" }),
+            )
+            .await
+            .unwrap();
+        assert!(limit.contains("1. while checking limit.ts"), "{limit}");
+        let error = agent
+            .call("awards", json!({ "category": "nicest" }))
+            .await
+            .unwrap_err();
+        assert!(error.contains("source_unionTypes"), "{error}");
+
+        let run = agent.shared.state.lock().await.latest.clone().unwrap();
+        awards::tests::assert_same_as_in_the_app(&run);
+
+        let treemap = agent.call("treemap", json!({})).await.unwrap();
+        assert!(treemap.contains(" slow.ts\n"), "{treemap}");
+        let error = agent
+            .call("treemap", json!({ "directory": "nope" }))
+            .await
+            .unwrap_err();
+        assert!(error.contains("None of the files"), "{error}");
+
+        let query = async |sql: &str| agent.call("query", json!({ "sql": sql })).await;
+        let rows = query("SELECT COUNT(*) AS n FROM type WHERE name = 'Boxes' AND path = 'slow.ts' AND package IS NULL AND line = 3").await.unwrap();
+        assert!(rows.starts_with("| n |\n|---|\n| "), "{rows}");
+        assert!(!rows.contains("| 0 |"), "{rows}");
+        let rows = query("SELECT p.name, p.path FROM slice s JOIN slice p ON p.id = s.parent_id WHERE s.name = 'checkCrossProductUnion_DepthLimit'").await.unwrap();
+        assert!(rows.contains("| limit.ts |"), "{rows}");
+        let rows = query("SELECT id FROM type").await.unwrap();
+        assert!(rows.contains("the first 200"), "{rows}");
+        // only reading, and only from there
+        for sql in [
+            "DELETE FROM type",
+            "DROP TABLE type",
+            "ATTACH DATABASE 'stolen.db' AS stolen",
+            "VACUUM INTO 'stolen.db'",
+            "PRAGMA journal_mode = OFF",
+            "SELECT load_extension('stolen')",
+            "SELECT 1; SELECT 2",
+            "SELECT nope FROM type",
+        ] {
+            let error = query(sql).await.unwrap_err();
+            assert!(error.starts_with("The query didn't work. "), "{error}");
+        }
+        assert!(!project.path().join("stolen.db").exists());
+        assert!(query("SELECT COUNT(*) FROM type").await.is_ok());
     }
 
     #[tokio::test]
@@ -1425,7 +1624,15 @@ mod tests {
             assert!(tool.title.is_some());
         }
         // whatever the instructions mention has to be there
-        for name in ["benchmark", "find_projects", "inspect", "open_in_app"] {
+        for name in [
+            "benchmark",
+            "find_projects",
+            "inspect",
+            "awards",
+            "treemap",
+            "query",
+            "open_in_app",
+        ] {
             assert!(tools.iter().any(|tool| tool.name == name), "{name}");
         }
         assert_eq!(tool_definitions().len(), tools.len());

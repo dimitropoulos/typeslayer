@@ -86,6 +86,14 @@ pub fn analyze_trace(
     Ok(result)
 }
 
+/// Only the hot spots, for when the rest isn't needed
+pub fn find_hot_spots(
+    trace: &[TraceEvent],
+    options: &AnalyzeTraceOptions,
+) -> Result<Vec<HotSpot>, String> {
+    get_hotspots(&create_span_tree(create_spans(trace)?, options))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -25,6 +25,8 @@ use std::{
 const DOMINATES: f64 = 0.75;
 const LARGE_UNION: usize = 500;
 const LARGE_INTERSECTION: usize = 10;
+/// Nobody writes a type of this many bytes by hand
+const HUGE_LITERAL: usize = 10_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Place {
@@ -63,6 +65,15 @@ pub struct LargeType {
     pub members: usize,
 }
 
+/// A string literal type with a very long text
+#[derive(Debug, Clone)]
+pub struct HugeLiteral {
+    pub id: usize,
+    pub bytes: usize,
+    /// `None` if it was made out of others
+    pub place: Option<Place>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Comparison {
     pub source: usize,
@@ -97,6 +108,7 @@ pub struct Insights {
     pub declarations: Vec<Declaration>,
     pub unions: Vec<LargeType>,
     pub intersections: Vec<LargeType>,
+    pub huge_literals: Vec<HugeLiteral>,
     pub depth_limits: Vec<DepthLimit>,
     pub duplicate_packages: Vec<DuplicatedPackage>,
     pub type_count: usize,
@@ -105,7 +117,7 @@ pub struct Insights {
 
 impl Insights {
     pub fn new(trace: &[TraceEvent], types: &TypesJsonSchema) -> Result<Self, String> {
-        let files = build_treemap_from_trace(trace)?
+        let files: Vec<FileCost> = build_treemap_from_trace(trace)?
             .into_iter()
             .map(|node| FileCost {
                 path: node.path.unwrap_or(node.name),
@@ -116,9 +128,11 @@ impl Insights {
 
         let (declarations, names) = find_declarations(types);
 
+        let mut sources = SourceFiles::default();
         Ok(Self {
+            huge_literals: find_huge_literals(types, &files, &mut sources),
             files,
-            code: find_hot_code(trace, &mut SourceFiles::default()),
+            code: find_hot_code(trace, &mut sources),
             comparisons: find_comparisons(trace, types),
             declarations,
             names,
@@ -132,31 +146,46 @@ impl Insights {
     }
 }
 
+struct SourceFile {
+    text: String,
+    /// where every line but the first one starts
+    line_starts: Vec<usize>,
+}
+
 /// The text of source files, to go from the positions in a trace to lines
 #[derive(Default)]
-pub struct SourceFiles(HashMap<String, Option<String>>);
+pub struct SourceFiles(HashMap<String, Option<SourceFile>>);
 
 impl SourceFiles {
+    fn file(&mut self, path: &str) -> Option<&SourceFile> {
+        if !self.0.contains_key(path) {
+            let file = std::fs::read(path).ok().map(|bytes| {
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                let line_starts = text.match_indices('\n').map(|(i, _)| i + 1).collect();
+                SourceFile { text, line_starts }
+            });
+            self.0.insert(path.to_string(), file);
+        }
+        self.0.get(path)?.as_ref()
+    }
+
     fn get(&mut self, path: &str) -> Option<&str> {
-        self.0
-            .entry(path.to_string())
-            .or_insert_with(|| {
-                let bytes = std::fs::read(path).ok()?;
-                Some(String::from_utf8_lossy(&bytes).into_owned())
-            })
-            .as_deref()
+        self.file(path).map(|file| file.text.as_str())
     }
 
     /// `position` is a number of UTF-8 bytes. It's where the previous token ended, so there can be comments first.
-    fn line_at(&mut self, path: &str, position: usize) -> Option<usize> {
+    pub fn line_at(&mut self, path: &str, position: usize) -> Option<usize> {
         let text = self.get(path)?;
         let start = skip_trivia(text, position)?;
         self.line_of(path, start)
     }
 
-    fn line_of(&mut self, path: &str, position: usize) -> Option<usize> {
-        let before = self.get(path)?.as_bytes().get(..position)?;
-        Some(before.iter().filter(|b| **b == b'\n').count() + 1)
+    pub fn line_of(&mut self, path: &str, position: usize) -> Option<usize> {
+        let file = self.file(path)?;
+        if position > file.text.len() {
+            return None;
+        }
+        Some(file.line_starts.partition_point(|start| *start <= position) + 1)
     }
 
     /// The code on a line, shortened to something that's nice to read
@@ -484,6 +513,49 @@ fn find_large(
         .map(|t| LargeType {
             id: t.id,
             members: size(t),
+        })
+        .collect()
+}
+
+fn find_huge_literals(
+    types: &TypesJsonSchema,
+    files: &[FileCost],
+    sources: &mut SourceFiles,
+) -> Vec<HugeLiteral> {
+    let mut literals: Vec<(usize, &str)> = types
+        .iter()
+        .filter(|t| t.flags.contains(&Flag::StringLiteral))
+        .filter_map(|t| Some((t.id, t.display.as_deref()?)))
+        .filter(|(_, text)| text.len() >= HUGE_LITERAL)
+        .collect();
+    // the same text can have two types: one that widens to `string`, and one that doesn't
+    literals.sort_by_key(|(id, text)| (std::cmp::Reverse(text.len()), *text, *id));
+    literals.dedup_by_key(|(_, text)| *text);
+
+    literals
+        .into_iter()
+        .map(|(id, text)| HugeLiteral {
+            id,
+            bytes: text.len(),
+            // The compiler doesn't say where a literal is. This part of it looks the same in the code.
+            place: text
+                .get(1..)
+                .unwrap_or_default()
+                .split(['\\', '"', '\'', '`'])
+                .find(|part| part.len() >= 40)
+                .map(|part| {
+                    part.char_indices()
+                        .nth(200)
+                        .map_or(part, |(i, _)| &part[..i])
+                })
+                .and_then(|part| {
+                    files.iter().find_map(|file| {
+                        let position = sources.get(&file.path)?.find(part)?;
+                        let line = sources.line_of(&file.path, position)?;
+                        let path = file.path.clone();
+                        Some(Place { path, line })
+                    })
+                }),
         })
         .collect()
 }
