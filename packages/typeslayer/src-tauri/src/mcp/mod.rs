@@ -13,6 +13,7 @@ mod report;
 mod setup;
 mod slices;
 mod treemap;
+mod type_graph;
 
 use crate::{
     analytics::{
@@ -25,6 +26,7 @@ use crate::{
     app_data::{AppData, init::generate_session_id},
 };
 use awards::Awards;
+use base64::Engine;
 use bench::{Benchmark, Run};
 use projects::Project;
 use query::Database;
@@ -63,13 +65,14 @@ use tokio::{
 };
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
+use type_graph::Layout;
 
 const INSTRUCTIONS: &str = "\
 TypeSlayer finds out why TypeScript type checking is slow (in `tsc`, CI, or the editor), and measures whether a change made it better. Use it whenever someone wants to benchmark, profile, diagnose or fix slow types or a slow type check.
 
 How to fix a slow project:
 1. Call `benchmark`. It runs the project's own TypeScript (7.1 or later) and turns on tracing by itself. If something about the project is in the way, the result says what it is and how to fix it: do that, and call it again. The first one is the baseline. The report says where the time goes and what the likely causes are.
-2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `awards` has the largest and most used types of every kind, `treemap` has the time of every directory and file, and `query` answers anything else about the trace and the types in SQL.
+2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `awards` has the largest and most used types of every kind, `treemap` has the time of every directory and file, and `query` answers anything else about the trace and the types in SQL. `type_graph` draws an image of all the types, for the user to look at.
 3. Make one change at a time, and call `benchmark` again. It compares with the baseline: time, the number of types and instantiations, and new type errors. Undo what doesn't help. Never change files while a benchmark is going on, because that makes it useless.
 4. Stop when it's fast enough or when what's left is evenly spread out. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
 
@@ -241,6 +244,16 @@ struct TreemapParameters {
     limit: Option<usize>,
 }
 
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+struct TypeGraphParameters {
+    /// The id of a type, to only highlight that one and everything that it's connected to. Leave it out for all of them.
+    type_id: Option<usize>,
+    /// Open the image on the user's screen as well. Do this when the user wants to see it, because most agents don't show the images of tools to their users.
+    show_user: Option<bool>,
+    /// How long to let the graph settle, in seconds of the app. It's simulated, so it doesn't take that long. The default is 10, and 60 is the most.
+    settle_seconds: Option<u32>,
+}
+
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 struct QueryParameters {
     /// One `SELECT` statement, for SQLite
@@ -379,14 +392,7 @@ impl TypeSlayerMcpServer {
             return Ok(out);
         }
 
-        let is_busy = shared
-            .state
-            .lock()
-            .await
-            .job
-            .as_ref()
-            .is_some_and(|job| job.outcome.borrow().is_none());
-        if is_busy {
+        if self.is_busy().await {
             return Err("There's a benchmark going on, and measuring would make it slower. Call `benchmark` first to wait for it.".to_string());
         }
         let deadline = Instant::now() + shared.max_wait;
@@ -556,6 +562,95 @@ impl TypeSlayerMcpServer {
         Ok(format!(
             "Benchmark {number} is open in the TypeSlayer app. The Treemap, Award Winners and Type Graph in the menu on the left show it."
         ))
+    }
+
+    #[tool(
+        title = "Draw the type graph",
+        description = "Draws the type graph of the last benchmark as an image: every type is a dot, every reference from one type to another is a line, and types that have to do with each other end up close together. The most connected types have their name in it. Use it when the user wants to see their types, or to see if there are big clusters. To show it to the user, set `show_user` to true: that opens it on their screen. It's also saved as a file. With `type_id` it's about one type and what that's connected to.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn type_graph(
+        &self,
+        Parameters(TypeGraphParameters {
+            type_id,
+            show_user,
+            settle_seconds,
+        }): Parameters<TypeGraphParameters>,
+    ) -> Result<CallToolResult, String> {
+        let run = self.latest().await?;
+        if self.is_busy().await {
+            return Err("There's a benchmark going on, and drawing the graph would make it slower. Call `benchmark` first to wait for it.".to_string());
+        }
+        let paths = Paths(self.shared.working_directory.clone());
+        // One for every day, because directories in here are removed when nothing was added to them for a while. The one
+        // of this server doesn't last that long.
+        let now = chrono::Local::now();
+        let directory = self
+            .shared
+            .base
+            .data_dir
+            .join("mcp")
+            .join(now.format("images-%Y%m%d").to_string());
+        let project = run.project.root.file_name().unwrap_or_default();
+        let name = format!(
+            "{}-types-{}.png",
+            project.to_string_lossy(),
+            now.format("%Y%m%d-%H%M%S-%3f")
+        );
+        let path = directory.join(name);
+        let file = path.clone();
+        let (small, description) = tokio::task::spawn_blocking(move || {
+            let layout = {
+                let mut last = run.layout.lock().map_err(|e| e.to_string())?;
+                match &*last {
+                    Some(layout) if layout.is_for(settle_seconds) => layout.clone(),
+                    _ => {
+                        let layout = Arc::new(Layout::new(&run.types, settle_seconds));
+                        last.insert(layout).clone()
+                    }
+                }
+            };
+            let picture = type_graph::draw(&layout, &run, type_id, &paths)?;
+            std::fs::create_dir_all(&directory)
+                .and_then(|()| std::fs::write(&file, &picture.large))
+                .map_err(|e| format!("Couldn't save the image: {e}"))?;
+            Ok::<_, String>((picture.small, picture.description))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+
+        let shown = if show_user == Some(true) {
+            match open_file(&path).await {
+                Ok(()) => "It's open on the user's screen now.".to_string(),
+                Err(e) => format!(
+                    "It couldn't be opened on the user's screen ({e}). Give them the path of the file instead."
+                ),
+            }
+        } else {
+            "The user probably can't see this image, only you can. If they want to, call this again with `show_user: true`, or give them the path of the file.".to_string()
+        };
+        let text = format!(
+            "{description}\n{shown}\nThe file, at twice the size: {}\nIt's removed after two days, so copy it if it has to stay.",
+            path.display()
+        );
+        let image = ContentBlock::image(
+            base64::engine::general_purpose::STANDARD.encode(small),
+            "image/png",
+        );
+        Ok(CallToolResult::success(vec![
+            ContentBlock::text(text),
+            image,
+        ]))
+    }
+
+    async fn is_busy(&self) -> bool {
+        let state = self.shared.state.lock().await;
+        let job = state.job.as_ref();
+        job.is_some_and(|job| job.outcome.borrow().is_none())
     }
 
     /// Finds something in the last benchmark
@@ -825,6 +920,23 @@ impl Shared {
         if !state.opened_app {
             let _ = tokio::fs::remove_dir_all(&self.directory).await;
         }
+    }
+}
+
+/// With whatever program the user has for it
+async fn open_file(path: &Path) -> Result<(), String> {
+    const MAX: Duration = Duration::from_secs(5);
+    let path = path.to_path_buf();
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    // not one of tokio's, because it would wait for it when the server stops
+    std::thread::spawn(move || {
+        let opened = tauri_plugin_opener::open_path(path, None::<&str>);
+        let _ = sender.send(opened.map_err(|e| e.to_string()));
+    });
+    match tokio::time::timeout(MAX, receiver).await {
+        Ok(result) => result.map_err(|e| e.to_string())?,
+        // some programs only return when they're closed
+        Err(_) => Ok(()),
     }
 }
 
@@ -1135,6 +1247,7 @@ mod tests {
             ("inspect", json!({ "target": "slow.ts" })),
             ("awards", json!({})),
             ("treemap", json!({})),
+            ("type_graph", json!({})),
             ("query", json!({ "sql": "SELECT 1" })),
             ("open_in_app", json!({})),
         ] {
@@ -1307,6 +1420,31 @@ mod tests {
             .await
             .unwrap_err();
         assert!(error.contains("None of the files"), "{error}");
+
+        let graph = agent
+            .client
+            .call_tool(CallToolRequestParams::new("type_graph"))
+            .await
+            .unwrap();
+        let text = &graph.content[0].as_text().unwrap().text;
+        assert!(text.contains("union: "), "{text}");
+        assert!(text.contains("`Boxes<"), "{text}");
+        let small = &graph.content[1].as_image().unwrap().data;
+        let small = base64::engine::general_purpose::STANDARD
+            .decode(small)
+            .unwrap();
+        let small = image::load_from_memory(&small).unwrap();
+        let path = text
+            .lines()
+            .find_map(|line| line.strip_prefix("The file, at twice the size: "))
+            .unwrap();
+        let large = image::open(path).unwrap();
+        assert_eq!(large.width(), small.width() * 2);
+        let error = agent
+            .call("type_graph", json!({ "type_id": 0 }))
+            .await
+            .unwrap_err();
+        assert!(error.contains("There's no such type"), "{error}");
 
         let query = async |sql: &str| agent.call("query", json!({ "sql": sql })).await;
         let rows = query("SELECT COUNT(*) AS n FROM type WHERE name = 'Boxes' AND path = 'slow.ts' AND package IS NULL AND line = 3").await.unwrap();
@@ -1630,6 +1768,7 @@ mod tests {
             "inspect",
             "awards",
             "treemap",
+            "type_graph",
             "query",
             "open_in_app",
         ] {

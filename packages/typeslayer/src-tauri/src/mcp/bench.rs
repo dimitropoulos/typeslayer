@@ -1,6 +1,9 @@
 //! Runs the compiler, and makes sense of what comes out
 
-use super::{awards::Awards, insights::Insights, projects::Project, query::Database, setup};
+use super::{
+    awards::Awards, insights::Insights, projects::Project, query::Database, setup,
+    type_graph::Layout,
+};
 use crate::{
     analytics::{
         TypeSlayerEvent,
@@ -18,7 +21,7 @@ use regex::Regex;
 use std::{
     collections::BTreeSet,
     path::PathBuf,
-    sync::OnceLock,
+    sync::{Arc, Mutex, OnceLock},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -100,6 +103,8 @@ pub struct Run {
     /// These take a while to make, and they aren't always needed
     pub awards: OnceLock<Result<Awards, String>>,
     pub database: OnceLock<Result<Database, String>>,
+    /// of the type graph, the last one that was drawn
+    pub layout: Mutex<Option<Arc<Layout>>>,
 }
 
 /// The files that were changed since then, out of these
@@ -235,6 +240,7 @@ impl Benchmark<'_> {
             changed_files,
             awards: OnceLock::new(),
             database: OnceLock::new(),
+            layout: Mutex::default(),
         })
     }
 }

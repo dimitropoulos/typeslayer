@@ -23,6 +23,7 @@ export const MCP_TOOLS = [
   "inspect",
   "awards",
   "treemap",
+  "type_graph",
   "query",
   "find_projects",
   "open_in_app",

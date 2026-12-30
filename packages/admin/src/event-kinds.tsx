@@ -71,6 +71,7 @@ export const TOOL_ICONS: Record<McpTool, SvgIconComponent> = {
   inspect: ManageSearch,
   awards: EmojiEvents,
   treemap: ViewQuilt,
+  type_graph: Hub,
   query: TableChart,
   find_projects: AccountTree,
   open_in_app: OpenInNew,
