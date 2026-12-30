@@ -27,10 +27,28 @@ const errorStyles = {
     // the code can be wider than its box, and this shouldn't be
     position: "sticky",
     left: 0,
-    maxWidth: "100%",
+    maxWidth: "100cqw",
     boxSizing: "border-box",
+    // a long message shouldn't make the code any wider
+    contain: "inline-size",
   },
 } as const;
+
+/** The same as in the theme, and a bit more for the browsers that have their own */
+const SCROLLBAR = 12;
+
+/**
+ * Lets the code fade out at the right side, so that it's clear that there's more, and so that it's never below the button. The
+ * scrollbars are at the edges, and those stay.
+ */
+const fadeOut = (from: number, to: number, hasVerticalScrollbar: boolean) =>
+  [
+    `linear-gradient(to left, transparent ${to}px, #000 ${from}px)`,
+    `linear-gradient(#000 0 0) bottom / 100% ${SCROLLBAR}px no-repeat`,
+    ...(hasVerticalScrollbar
+      ? [`linear-gradient(#000 0 0) right / ${SCROLLBAR}px 100% no-repeat`]
+      : []),
+  ].join(", ");
 
 /** What `highlight` makes of it, for before the colors are there */
 const withErrors = (value: string, errors: CodeError[]) =>
@@ -114,6 +132,10 @@ export const Code = ({
 
   const { sx: boxPropsSx, ...boxPropsRest } = boxProps;
   const isOneLine = !value.trimEnd().includes("\n") && !footer;
+  const edge = maxHeight === undefined ? 0 : SCROLLBAR;
+  // the button is 30 wide, and there's a bit of space on both sides
+  const fadeEnd = edge + (hideCopyButton ? 0 : 42);
+  const fadeStart = fadeEnd + 32;
 
   return (
     <Box
@@ -145,29 +167,25 @@ export const Code = ({
       <Box
         component="div"
         sx={{
-          p: 2,
-          paddingRight: 5,
           backgroundColor: panelBackground,
           border: 1,
           borderColor: "divider",
           borderRadius: 1,
-          overflow: "auto",
-          maxHeight,
+          // the button is in here and not in what scrolls, or it would scroll too
           position: "relative",
-          ...errorStyles,
         }}
       >
         {hideCopyButton ? null : (
           <Box
             sx={{
               position: "absolute",
-              right: 8,
-              // in the middle of a single line, however large its text is
+              display: "flex",
+              zIndex: 1,
+              right: 8 + edge,
+              // in the middle of a single line, however large its text is, and also if there's a scrollbar below it
               ...(isOneLine
-                ? { top: "50%", transform: "translateY(-50%)" }
+                ? { top: "calc(16px + 0.5lh)", transform: "translateY(-50%)" }
                 : { top: 8 }),
-              // the code can be longer than the box, and then it's behind this
-              backgroundColor: "#0b0b0be6",
             }}
           >
             <Tooltip title={copied ? "Copied" : "Copy"} placement="left">
@@ -197,18 +215,32 @@ export const Code = ({
           </Box>
         )}
 
-        {html ? (
-          <Box
-            component="div"
-            sx={{ m: 0 }}
-            dangerouslySetInnerHTML={{ __html: html }}
-          />
-        ) : (
-          <Box component="pre" sx={{ m: 0 }}>
-            {errors ? withErrors(value, errors) : value}
-          </Box>
-        )}
-        {footer}
+        <Box
+          sx={{
+            p: 2,
+            // the end of the longest line can be scrolled out of where it fades
+            pr: `${fadeStart}px`,
+            overflow: "auto",
+            maxHeight,
+            mask: fadeOut(fadeStart, fadeEnd, maxHeight !== undefined),
+            // without this, the space on the right isn't there for lines that are too long
+            "& pre": { width: "max-content", minWidth: "100%" },
+            ...(errors && { containerType: "inline-size", ...errorStyles }),
+          }}
+        >
+          {html ? (
+            <Box
+              component="div"
+              sx={{ m: 0 }}
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          ) : (
+            <Box component="pre" sx={{ m: 0 }}>
+              {errors ? withErrors(value, errors) : value}
+            </Box>
+          )}
+          {footer}
+        </Box>
       </Box>
     </Box>
   );
