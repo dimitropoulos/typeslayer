@@ -1,6 +1,6 @@
 {
   "name": "@typeslayer/cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Find out why type checking a TypeScript project is slow, and fail CI when the compiler gives up on a type",
   "private": false,
   "type": "module",
@@ -37,8 +37,8 @@
     "access": "public"
   },
   "optionalDependencies": {
-    "@typeslayer/cli-linux-x64": "0.2.0",
-    "@typeslayer/cli-darwin-arm64": "0.2.0",
-    "@typeslayer/cli-win32-x64": "0.2.0"
+    "@typeslayer/cli-linux-x64": "0.3.0",
+    "@typeslayer/cli-darwin-arm64": "0.3.0",
+    "@typeslayer/cli-win32-x64": "0.3.0"
   }
 }

@@ -6668,7 +6668,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "typeslayer"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "biome_console",
@@ -6710,7 +6710,7 @@ dependencies = [
 
 [[package]]
 name = "typeslayer_cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "regex",
@@ -6722,7 +6722,7 @@ dependencies = [
 
 [[package]]
 name = "typeslayer_core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
