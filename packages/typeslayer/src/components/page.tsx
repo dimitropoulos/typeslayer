@@ -1,13 +1,6 @@
 import Done from "@mui/icons-material/Done";
 import SmartToy from "@mui/icons-material/SmartToy";
-import {
-  Box,
-  Button,
-  type ButtonProps,
-  Link,
-  Stack,
-  type SxProps,
-} from "@mui/material";
+import { Box, Button, type ButtonProps, Link, Stack } from "@mui/material";
 import { createLink } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 
@@ -19,13 +12,11 @@ export const PageButton = createLink(Button);
 export const Page = ({
   children,
   width = 1080,
-  sx = {},
 }: {
   children: ReactNode;
   width?: number | string;
-  sx?: SxProps;
 }) => (
-  <Box sx={{ height: "100%", overflowY: "auto", ...sx }}>
+  <Box sx={{ position: "relative", height: "100%", overflowY: "auto" }}>
     <Stack
       sx={{
         gap: 4,
@@ -41,12 +32,20 @@ export const Page = ({
   </Box>
 );
 
+/** Only what's needed, because it's quicker to check than all of the ones that a button has */
+interface CopyButtonProps {
+  title?: string;
+  size?: ButtonProps["size"];
+  variant?: ButtonProps["variant"];
+  startIcon?: ReactNode;
+}
+
 /** Says that it worked, because nothing else changes */
 export const CopyTextButton = ({
   text,
   children,
   ...props
-}: { text: string; children: ReactNode } & Omit<ButtonProps, "onClick">) => {
+}: CopyButtonProps & { text: string; children: ReactNode }) => {
   const [isCopied, setIsCopied] = useState(false);
   return (
     <Button
@@ -72,7 +71,7 @@ export const CopyTextButton = ({
 export const CopyPromptButton = ({
   prompt,
   ...props
-}: { prompt: string } & Omit<ButtonProps, "onClick">) => (
+}: CopyButtonProps & { prompt: string }) => (
   <CopyTextButton
     text={prompt}
     title={prompt}

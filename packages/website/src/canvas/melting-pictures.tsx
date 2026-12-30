@@ -1,4 +1,4 @@
-import { Box, type SxProps } from "@mui/material";
+import { Box } from "@mui/material";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Melt, STEP } from "./melt";
 import { MovingPicture, type Video } from "./moving-picture";
@@ -24,7 +24,6 @@ export const MeltingPictures = ({
   current,
   cover,
   isEager = false,
-  sx,
 }: {
   pictures: Picture[];
   /** null for the cover */
@@ -32,7 +31,6 @@ export const MeltingPictures = ({
   cover?: ReactNode;
   /** Loads all of them now, and not when they're needed */
   isEager?: boolean;
-  sx?: SxProps;
 }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
   const images = useRef(new Map<number, HTMLImageElement | HTMLVideoElement>());
@@ -103,7 +101,6 @@ export const MeltingPictures = ({
         border: 1,
         borderColor: "divider",
         overflow: "hidden",
-        ...sx,
       }}
     >
       {pictures.map(({ src, phone, alt, video }, index) => {

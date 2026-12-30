@@ -107,7 +107,7 @@ export const ProjectPicker = () => {
         open={anchor !== null}
         anchorEl={anchor}
         onClose={close}
-        slotProps={{ paper: { sx: { width: 460, maxWidth: "90vw" } } }}
+        sx={{ "& .MuiMenu-paper": { width: 460, maxWidth: "90vw" } }}
       >
         {directory && [
           <Box

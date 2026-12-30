@@ -1,4 +1,4 @@
-import { Box, type SxProps } from "@mui/material";
+import { Box } from "@mui/material";
 import { useRef } from "react";
 import { Fire } from "./fire";
 import { useCanvas } from "./use-canvas";
@@ -7,13 +7,7 @@ import { useCanvas } from "./use-canvas";
 const WARM_UP = 90;
 
 /** A fire that burns more where the pointer is */
-export const FireCanvas = ({
-  pixelSize = 4,
-  sx,
-}: {
-  pixelSize?: number;
-  sx?: SxProps;
-}) => {
+export const FireCanvas = ({ pixelSize = 4 }: { pixelSize?: number }) => {
   const fire = useRef<Fire | null>(null);
   const image = useRef<ImageData | null>(null);
 
@@ -46,7 +40,7 @@ export const FireCanvas = ({
       component="canvas"
       ref={canvas}
       aria-hidden
-      sx={{ display: "block", width: "100%", height: "100%", ...sx }}
+      sx={{ display: "block", width: "100%", height: "100%" }}
     />
   );
 };

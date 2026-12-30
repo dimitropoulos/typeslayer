@@ -189,7 +189,7 @@ export const RunningPage = ({ startedAt }: { startedAt: number }) => {
   return (
     <>
       <Embers />
-      <Page width={980} sx={{ position: "relative" }}>
+      <Page width={980}>
         <Box>
           <Headline>
             running, <Molten>{formatClock(now - startedAt)}</Molten>

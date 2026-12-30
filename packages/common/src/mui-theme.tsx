@@ -543,9 +543,6 @@ export const muiTheme: Theme = createTheme({
             paddingRight: 4,
           },
         },
-        label: {
-          alignSelf: "baseline",
-        },
       },
       defaultProps: {
         size: "small",

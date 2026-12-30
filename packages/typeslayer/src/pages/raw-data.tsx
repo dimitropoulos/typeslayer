@@ -524,7 +524,6 @@ const CompilationFilesPane = () => {
                     ...codeStyles,
                     fontSize: "0.85rem",
                     color: "text.primary",
-                    mt: 0,
                   }}
                 />
               </td>

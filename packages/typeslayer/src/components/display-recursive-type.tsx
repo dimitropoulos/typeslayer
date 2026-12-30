@@ -414,16 +414,7 @@ export const DisplayRecursiveType: FC<{
                   display: "inline",
                 }}
               >
-                <Typography
-                  sx={[
-                    {
-                      display: "inline",
-                    },
-                    ...(Array.isArray(propertyTextStyle)
-                      ? propertyTextStyle
-                      : [propertyTextStyle]),
-                  ]}
-                >
+                <Typography sx={{ ...propertyTextStyle, display: "inline" }}>
                   {String(key)}:{" "}
                 </Typography>
                 <Typography
