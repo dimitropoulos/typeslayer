@@ -9,7 +9,7 @@ export const panelBackground = "#0C0C0DD9";
 
 /** What everything is on. They're all flat and without a color, so that red is the only one. */
 export const metal = {
-  0: "#080808",
+  0: "#000000",
   1: "#0F0F10",
   2: "#171718",
   3: "#202022",

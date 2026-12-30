@@ -139,7 +139,7 @@ then, from those locations, the outputs are stored in a `./outputs` directory.
 
 ## what's in a bug report?
 
-it's a zip file, and you can make one with the little bug icon guy in the bottom left of the app, or by asking your agent. the app and your agent both tell you which files are in there before anything happens with it. it has:
+it's a zip file, and you can make one with "report a bug" at the bottom of the app, or by asking your agent. the app and your agent both tell you which files are in there before anything happens with it. it has:
 
 - what you wrote about the problem
 - the outputs that you generated (`trace.json`, `types.json`, `analyze-trace.json`, `type-graph.json`, `tsc.cpuprofile`). that includes texts that are in your types, like the ones in string literal types.
@@ -162,7 +162,7 @@ so if you're submitting a bug report and worried about getting in trouble with y
 
 ## how do I send feedback?
 
-with [the form on the website](https://typeslayer.dev/docs/feedback), with the speech bubble icon in the bottom left of the app, or by telling your agent "send feedback about typeslayer". what didn't work is the most useful for me.
+with [the form on the website](https://typeslayer.dev/docs/feedback), with "send feedback" at the bottom of the app, or by telling your agent "send feedback about typeslayer". what didn't work is the most useful for me.
 
 I get what you wrote, your version of TypeSlayer, and your operating system. from your agent also which agent it is, and how large your project is and how long it took to check. a bug report is only sent along if you want that, and those get deleted after 180 days. I don't store your IP address. if you'd like an answer then leave me a way to reach you.
 
@@ -188,7 +188,7 @@ if that makes you wonder: "why can't you just have it start on the stable layout
 
 ---
 
-if you want to stop the movement, you can click on the ⏸ (pause) icon in the top right corner of the Type Graph view. this will lock the current layout and prevent the nodes from moving.
+if you want to stop the movement, you can click on the ⏸ (pause) icon in the top left corner of the Type Graph view. this will lock the current layout and prevent the nodes from moving.
 
 you can also hold your spacebar down to pause the movement of the nodes temporarily.
 
@@ -358,4 +358,4 @@ the first question on your mind might be "how long is a while?". the leaderboard
 
 in this situation, the very first debugging step is to go to the "Customize Flags" button in the Start module and copy the example script you see there. then open a terminal (completely outside of TypeSlayer) and run that command (make sure it's from the path shown in TypeSlayer). this will tell you if it's a TypeSlayer bug - or something upstream at the level of the TypeScript compiler.
 
-failing that - please submit a bug report! you can generate one with the little bug icon guy in the bottom left of the app.
+failing that - please submit a bug report! you can generate one with "report a bug" at the bottom of the app.

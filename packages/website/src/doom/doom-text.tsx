@@ -40,8 +40,11 @@ export const DoomText = ({
   children,
   font = "menu",
   pixel = 2,
+  label = children,
 }: {
   children: string;
+  /** What it says for somebody who can't see it */
+  label?: string;
   font?: DoomFont;
   /** How large the pixels are, also for each size of the screen. Whole numbers look best. */
   pixel?: number | Record<string, number>;
@@ -77,7 +80,7 @@ export const DoomText = ({
         },
       }}
     >
-      <span className="visually-hidden">{children}</span>
+      <span className="visually-hidden">{label}</span>
       {children.split(" ").map((word, index) => (
         <span
           // the words never change their order
@@ -103,3 +106,14 @@ export const DoomText = ({
     </Box>
   );
 };
+
+/** The capital letters of this font are larger, and in the logo all of them have the same height */
+export const PixelLogo = ({
+  pixel,
+}: {
+  pixel: number | Record<string, number>;
+}) => (
+  <DoomText font="nightmare" pixel={pixel} label="TypeSlayer">
+    typeslayer
+  </DoomText>
+);

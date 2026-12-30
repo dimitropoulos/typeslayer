@@ -38,13 +38,16 @@ export const docs: Doc[] = docGroups.flatMap(({ docs }) => docs);
 
 export { About, DISCORD, DimitropoulosAvatar } from "./about";
 export {
+  feedbackAnswers,
   FeedbackFields,
+  type FeedbackTexts,
   MissingFeedback,
   useFeedbackFields,
 } from "./feedback-fields";
 export { GitHubComment } from "./github-comment";
 export { AgentLogo } from "./agent-logos";
 export {
+  AgentInstructions,
   AgentPicker,
   agents,
   askForIt,

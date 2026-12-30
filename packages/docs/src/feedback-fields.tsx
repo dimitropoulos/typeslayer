@@ -29,16 +29,18 @@ type TextKey = "goal" | "contact" | (typeof EXPERIENCES)[number]["key"];
 
 export type FeedbackTexts = Record<TextKey, string> & { outcome: Outcome };
 
+const NOTHING = {
+  goal: "",
+  didNotWork: "",
+  worked: "",
+  suggestion: "",
+  contact: "",
+};
+
 /** Everything that somebody can write. `feedback` is null until nothing is missing. */
 export const useFeedbackFields = () => {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [texts, setTexts] = useState({
-    goal: "",
-    didNotWork: "",
-    worked: "",
-    suggestion: "",
-    contact: "",
-  });
+  const [texts, setTexts] = useState(NOTHING);
   const { goal, didNotWork, worked, suggestion } = texts;
   const hasGoal = goal.trim() !== "";
   const hasExperience = (didNotWork + worked + suggestion).trim() !== "";
@@ -49,8 +51,31 @@ export const useFeedbackFields = () => {
   ].filter(text => text !== false);
   const feedback: FeedbackTexts | null =
     outcome !== null && missing.length === 0 ? { outcome, ...texts } : null;
-  return { feedback, missing, outcome, setOutcome, texts, setTexts };
+  const clear = () => {
+    setOutcome(null);
+    setTexts(NOTHING);
+  };
+  return { feedback, missing, outcome, setOutcome, texts, setTexts, clear };
 };
+
+/** What somebody wrote, with the questions, and without the ones that they left out */
+export const feedbackAnswers = ({
+  outcome,
+  goal,
+  contact,
+  ...experiences
+}: FeedbackTexts) =>
+  [
+    [
+      "did it get you what you wanted?",
+      OUTCOMES.find(({ value }) => value === outcome)?.label ?? "",
+    ],
+    ["what were you trying to do?", goal],
+    ...EXPERIENCES.map(({ key, label }) => [label, experiences[key]]),
+    ["your address", contact],
+  ].flatMap(([question, answer]) =>
+    answer.trim() ? [{ question, answer: answer.trim() }] : [],
+  );
 
 /** Next to the button, so that it's clear why it can't be clicked yet */
 export const MissingFeedback = ({ missing }: { missing: string[] }) =>

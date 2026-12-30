@@ -8,7 +8,7 @@ const NAMES = new Set(
   `TypeSlayer TypeScript JavaScript GitHub GitLab Microsoft Michigan Dimitri I CI CLI
   Svelte Vue Claude Codex Cursor VS OpenCode Pi Zed Grok
   Linux Windows Perfetto SpeedScope HOWEVZ TS2563 TS2589 TS2590 TS2859
-  Start Treemap Leaderboard`.split(/\s+/),
+  Start Limits Treemap Leaderboard`.split(/\s+/),
 );
 
 /** The same for these, which are what something in the app is called */

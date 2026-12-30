@@ -1,25 +1,126 @@
-import { Box, Button, Link, Slider, Stack, Typography } from "@mui/material";
-import { Code, InlineCode } from "@typeslayer/common";
-import { AgentLogo, agents, toId } from "@typeslayer/docs";
+import {
+  Box,
+  ButtonBase,
+  Link,
+  Slider,
+  Stack,
+  Typography,
+} from "@mui/material";
+import {
+  Bar,
+  CopyButton,
+  headingStyles,
+  InlineCode,
+  metal,
+} from "@typeslayer/common";
+import {
+  AgentInstructions,
+  AgentLogo,
+  agents,
+  askForIt,
+} from "@typeslayer/docs";
 import { type ReactNode, useId, useState } from "react";
-import { DoomText } from "../doom/doom-text";
-import { Columns, Section, Subheading } from "../layout";
+import { Columns, Figure, Section, Subheading } from "../layout";
 import { savedHours } from "./loop";
 
+/** Measured, with an example that's in the docs */
 const steps = [
   {
     title: "it benchmarks",
-    text: "checking takes 0.53 seconds, and 94% of that is one file. the likely cause is an intersection of 301 types.",
+    value: "0.53 s",
+    share: 1,
+    text: "94% of that is one file. the likely cause is an intersection of 301 types.",
   },
   {
     title: "it fixes one thing",
-    text: "it turns the chain of intersections into interfaces that extend each other. the types stay just as strict.",
+    value: "1 change",
+    text: "the chain of intersections becomes interfaces that extend each other. the types stay just as strict.",
   },
   {
     title: "it proves it",
-    text: "it benchmarks again: 0.07 seconds, 87% less. if a change doesn't help, it undoes it.",
+    value: "0.07 s",
+    share: 0.07 / 0.53,
+    text: "87% less. if a change doesn't help, it undoes it.",
   },
 ];
+
+/** One of them is always open, and the others are one click away */
+const AddIt = () => {
+  const [selected, setSelected] = useState(agents[0].name);
+  const panel = useId();
+  return (
+    <Stack sx={{ gap: 2, minWidth: 0 }}>
+      <Stack
+        role="group"
+        aria-label="your agent"
+        direction="row"
+        sx={{ flexWrap: "wrap", gap: 0.5 }}
+      >
+        {agents.map(({ name, logo }) => (
+          <ButtonBase
+            key={name}
+            aria-pressed={name === selected}
+            aria-controls={panel}
+            onClick={() => setSelected(name)}
+            sx={{
+              font: "inherit",
+              fontWeight: 600,
+              gap: 1,
+              px: 1.5,
+              height: 38,
+              color: "text.secondary",
+              "&:hover": { color: "text.primary", backgroundColor: metal[2] },
+              '&[aria-pressed="true"]': {
+                color: "common.white",
+                backgroundColor: metal[4],
+              },
+            }}
+          >
+            <AgentLogo name={logo} />
+            {name}
+          </ButtonBase>
+        ))}
+      </Stack>
+      <Stack
+        id={panel}
+        aria-live="polite"
+        sx={{ gap: 1.5, minHeight: { md: 280 } }}
+      >
+        <AgentInstructions name={selected} />
+        <Typography variant="body2" color="textSecondary">
+          and{" "}
+          <Link href="/docs/mcp#something-else">
+            everything else that speaks MCP
+          </Link>
+          .
+        </Typography>
+      </Stack>
+    </Stack>
+  );
+};
+
+const Numbered = ({ number, title }: { number: number; title: string }) => (
+  <Stack direction="row" sx={{ gap: 1.5, alignItems: "center" }}>
+    <Box
+      aria-hidden
+      sx={{
+        ...headingStyles,
+        display: "grid",
+        placeItems: "center",
+        width: 30,
+        height: 30,
+        flexShrink: 0,
+        fontSize: "1.2rem",
+        fontWeight: 800,
+        color: "common.white",
+        backgroundColor: "primary.main",
+      }}
+    >
+      {number}
+    </Box>
+    <Subheading>{title}</Subheading>
+  </Stack>
+);
 
 const Setting = ({
   label,
@@ -65,44 +166,73 @@ const Loop = () => {
         p: { xs: 2, md: 3 },
         border: 1,
         borderColor: "divider",
-        background: t => t.palette.background.paper,
+        backgroundColor: metal[1],
       }}
     >
       <Subheading>what you could save</Subheading>
-      <Setting
-        label="type checking takes"
-        value={before}
-        unit=" s"
-        max={120}
-        onChange={setBefore}
-      />
-      <Setting
-        label={
-          <>
-            but it <em>could</em> take
-          </>
-        }
-        value={after}
-        unit=" s"
-        max={120}
-        onChange={setAfter}
-      />
-      <Setting
-        label="checks a day, by all of your agents and people"
-        value={checksPerDay}
-        unit=""
-        max={2000}
-        onChange={setChecksPerDay}
-      />
-      <Box aria-live="polite">
-        <DoomText font="status-red" pixel={{ xs: 2, sm: 3 }}>
-          {`${hours.toLocaleString("en-US")} hours`}
-        </DoomText>
-        <Typography color="textSecondary">of waiting, every week</Typography>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { md: "minmax(0, 1fr) 260px" },
+          gap: { xs: 2, md: 6 },
+          alignItems: "center",
+        }}
+      >
+        <Box>
+          <Setting
+            label="type checking takes"
+            value={before}
+            unit=" s"
+            max={120}
+            onChange={setBefore}
+          />
+          <Setting
+            label={
+              <>
+                but it <em>could</em> take
+              </>
+            }
+            value={after}
+            unit=" s"
+            max={120}
+            onChange={setAfter}
+          />
+          <Setting
+            label="checks a day, by all of your agents and people"
+            value={checksPerDay}
+            unit=""
+            max={2000}
+            onChange={setChecksPerDay}
+          />
+        </Box>
+        <Box aria-live="polite">
+          <Figure value={`${hours.toLocaleString("en-US")} hours`}>
+            of waiting, every week
+          </Figure>
+        </Box>
       </Box>
     </Stack>
   );
 };
+
+const Prompt = () => (
+  <Stack
+    direction="row"
+    sx={{
+      gap: 2,
+      p: 2,
+      alignItems: "center",
+      border: 1,
+      borderColor: metal[5],
+      backgroundColor: metal[1],
+    }}
+  >
+    <Typography sx={{ fontSize: "1.2rem", fontWeight: 600, flexGrow: 1 }}>
+      {askForIt}
+    </Typography>
+    <CopyButton value={askForIt} label="copy what to ask" />
+  </Stack>
+);
 
 export const Agents = () => (
   <Section
@@ -118,89 +248,58 @@ export const Agents = () => (
     }
   >
     <Columns>
-      <Stack sx={{ gap: 3, minWidth: 0 }}>
-        <Stack sx={{ gap: 1 }}>
-          <Subheading>add it once</Subheading>
-          <Code
-            value="claude mcp add typeslayer -- npx -y typeslayer mcp"
-            disableSyntaxHighlighting
-          />
-          <Typography>and it's just as short for the others:</Typography>
-          <Stack
-            component="ul"
-            direction="row"
-            sx={{ flexWrap: "wrap", gap: 1, m: 0, p: 0, listStyle: "none" }}
-          >
-            {agents.map(({ name, logo }) => (
-              <li key={name}>
-                <Button
-                  component="a"
-                  href={`/docs/mcp#${toId(name)}`}
-                  size="small"
-                  variant="outlined"
-                  color="inherit"
-                  startIcon={<AgentLogo name={logo} />}
-                >
-                  {name}
-                </Button>
-              </li>
-            ))}
-          </Stack>
-          <Typography variant="body2" color="textSecondary">
-            and{" "}
-            <Link href="/docs/mcp#something-else">
-              everything else that speaks MCP
-            </Link>
-            .
-          </Typography>
-        </Stack>
-        <Stack sx={{ gap: 1 }}>
-          <Subheading>then just ask</Subheading>
-          <Typography
-            component="blockquote"
-            sx={{
-              m: 0,
-              pl: 2,
-              borderLeft: 3,
-              borderColor: "primary.main",
-              fontSize: "1.1rem",
-            }}
-          >
-            use typeslayer to benchmark this project, and fix what makes type
-            checking slow.
-          </Typography>
-        </Stack>
-        <Stack component="ol" sx={{ gap: 2, m: 0, p: 0, listStyle: "none" }}>
-          {steps.map(({ title, text }, index) => (
-            <Stack
-              key={title}
-              component="li"
-              direction="row"
-              sx={{ gap: 2, alignItems: "flex-start" }}
-            >
-              <Box sx={{ width: 28, flexShrink: 0 }}>
-                <DoomText font="menu-gold" pixel={2}>
-                  {String(index + 1)}
-                </DoomText>
-              </Box>
-              <Box>
-                <Typography variant="h6" component="h4">
-                  {title}
-                </Typography>
-                <Typography color="textSecondary">{text}</Typography>
-              </Box>
-            </Stack>
-          ))}
-        </Stack>
-        <Typography variant="body2" color="textSecondary">
-          those numbers are from an example that we measured.{" "}
-          <Link href="/docs/fixes">
-            there are more of them, with the code, in the docs
-          </Link>
-          .
-        </Typography>
+      <Stack sx={{ gap: 2, minWidth: 0 }}>
+        <Numbered number={1} title="add it once" />
+        <AddIt />
       </Stack>
-      <Loop />
+      <Stack sx={{ gap: 2, minWidth: 0 }}>
+        <Numbered number={2} title="then just ask" />
+        <Prompt />
+      </Stack>
     </Columns>
+    <Stack sx={{ gap: 2 }}>
+      <Subheading>what it does then</Subheading>
+      <Box
+        component="ol"
+        sx={{
+          m: 0,
+          p: 0,
+          listStyle: "none",
+          display: "grid",
+          gridTemplateColumns: { md: "repeat(3, minmax(0, 1fr))" },
+          gap: 4,
+        }}
+      >
+        {steps.map(({ title, value, share, text }) => (
+          <Stack
+            component="li"
+            key={title}
+            sx={{ gap: 1, pt: 2, borderTop: 1, borderColor: metal[5] }}
+          >
+            <Typography component="h4" color="textSecondary">
+              {title}
+            </Typography>
+            <Typography component="div" variant="h1" sx={{ lineHeight: 1 }}>
+              {value}
+            </Typography>
+            {/* the one without a bar has the same height */}
+            <Box
+              sx={{ height: 12, backgroundColor: share ? metal[2] : undefined }}
+            >
+              {share !== undefined && <Bar share={share} isHot={share === 1} />}
+            </Box>
+            <Typography color="textSecondary">{text}</Typography>
+          </Stack>
+        ))}
+      </Box>
+      <Typography variant="body2" color="textSecondary">
+        those numbers are from an example that we measured.{" "}
+        <Link href="/docs/fixes">
+          there are more of them, with the code, in the docs
+        </Link>
+        .
+      </Typography>
+    </Stack>
+    <Loop />
   </Section>
 );

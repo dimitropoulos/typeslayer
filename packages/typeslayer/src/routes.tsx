@@ -156,7 +156,6 @@ const leaderboardRoute = createRoute({
   component: LeaderboardPage,
 });
 
-// Index redirect to Findings (Largest Union)
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",

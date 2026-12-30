@@ -6,6 +6,20 @@ import { type CodeError, type CodeLanguage, highlight } from "./highlight";
 import { codeStyles, panelBackground } from "./mui-theme";
 
 /** Like an editor, and like the code on typescriptlang.org */
+const message = {
+  display: "block",
+  px: 1.5,
+  py: 0.75,
+  whiteSpace: "pre-wrap",
+  // the code can be wider than its box, and this shouldn't be
+  position: "sticky",
+  left: 0,
+  maxWidth: "100cqw",
+  boxSizing: "border-box",
+  // a long message shouldn't make the code any wider
+  contain: "inline-size",
+} as const;
+
 const errorStyles = {
   "& .code-error": {
     textDecoration: "underline wavy",
@@ -15,22 +29,36 @@ const errorStyles = {
     textDecorationSkipInk: "none",
   },
   "& .code-error-message": {
-    display: "block",
+    ...message,
     my: 1,
-    px: 1.5,
-    py: 0.75,
     borderLeft: 3,
     borderColor: "error.main",
     backgroundColor: "#D34F4F26",
     color: "error.light",
-    whiteSpace: "pre-wrap",
-    // the code can be wider than its box, and this shouldn't be
-    position: "sticky",
-    left: 0,
-    maxWidth: "100cqw",
-    boxSizing: "border-box",
-    // a long message shouldn't make the code any wider
-    contain: "inline-size",
+  },
+  "& .code-note": { backgroundColor: "#E8A93A33" },
+  "& .code-note-message": {
+    ...message,
+    mt: "22px",
+    mb: 1.5,
+    border: 1,
+    borderColor: "secondary.main",
+    backgroundColor: "#E8A93A1A",
+    color: "secondary.light",
+    // an arrow from here to the text
+    "&::before, &::after": { content: '""', position: "absolute" },
+    "&::before": {
+      left: "calc(9ch - 1px)",
+      top: -20,
+      height: 20,
+      borderLeft: "2px solid",
+    },
+    "&::after": {
+      left: "calc(9ch - 6px)",
+      top: -21,
+      borderInline: "6px solid transparent",
+      borderBottom: "9px solid",
+    },
   },
 } as const;
 
@@ -106,9 +134,15 @@ const withErrors = (value: string, errors: CodeError[]) =>
     return (
       <Fragment key={index}>
         {line.slice(0, start)}
-        <span className="code-error">{error.text}</span>
+        <span className={error.isNote ? "code-note" : "code-error"}>
+          {error.text}
+        </span>
         {line.slice(start + error.text.length)}
-        <span className="code-error-message">{error.message}</span>
+        <span
+          className={error.isNote ? "code-note-message" : "code-error-message"}
+        >
+          {error.message}
+        </span>
         {ending}
       </Fragment>
     );
@@ -218,6 +252,8 @@ export const Code = ({
         {hideCopyButton ? null : (
           <Box
             sx={{
+              // like the code, because of the height of a line below
+              fontSize: "0.86em",
               position: "absolute",
               display: "flex",
               zIndex: 1,

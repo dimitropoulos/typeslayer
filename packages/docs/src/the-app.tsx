@@ -13,7 +13,7 @@ const pages: { title: string; path: string; what: string }[] = [
   {
     title: "Search Types",
     path: "/search",
-    what: "shows what a type is made of and where it's declared. you find it by its id, the number that the compiler gave it.",
+    what: "shows what a type is made of and where it's declared. you find it by its name, or by its id, which is the number that the compiler gave it.",
   },
   {
     title: "Findings",

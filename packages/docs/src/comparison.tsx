@@ -1,4 +1,5 @@
 import { Box, Stack, Typography } from "@mui/material";
+import { cold, metal } from "@typeslayer/common";
 
 /** Measured with packages/cli/benchmarks/compare.ts. The README of the CLI says how. */
 const traces = [
@@ -50,8 +51,7 @@ const Bar = ({
           position: "relative",
           width: `${Math.max(share * 100, 0.8)}%`,
           height: 14,
-          borderRadius: "0 4px 4px 0",
-          backgroundColor: isOurs ? "primary.main" : "#757575",
+          backgroundColor: isOurs ? "primary.main" : cold,
         }}
       >
         <Typography
@@ -93,7 +93,7 @@ const Chart = ({
         minWidth: 0,
         border: 1,
         borderColor: "divider",
-        backgroundColor: "#00000080",
+        backgroundColor: metal[1],
       }}
     >
       <Typography component="figcaption" variant="h6">

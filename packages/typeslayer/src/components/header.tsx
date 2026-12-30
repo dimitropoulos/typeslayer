@@ -11,7 +11,7 @@ import {
 import { createLink, useLocation, useNavigate } from "@tanstack/react-router";
 import { headingStyles, metal, selectedTab } from "@typeslayer/common";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import typeslayerLogo from "../assets/typeslayer.png";
+import typeslayerLogo from "../assets/typeslayer-nightmare.png";
 import { useRun } from "../contexts/run-context";
 import { useProjectRoot, useTaskProgressEvents } from "../hooks/tauri-hooks";
 import {
@@ -270,7 +270,7 @@ export const Header = () => {
           <img
             src={typeslayerLogo}
             alt="TypeSlayer"
-            style={{ height: 24, display: "block" }}
+            style={{ height: 26, display: "block" }}
           />
         </LinkButton>
         <ProjectPicker />

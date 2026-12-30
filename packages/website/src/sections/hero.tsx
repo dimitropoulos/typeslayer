@@ -1,61 +1,71 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
-import { Code } from "@typeslayer/common";
-import { FireCanvas } from "../canvas/fire-canvas";
-import { DoomText } from "../doom/doom-text";
-import { HEADER_HEIGHT } from "../layout";
+import { Code, metal } from "@typeslayer/common";
+import corridorPhone from "../assets/corridor-phone.webp";
+import corridor from "../assets/corridor.webp";
+import { PixelLogo } from "../doom/doom-text";
+import { HEADER_HEIGHT, PAGE_WIDTH } from "../layout";
 
+/** The way in. The text is where the picture is dark, or below it on a phone. */
 export const Hero = () => (
   <Box
     component="section"
     sx={{
       position: "relative",
-      minHeight: `calc(100svh - ${HEADER_HEIGHT}px)`,
       display: "flex",
       alignItems: "center",
-      justifyContent: "center",
+      minHeight: { md: `min(860px, calc(100svh - ${HEADER_HEIGHT}px))` },
       overflow: "hidden",
     }}
   >
     <Box
+      component="picture"
       sx={{
         position: "absolute",
-        inset: "auto 0 0 0",
-        height: "72%",
-        // the text has to stay readable
-        maskImage: "linear-gradient(transparent, black 60%)",
+        inset: 0,
+        "& > img": {
+          display: "block",
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          objectPosition: { xs: "50% 0", md: "70% 45%" },
+        },
+        "&::after": {
+          content: '""',
+          position: "absolute",
+          inset: 0,
+          background: {
+            xs: `linear-gradient(transparent 25%, ${metal[0]}C0 48%, ${metal[0]} 92%)`,
+            md: `linear-gradient(90deg, ${metal[0]}B0 25%, transparent 60%), linear-gradient(transparent 75%, ${metal[0]})`,
+          },
+        },
       }}
     >
-      <FireCanvas />
+      <source media="(max-width: 899px)" srcSet={corridorPhone} />
+      <img src={corridor} alt="" width={1920} height={1200} />
     </Box>
     <Stack
       sx={{
         position: "relative",
-        alignItems: "center",
-        textAlign: "center",
-        gap: 3,
-        px: 2,
-        pt: 4,
-        pb: { xs: 14, md: 20 },
         width: "100%",
-        // the fire is behind this, and it burns where the pointer is
-        pointerEvents: "none",
-        "& a, & button, & pre, & code": { pointerEvents: "auto" },
+        maxWidth: PAGE_WIDTH.landing,
+        mx: "auto",
+        px: { xs: 2, md: 3 },
+        pt: { xs: 34, sm: 44, md: 8 },
+        pb: { xs: 6, md: 10 },
+        gap: 3,
+        alignItems: "flex-start",
       }}
     >
-      <Typography variant="h1" sx={{ lineHeight: 0 }}>
-        <DoomText font="nightmare" pixel={{ xs: 2, sm: 4, md: 6, lg: 8 }}>
-          TypeSlayer
-        </DoomText>
-        <span className="visually-hidden">
-          : find out why your TypeScript is slow
-        </span>
-      </Typography>
+      <Box sx={{ lineHeight: 0 }}>
+        <PixelLogo pixel={{ xs: 2, sm: 3, md: 4 }} />
+      </Box>
       <Typography
-        component="p"
+        variant="h1"
         sx={{
-          fontSize: { xs: "1.25rem", md: "1.7rem" },
-          fontWeight: 700,
-          textShadow: "0 2px 8px black",
+          maxWidth: "15em",
+          fontSize: { xs: "2.1rem", md: "3.3rem" },
+          lineHeight: 1.08,
+          textWrap: "balance",
         }}
       >
         your TypeScript is suddenly slow. find out which types did it.
@@ -64,39 +74,20 @@ export const Hero = () => (
         value="npx typeslayer"
         disableSyntaxHighlighting
         sx={{
-          width: "min(100%, 480px)",
-          textAlign: "left",
-          fontSize: { xs: "1.3rem", md: "1.7rem" },
-          "& > div": {
-            backgroundColor: "#000000d9",
-            borderColor: "primary.main",
-          },
+          width: "min(100%, 460px)",
+          fontSize: { xs: "1.2rem", md: "1.4rem" },
+          "& > div": { backgroundColor: metal[0], borderColor: metal[5] },
         }}
       />
-      <Typography
-        sx={{
-          maxWidth: 560,
-          textShadow: "0 1px 6px black",
-          textWrap: "balance",
-        }}
-      >
+      <Typography sx={{ maxWidth: 460 }}>
         it runs your own compiler, and opens an app that shows you everything it
         did.
       </Typography>
-      <Stack
-        direction="row"
-        sx={{ gap: 2, flexWrap: "wrap", justifyContent: "center" }}
-      >
+      <Stack direction="row" sx={{ gap: 1.5, flexWrap: "wrap" }}>
         <Button component="a" href="#app" size="large" variant="contained">
           see what it shows
         </Button>
-        <Button
-          component="a"
-          href="#agents"
-          size="large"
-          variant="outlined"
-          sx={{ backgroundColor: "#000000b0" }}
-        >
+        <Button component="a" href="#agents" size="large" variant="outlined">
           let your agent do it
         </Button>
       </Stack>

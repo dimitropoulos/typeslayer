@@ -94,7 +94,7 @@ const head = (page: Page) => {
     <meta property="og:image" content="${ORIGIN}/social.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="TypeSlayer, in the letters of the logo of Doom, above npx typeslayer" />
+    <meta property="og:image:alt" content="the logo of TypeSlayer in a corridor that glows red, and below it: your TypeScript is suddenly slow. find out which types did it. npx typeslayer" />
     <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">${data}</script>`;
 };

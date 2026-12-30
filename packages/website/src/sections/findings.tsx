@@ -1,4 +1,5 @@
 import { Box, Link, Typography } from "@mui/material";
+import { metal } from "@typeslayer/common";
 import { findingReasons, WithCode } from "@typeslayer/docs";
 import { Section } from "../layout";
 
@@ -34,8 +35,7 @@ export const Findings = () => (
             p: 2.5,
             border: 1,
             borderColor: "divider",
-            background: "#00000080",
-            "&:hover": { borderColor: "primary.main" },
+            backgroundColor: metal[1],
           }}
         >
           <Icon color="primary" fontSize="large" />
@@ -50,16 +50,13 @@ export const Findings = () => (
           </Typography>
         </Box>
       ))}
-      <Box
-        component="li"
-        sx={{ p: 2.5, border: 1, borderColor: "primary.dark" }}
-      >
+      <Box component="li" sx={{ p: 2.5, border: 1, borderColor: metal[5] }}>
         <Typography variant="h5" component="h3" sx={{ mb: 1 }}>
           and all of the others
         </Typography>
         <Typography>
           eight of them are for the limits of the compiler. those are the ones
-          you don't want to win.{" "}
+          you don't want to see.{" "}
           <Link href="/docs/limits">this is what they mean</Link>, and{" "}
           <Link href="/docs/findings">these are the rest</Link>.
         </Typography>

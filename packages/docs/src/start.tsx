@@ -1,4 +1,3 @@
-import Flag from "@mui/icons-material/Flag";
 import { Alert, Stack, Typography } from "@mui/material";
 import { Code, InlineCode, Step } from "@typeslayer/common";
 import type { Doc } from "./doc";
@@ -60,10 +59,10 @@ export const prerequisites = (
           from <em>some place</em> in your project.
         </Typography>
         <Typography>
-          if you need to customize, click the <Flag /> icon next to the{" "}
-          <InlineCode>tsconfig</InlineCode> config section (step 2 of Start).
-          there you will find an example of exactly one command that TypeSlayer
-          will construct and run. make sure it works normally.
+          if you need to customize, click "customize flags" in{" "}
+          <AppLink to="/start">Start</AppLink>. there you will find an example
+          of exactly one command that TypeSlayer will construct and run. make
+          sure it works normally.
         </Typography>
         <Typography>
           <em>be wary:</em> caching mechanisms like{" "}

@@ -7,9 +7,10 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { headingStyles, metal, selectedTab } from "@typeslayer/common";
 import { DimitropoulosAvatar, HeadingLink, toId } from "@typeslayer/docs";
 import type { ReactNode } from "react";
-import { DoomText } from "./doom/doom-text";
+import { PixelLogo } from "./doom/doom-text";
 
 export const REPOSITORY = "https://github.com/dimitropoulos/typeslayer";
 
@@ -17,47 +18,97 @@ export const HEADER_HEIGHT = 60;
 
 export const Logo = () => (
   <Box component="a" href="/" sx={{ display: "flex" }}>
-    <DoomText font="nightmare" pixel={{ xs: 1, sm: 2 }}>
-      TypeSlayer
-    </DoomText>
+    <PixelLogo pixel={{ xs: 1, sm: 2 }} />
   </Box>
 );
 
-/** `children` replace the logo */
-export const Header = ({ children = <Logo /> }: { children?: ReactNode }) => (
-  <Stack
+const pages = [
+  { title: "the app", href: "/#app" },
+  { title: "agents", href: "/#agents" },
+  { title: "CI", href: "/#ci" },
+  { title: "command line", href: "/#cli" },
+];
+
+/** As wide as what's below it. The docs have a list on the left too. */
+export const PAGE_WIDTH = { landing: 1200, docs: 1400 };
+
+export const Header = ({
+  children,
+  isDocs = false,
+}: {
+  /** left of the logo */
+  children?: ReactNode;
+  isDocs?: boolean;
+}) => (
+  <Box
     component="header"
-    direction="row"
     sx={{
       position: "sticky",
       top: 0,
       zIndex: "appBar",
-      height: HEADER_HEIGHT,
-      px: { xs: 2, md: 3 },
-      gap: 2,
-      alignItems: "center",
-      backgroundColor: "black",
+      backgroundColor: `${metal[0]}F2`,
       borderBottom: 1,
       borderColor: "divider",
     }}
   >
     <Stack
       direction="row"
-      sx={{ alignItems: "center", gap: 2, mr: "auto", minWidth: 0 }}
+      sx={{
+        height: HEADER_HEIGHT - 1,
+        maxWidth: isDocs ? PAGE_WIDTH.docs : PAGE_WIDTH.landing,
+        mx: "auto",
+        px: { xs: 2, md: 3 },
+        gap: 0.5,
+        alignItems: "center",
+      }}
     >
       {children}
+      <Logo />
+      <Stack
+        component="nav"
+        aria-label="website"
+        direction="row"
+        sx={{
+          ml: "auto",
+          alignItems: "center",
+          gap: 0.5,
+          "& > a": {
+            ...headingStyles,
+            px: 1.5,
+            py: 0.5,
+            fontSize: "1.1rem",
+            fontWeight: 600,
+            color: "text.secondary",
+            textDecoration: "none",
+            "&:hover": { color: "text.primary", backgroundColor: metal[3] },
+            ...selectedTab,
+          },
+        }}
+      >
+        {pages.map(({ title, href }) => (
+          <Link
+            key={href}
+            href={href}
+            // there's no space for them on a phone, and there it's all on one page anyway
+            sx={{ display: { xs: "none", md: "block" } }}
+          >
+            {title}
+          </Link>
+        ))}
+        <Link href="/docs" aria-current={isDocs ? "page" : undefined}>
+          docs
+        </Link>
+      </Stack>
+      <IconButton
+        component="a"
+        href={REPOSITORY}
+        aria-label="TypeSlayer on GitHub"
+        sx={{ color: "text.secondary", "&:hover": { color: "text.primary" } }}
+      >
+        <GitHub />
+      </IconButton>
     </Stack>
-    <Link href="/docs" sx={{ color: "text.primary" }}>
-      docs
-    </Link>
-    <IconButton
-      component="a"
-      href={REPOSITORY}
-      aria-label="TypeSlayer on GitHub"
-    >
-      <GitHub />
-    </IconButton>
-  </Stack>
+  </Box>
 );
 
 const footerLinks = [
@@ -76,7 +127,6 @@ export const Footer = () => (
     sx={{
       borderTop: 1,
       borderColor: "divider",
-      backgroundColor: "black",
       px: 3,
       py: 4,
       gap: 2,
@@ -138,16 +188,18 @@ export const Section = ({
   >
     <Stack sx={{ gap: { xs: 3, md: 4 } }}>
       <Stack sx={{ gap: 2 }}>
-        <Typography variant="h2" sx={{ lineHeight: 1 }}>
-          <HeadingLink id={id}>
-            <DoomText pixel={{ xs: 2, md: 3 }}>{title}</DoomText>
-          </HeadingLink>
+        <Typography
+          variant="h2"
+          sx={{ fontSize: { xs: "2rem", md: "2.7rem" } }}
+        >
+          <HeadingLink id={id}>{title}</HeadingLink>
         </Typography>
         <Typography
           component="div"
           sx={{
             maxWidth: 780,
-            fontSize: { xs: "1.05rem", md: "1.2rem" },
+            color: "text.secondary",
+            fontSize: { xs: "1.05rem", md: "1.15rem" },
             lineHeight: 1.6,
           }}
         >
@@ -163,13 +215,34 @@ export const Section = ({
 export const Subheading = ({
   children,
   id = toId(children),
+  isLarge = false,
 }: {
   children: string;
   id?: string;
+  /** Almost a section of its own */
+  isLarge?: boolean;
 }) => (
-  <Typography variant="h5" component="h3" id={id}>
+  <Typography variant={isLarge ? "h2" : "h5"} component="h3" id={id}>
     <HeadingLink id={id}>{children}</HeadingLink>
   </Typography>
+);
+
+/** A number, and what it is */
+export const Figure = ({
+  value,
+  children,
+}: {
+  value: ReactNode;
+  children: ReactNode;
+}) => (
+  <Box>
+    <Typography component="div" variant="h1" sx={{ lineHeight: 1.1 }}>
+      {value}
+    </Typography>
+    <Typography component="div" color="textSecondary">
+      {children}
+    </Typography>
+  </Box>
 );
 
 /** With `rows`, every column has that many parts, and each is next to the same part of the other */

@@ -7,20 +7,113 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { DocLink, FeedbackFields, useFeedbackFields } from "@typeslayer/docs";
+import { metal } from "@typeslayer/common";
+import {
+  DocLink,
+  feedbackAnswers,
+  FeedbackFields,
+  MissingFeedback,
+  useFeedbackFields,
+} from "@typeslayer/docs";
 import {
   type FeedbackReceipt,
   MAX_FACT_LENGTH,
   MAX_REPORT_BYTES,
 } from "@typeslayer/feedback";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, Fragment, useRef, useState } from "react";
+import { REPOSITORY } from "./layout";
 
 type State =
   | { kind: "writing"; error?: string }
   | { kind: "sending" }
-  | { kind: "sent"; hasReport: boolean };
+  | {
+      kind: "sent";
+      hasReport: boolean;
+      answers: ReturnType<typeof feedbackAnswers>;
+    };
 
 const SYSTEMS = ["Windows", "Android", "iPhone", "Mac", "Linux"];
+
+const Sent = ({
+  answers,
+  wantsAnswer,
+  onAgain,
+}: {
+  answers: { question: string; answer: string }[];
+  wantsAnswer: boolean;
+  onAgain: () => void;
+}) => (
+  <Stack sx={{ gap: 3 }}>
+    <Stack
+      role="status"
+      sx={{
+        gap: 0.5,
+        p: 2.5,
+        borderLeft: 4,
+        borderColor: "success.main",
+        backgroundColor: "#5FA53A26",
+      }}
+    >
+      <Typography variant="h5" component="p" sx={{ color: "success.light" }}>
+        it's sent, thank you!
+      </Typography>
+      <Typography>
+        I read all of these, and they decide what I work on next.
+        {wantsAnswer &&
+          " you left an address, so if I have a question, or an answer, I'll write to you."}
+      </Typography>
+    </Stack>
+    <Box>
+      <Typography variant="h5" component="p" sx={{ mb: 1 }}>
+        what you sent
+      </Typography>
+      <Box
+        component="dl"
+        sx={{
+          m: 0,
+          display: "grid",
+          gridTemplateColumns: { sm: "minmax(160px, 240px) minmax(0, 1fr)" },
+          borderTop: 1,
+          borderColor: "divider",
+          "& > *": { m: 0, py: 1.25, pr: 2 },
+          "& > dt": {
+            color: "text.secondary",
+            borderBottom: { sm: `1px solid ${metal[4]}` },
+            pb: { xs: 0, sm: 1.25 },
+          },
+          "& > dd": {
+            borderBottom: `1px solid ${metal[4]}`,
+            pt: { xs: 0, sm: 1.25 },
+            whiteSpace: "pre-wrap",
+            overflowWrap: "anywhere",
+          },
+        }}
+      >
+        {answers.map(({ question, answer }) => (
+          <Fragment key={question}>
+            <dt>{question}</dt>
+            <dd>{answer}</dd>
+          </Fragment>
+        ))}
+      </Box>
+    </Box>
+    <Stack direction="row" sx={{ gap: 1.5, flexWrap: "wrap" }}>
+      <Button variant="outlined" onClick={onAgain}>
+        send another one
+      </Button>
+      <Button
+        component="a"
+        variant="outlined"
+        href={`${REPOSITORY}/issues/new`}
+      >
+        open an issue on GitHub
+      </Button>
+    </Stack>
+    <Typography variant="body2" color="textSecondary">
+      an issue is better if others should see it too.
+    </Typography>
+  </Stack>
+);
 
 /** The same as in the app, for everybody who can't use that one */
 export const FeedbackForm = () => {
@@ -38,7 +131,7 @@ export const FeedbackForm = () => {
       return;
     }
     if (trap.current?.value) {
-      setState({ kind: "sent", hasReport: false });
+      setState({ kind: "sent", hasReport: false, answers: [] });
       return;
     }
     if (report && report.size > MAX_REPORT_BYTES) {
@@ -68,7 +161,7 @@ export const FeedbackForm = () => {
         throw new Error(error ?? "the server didn't want it. try it again?");
       }
       const { hasReport } = answer as FeedbackReceipt;
-      setState({ kind: "sent", hasReport });
+      setState({ kind: "sent", hasReport, answers: feedbackAnswers(feedback) });
     } catch (error) {
       setState({
         kind: "writing",
@@ -79,12 +172,28 @@ export const FeedbackForm = () => {
 
   if (state.kind === "sent") {
     return (
-      <Alert severity="success">
-        sent, thank you!
-        {report && !state.hasReport
-          ? " there was no space for the bug report though."
-          : ""}
-      </Alert>
+      <Sent
+        answers={[
+          ...state.answers,
+          ...(version.trim()
+            ? [{ question: "version", answer: version.trim() }]
+            : []),
+          {
+            question: "bug report",
+            answer: state.hasReport
+              ? (report?.name ?? "yes")
+              : report
+                ? "there was no space for it, sorry"
+                : "none",
+          },
+        ]}
+        wantsAnswer={Boolean(feedback?.contact.trim())}
+        onAgain={() => {
+          fields.clear();
+          setReport(null);
+          setState({ kind: "writing" });
+        }}
+      />
     );
   }
 
@@ -102,15 +211,28 @@ export const FeedbackForm = () => {
           didn't work".
         </Typography>
         <FeedbackFields fields={fields} disabled={isSending} />
-        <TextField
-          id="feedback-version"
-          fullWidth
-          label="your version of TypeSlayer, if you know it"
-          value={version}
-          disabled={isSending}
-          onChange={event => setVersion(event.target.value)}
-          slotProps={{ htmlInput: { maxLength: MAX_FACT_LENGTH } }}
-        />
+        <Stack sx={{ gap: 0.75 }}>
+          <Typography
+            component="label"
+            htmlFor="feedback-version"
+            sx={{ fontWeight: 600 }}
+          >
+            your version of TypeSlayer{" "}
+            <Typography component="span" color="textSecondary">
+              (optional)
+            </Typography>
+          </Typography>
+          <TextField
+            id="feedback-version"
+            fullWidth
+            variant="outlined"
+            size="small"
+            value={version}
+            disabled={isSending}
+            onChange={event => setVersion(event.target.value)}
+            slotProps={{ htmlInput: { maxLength: MAX_FACT_LENGTH } }}
+          />
+        </Stack>
         <Stack
           direction="row"
           sx={{ gap: 2, alignItems: "center", flexWrap: "wrap" }}
@@ -146,7 +268,10 @@ export const FeedbackForm = () => {
         {state.kind === "writing" && state.error && (
           <Alert severity="error">{state.error}</Alert>
         )}
-        <Box>
+        <Stack
+          direction="row"
+          sx={{ gap: 2, alignItems: "center", flexWrap: "wrap" }}
+        >
           <Button
             type="submit"
             variant="contained"
@@ -155,7 +280,8 @@ export const FeedbackForm = () => {
           >
             send
           </Button>
-        </Box>
+          <MissingFeedback missing={fields.missing} />
+        </Stack>
       </Stack>
     </Paper>
   );

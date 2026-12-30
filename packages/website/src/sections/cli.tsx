@@ -78,7 +78,7 @@ export const Cli = () => (
       </Typography>
     </Stack>
     <Stack sx={{ gap: 2 }}>
-      <Subheading id="analyze-trace">
+      <Subheading id="analyze-trace" isLarge>
         it's analyze-trace, but 5 to 30 times as fast
       </Subheading>
       <Typography sx={{ maxWidth: 780 }}>

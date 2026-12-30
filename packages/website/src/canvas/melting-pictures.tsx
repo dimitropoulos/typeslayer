@@ -6,6 +6,8 @@ import { MovingPicture, type Video } from "./moving-picture";
 export interface Picture {
   src: string;
   alt: string;
+  /** The part of it that matters, large enough to read it on a phone */
+  phone: string;
   /** What's shown instead of it, for everybody who doesn't mind if things move */
   video?: Video;
 }
@@ -96,7 +98,7 @@ export const MeltingPictures = ({
     <Box
       sx={{
         position: "relative",
-        aspectRatio: "16 / 10",
+        aspectRatio: { xs: "4 / 5", sm: "16 / 10" },
         backgroundColor: "black",
         border: 1,
         borderColor: "divider",
@@ -104,7 +106,7 @@ export const MeltingPictures = ({
         ...sx,
       }}
     >
-      {pictures.map(({ src, alt, video }, index) => {
+      {pictures.map(({ src, phone, alt, video }, index) => {
         const isShown = index === current;
         const remember = (
           element: HTMLImageElement | HTMLVideoElement | null,
@@ -114,27 +116,29 @@ export const MeltingPictures = ({
           }
         };
         const image = (
-          <Box
-            key={src}
-            component="img"
-            ref={video ? undefined : remember}
-            src={src}
-            alt={alt}
-            width={1920}
-            height={1200}
-            loading={isEager ? "eager" : "lazy"}
-            // so that the next one is there in time
-            decoding="async"
-            sx={{
-              position: "absolute",
-              inset: 0,
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              objectPosition: "top left",
-              visibility: isShown ? "visible" : "hidden",
-            }}
-          />
+          <picture key={src}>
+            <source media="(max-width: 599px)" srcSet={phone} />
+            <Box
+              component="img"
+              ref={video ? undefined : remember}
+              src={src}
+              alt={alt}
+              width={1920}
+              height={1200}
+              loading={isEager ? "eager" : "lazy"}
+              // so that the next one is there in time
+              decoding="async"
+              sx={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                objectPosition: "top left",
+                visibility: isShown ? "visible" : "hidden",
+              }}
+            />
+          </picture>
         );
         return video ? (
           <MovingPicture

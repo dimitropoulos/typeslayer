@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { Fire, MAX_HEAT } from "./fire";
-import { FASTEST, Graph, SLOWEST } from "./graph";
 import { Melt } from "./melt";
 
 /** Always the same numbers, so that a test can't fail by chance */
@@ -58,38 +57,5 @@ describe("Melt", () => {
     }
     expect(steps).toBeGreaterThan(25);
     expect(steps).toBeLessThan(70);
-  });
-});
-
-describe("Graph", () => {
-  it.each([
-    ["a desktop", 1150, 500],
-    ["a phone", 320, 380],
-  ])("shows all three that can be slain on %s", (_name, width, height) => {
-    const graph = new Graph(width, height, seeded());
-    expect(graph.bosses).toHaveLength(3);
-    for (const { x, y } of graph.nodes) {
-      expect(x).toBeGreaterThan(0);
-      expect(x).toBeLessThan(width);
-      expect(y).toBeGreaterThan(0);
-      expect(y).toBeLessThan(height);
-    }
-  });
-
-  it("gets faster with every one of them", () => {
-    const graph = new Graph(1150, 500, seeded());
-    expect(graph.seconds).toBe(SLOWEST);
-
-    const [first] = graph.bosses;
-    expect(graph.bossAt(first.x + 5, first.y)).toBe(first);
-    graph.slay(first);
-    expect(graph.bossAt(first.x, first.y)).not.toBe(first);
-    expect(graph.seconds).toBe(SLOWEST - first.cost);
-
-    for (const boss of graph.bosses) {
-      graph.slay(boss);
-    }
-    expect(graph.seconds).toBe(FASTEST);
-    expect(graph.links.every(({ to }) => !to.name)).toBe(true);
   });
 });

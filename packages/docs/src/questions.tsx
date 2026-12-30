@@ -18,9 +18,9 @@ const Feedback = () => {
       {form}
       <Section title={form ? "other ways" : "how"} id="ways">
         <Typography>
-          the speech bubble icon in the bottom left of the app, or telling your
-          agent "send feedback about typeslayer". what didn't work is the most
-          useful for me.
+          "send feedback" at the bottom of the app, or telling your agent "send
+          feedback about typeslayer". what didn't work is the most useful for
+          me.
         </Typography>
         {!form && (
           <Typography>
@@ -66,8 +66,8 @@ export const questions: Doc[] = [
         }}
       >
         <Typography gutterBottom>
-          here's a reminder from step 4 of the prerequisites in{" "}
-          <AppLink to="/start">Start</AppLink>
+          here's a reminder from the last thing on the list of{" "}
+          <DocLink id="start">what your project needs</DocLink>
         </Typography>
         {mindset(2)}
         <Divider sx={{ my: 2 }} />
@@ -349,9 +349,9 @@ npm install --save-dev @vue/content-mapper@alpha`}
     body: (
       <Stack sx={{ gap: 1 }}>
         <Typography>
-          it's a zip file, and you can make one with the little bug icon guy in
-          the bottom left of the app, or by asking your agent. both tell you
-          which files are in there before anything happens with it.
+          it's a zip file, and you can make one with "report a bug" at the
+          bottom of the app, or by asking your agent. both tell you which files
+          are in there before anything happens with it.
         </Typography>
         <Typography>
           it has what you wrote about the problem, the outputs that you
@@ -497,7 +497,7 @@ npm install --save-dev @vue/content-mapper@alpha`}
         <Divider />
         <Typography>
           if you want to stop the movement, you can click on the{" "}
-          <Pause fontSize="small" /> (pause) icon in the top right corner of the
+          <Pause fontSize="small" /> (pause) icon in the top left corner of the
           Type Graph view. this will lock the current layout and prevent the
           nodes from moving.
         </Typography>
@@ -689,8 +689,9 @@ npm install --save-dev @vue/content-mapper@alpha`}
               that's <em>too big</em>" ask yourself "is there a union that's
               considerably larger than all the rest". that kind of logic goes
               for all the type metrics and type relation metrics. that's why
-              they all have little red bars underneath - to show you{" "}
-              <em>relative scale</em> to other items in that list.
+              they all have little bars next to them - to show you{" "}
+              <em>relative scale</em> to other items in that list. the ones that
+              are far ahead of the rest are red.
             </Typography>
             <Typography>
               beyond that, look for type-level limits that are being reached in
@@ -917,8 +918,8 @@ npm install --save-dev @vue/content-mapper@alpha`}
         </Typography>
         <Typography>
           failing that - please submit a bug report! you can generate one with
-          the little bug icon guy (<BugReport sx={{ verticalAlign: "sub" }} />)
-          in the bottom left of the app.
+          "report a bug" (<BugReport sx={{ verticalAlign: "sub" }} />) at the
+          bottom of the app.
         </Typography>
       </Stack>
     ),

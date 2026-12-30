@@ -15,7 +15,8 @@ const fill = {
   width: "100%",
   height: "100%",
   objectFit: "cover",
-  objectPosition: "top left",
+  // the ball is right of the middle, and a phone only shows that
+  objectPosition: { xs: "68% 50%", sm: "top left" },
 } as const;
 
 /**

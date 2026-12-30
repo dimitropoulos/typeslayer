@@ -56,7 +56,7 @@ const CommandOverview = () => (
             gridTemplateColumns: { xs: "1fr", sm: "160px 1fr" },
             borderTop: 1,
             borderColor: "divider",
-            "& > *": { m: 0, py: 0.75 },
+            "& > *": { m: 0, py: 1 },
             "& > dd": { borderBottom: 1, borderColor: "divider" },
             "& > dt": { borderBottom: { xs: 0, sm: 1 } },
             "& > dt, & > dd": { borderColor: "divider" },
@@ -110,13 +110,13 @@ const Command = ({
 export const cli: Doc = {
   id: "cli",
   title: "is there a CLI?",
-  name: "CLI functionality",
+  name: "all commands",
   summary:
     "every command of TypeSlayer's CLI, for scripts, for CI, and for people who like terminals: benchmark, inspect, check, and more.",
   body: (
     <Text>
       <Typography>
-        there's one in a package of its own, because it doesn't need the app:
+        the CLI is a package of its own, because it doesn't need the app:
       </Typography>
       <Code value="npx @typeslayer/cli benchmark" disableSyntaxHighlighting />
       <Typography>

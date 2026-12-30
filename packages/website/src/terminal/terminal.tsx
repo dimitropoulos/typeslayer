@@ -1,5 +1,5 @@
 import { Box, ButtonBase, Stack, Typography } from "@mui/material";
-import { codeStyles, CopyButton } from "@typeslayer/common";
+import { codeStyles, CopyButton, metal } from "@typeslayer/common";
 import { useEffect, useRef, useState } from "react";
 import {
   lastStep,
@@ -133,11 +133,24 @@ export const Terminal = ({
           xs: "minmax(0, 1fr)",
           md: "minmax(0, 2fr) minmax(0, 3fr)",
         },
-        gap: { xs: 2, md: 4 },
-        alignItems: "start",
+        border: 1,
+        borderColor: "divider",
+        backgroundColor: metal[0],
       }}
     >
-      <Stack component="ul" sx={{ m: 0, p: 0, gap: 0.5, listStyle: "none" }}>
+      <Stack
+        component="ul"
+        sx={{
+          m: 0,
+          p: 1,
+          gap: 0.5,
+          listStyle: "none",
+          backgroundColor: metal[1],
+          borderRight: { md: 1 },
+          borderTop: { xs: 1, md: 0 },
+          borderColor: { xs: "divider", md: "divider" },
+        }}
+      >
         {sessions.map(({ command, text }, index) => (
           <li key={command}>
             <ButtonBase
@@ -155,11 +168,11 @@ export const Terminal = ({
                 px: 2,
                 py: 1,
                 textAlign: "left",
-                borderLeft: 3,
-                borderColor:
-                  moment.session === index ? "primary.main" : "divider",
-                "&:hover, &:focus-visible": {
-                  backgroundColor: "action.hover",
+                "&:hover, &:focus-visible": { backgroundColor: metal[2] },
+                '&[aria-pressed="true"]': {
+                  backgroundColor: metal[4],
+                  boxShadow: ({ palette }) =>
+                    `inset 3px 0 ${palette.primary.light}`,
                 },
               }}
             >
@@ -188,8 +201,6 @@ export const Terminal = ({
         sx={{
           // on a phone, there's no space for both, and this is the one to see
           order: { xs: -1, md: 0 },
-          border: 1,
-          borderColor: "divider",
           minWidth: 0,
         }}
       >
@@ -203,7 +214,6 @@ export const Terminal = ({
             justifyContent: "space-between",
             borderBottom: 1,
             borderColor: "divider",
-            backgroundColor: "background.paper",
             ...codeStyles,
             fontWeight: "bold",
           }}
@@ -218,7 +228,6 @@ export const Terminal = ({
           sx={{
             display: "grid",
             gridTemplateColumns: "minmax(0, 1fr)",
-            backgroundColor: "#000000b0",
           }}
         >
           {sessions.map((session, index) => (

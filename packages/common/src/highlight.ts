@@ -27,8 +27,10 @@ const createHighlighter = async () => {
   });
 };
 
-/** An error of the compiler, to show it like an editor does */
+/** An error of the compiler, to show it like an editor does, or something to say about a line */
 export interface CodeError {
+  /** With an arrow to the text, and not as something that's wrong */
+  isNote?: boolean;
   /** counted from 1, like the compiler does */
   line: number;
   /** what the squiggle is below */
@@ -50,12 +52,12 @@ export const highlight = async (
     lang,
     theme: shikiTheme,
     rootStyle: "background-color: transparent; margin: 0;",
-    decorations: errors.map(({ line, text }) => {
+    decorations: errors.map(({ line, text, isNote }) => {
       const character = lines[line - 1].indexOf(text);
       return {
         start: { line: line - 1, character },
         end: { line: line - 1, character: character + text.length },
-        properties: { class: "code-error" },
+        properties: { class: isNote ? "code-note" : "code-error" },
       };
     }),
     transformers: [
@@ -65,7 +67,11 @@ export const highlight = async (
             node.children.push({
               type: "element",
               tagName: "span",
-              properties: { class: "code-error-message" },
+              properties: {
+                class: error.isNote
+                  ? "code-note-message"
+                  : "code-error-message",
+              },
               children: [{ type: "text", value: error.message }],
             });
           }

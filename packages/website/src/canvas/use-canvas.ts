@@ -24,7 +24,6 @@ export const useCanvas = ({
   onResize,
   onPress,
   pixelSize = 1,
-  isSharp = false,
   framesPerSecond = 60,
 }: {
   draw: (frame: Frame, pointer: Pointer | null, isStill: boolean) => void;
@@ -32,8 +31,6 @@ export const useCanvas = ({
   onPress?: (pointer: Pointer) => void;
   /** How many pixels of the screen one pixel of the canvas is */
   pixelSize?: number;
-  /** Draws as sharp as the screen can show it, for text. The sizes stay the same. */
-  isSharp?: boolean;
   framesPerSecond?: number;
 }): RefObject<HTMLCanvasElement | null> => {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -101,10 +98,8 @@ export const useCanvas = ({
       const height = Math.ceil(clientHeight / pixelSize);
       if (width !== size.width || height !== size.height) {
         size = { width, height };
-        const scale = isSharp ? Math.min(3, window.devicePixelRatio) : 1;
-        canvas.width = width * scale;
-        canvas.height = height * scale;
-        context.setTransform(scale, 0, 0, scale, 0, 0);
+        canvas.width = width;
+        canvas.height = height;
         callbacks.current.onResize?.(width, height);
         repaint.current?.();
       }
@@ -153,7 +148,7 @@ export const useCanvas = ({
       canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointercancel", leave);
     };
-  }, [pixelSize, isSharp, framesPerSecond]);
+  }, [pixelSize, framesPerSecond]);
 
   return ref;
 };

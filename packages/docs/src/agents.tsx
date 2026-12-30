@@ -143,7 +143,8 @@ export const agents: Agent[] = [
 
 const anythingElse = "something else";
 
-const AgentInstructions = ({ name }: { name: string }) => {
+/** What to do so that this one has TypeSlayer */
+export const AgentInstructions = ({ name }: { name: string }) => {
   const agent = agents.find(agent => agent.name === name);
   if (!agent) {
     return (

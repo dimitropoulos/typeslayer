@@ -17,15 +17,22 @@ import {
   docs,
   WithCode,
 } from "@typeslayer/docs";
-import { useEffect, useRef, useState } from "react";
-import { Footer, HEADER_HEIGHT, Header, Logo } from "./layout";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { Footer, HEADER_HEIGHT, Header, PAGE_WIDTH } from "./layout";
 
-const SIDEBAR_WIDTH = 308;
+const SIDEBAR_WIDTH = 270;
+
+/** Next to the text, and always there */
+const sideStyles = {
+  position: "sticky",
+  top: HEADER_HEIGHT,
+  height: `calc(100vh - ${HEADER_HEIGHT}px)`,
+} as const;
 
 export const docPath = ({ id }: Doc) =>
   id === docs[0].id ? "/docs" : `/docs/${id}`;
 
-/** Like the one of the app: the logo, the pages, and who made it */
+/** The pages, and who made it */
 const Sidebar = ({ current }: { current: Doc }) => {
   const list = useRef<HTMLDivElement>(null);
   const selected = useRef<HTMLAnchorElement>(null);
@@ -42,20 +49,7 @@ const Sidebar = ({ current }: { current: Doc }) => {
   }, []);
 
   return (
-    <Stack sx={{ height: "100%", backgroundColor: "black" }}>
-      <Box
-        sx={{
-          height: HEADER_HEIGHT,
-          flexShrink: 0,
-          px: 2,
-          display: "flex",
-          alignItems: "center",
-          borderBottom: 1,
-          borderColor: "divider",
-        }}
-      >
-        <Logo />
-      </Box>
+    <Stack sx={{ height: "100%" }}>
       <Box
         component="nav"
         aria-label="docs"
@@ -68,6 +62,7 @@ const Sidebar = ({ current }: { current: Doc }) => {
           // one scrollbar on a page is enough. That there's more shows at the bottom, where the list fades.
           scrollbarWidth: "none",
           maskImage: "linear-gradient(black calc(100% - 40px), transparent)",
+          pt: 2,
           pb: 4,
         }}
       >
@@ -126,6 +121,79 @@ const Sidebar = ({ current }: { current: Doc }) => {
   );
 };
 
+interface PageHeading {
+  id: string;
+  text: string;
+  isPart: boolean;
+}
+
+/** All of its headings. They're read from the page, because the text of the docs can be anything. */
+const OnThisPage = ({ main }: { main: RefObject<HTMLElement | null> }) => {
+  const [headings, setHeadings] = useState<PageHeading[]>([]);
+  const [current, setCurrent] = useState("");
+
+  useEffect(() => {
+    const elements = [
+      ...(main.current?.querySelectorAll<HTMLElement>("h2[id], h3[id]") ?? []),
+    ];
+    setHeadings(
+      elements.map(({ id, textContent, tagName }) => ({
+        id,
+        text: textContent,
+        isPart: tagName === "H3",
+      })),
+    );
+    const update = () => {
+      const before = elements.filter(
+        element => element.getBoundingClientRect().top < 140,
+      );
+      setCurrent(before.at(-1)?.id ?? "");
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [main]);
+
+  // it's all there to see already
+  if (headings.length < 3) {
+    return null;
+  }
+  return (
+    <Box component="nav" aria-label="on this page" sx={{ py: 5, pr: 2 }}>
+      <Typography variant="h6" component="p" sx={{ mb: 1 }}>
+        on this page
+      </Typography>
+      {headings.map(({ id, text, isPart }) => (
+        <Link
+          key={id}
+          href={`#${id}`}
+          aria-current={id === current ? "location" : undefined}
+          sx={{
+            display: "block",
+            py: 0.4,
+            pl: isPart ? 3 : 1.5,
+            fontSize: "0.92rem",
+            fontWeight: 400,
+            lineHeight: 1.35,
+            color: "text.secondary",
+            textDecoration: "none",
+            overflowWrap: "anywhere",
+            borderLeft: 2,
+            borderColor: "divider",
+            "&:hover": { color: "text.primary" },
+            "&[aria-current]": {
+              color: "text.primary",
+              borderColor: "primary.light",
+            },
+          }}
+        >
+          {text}
+        </Link>
+      ))}
+    </Box>
+  );
+};
+
 const Neighbor = ({ doc, label }: { doc: Doc | undefined; label: string }) =>
   doc ? (
     <Box
@@ -139,7 +207,7 @@ const Neighbor = ({ doc, label }: { doc: Doc | undefined; label: string }) =>
         borderColor: "divider",
         color: "text.primary",
         textDecoration: "none",
-        "&:hover": { borderColor: "primary.main" },
+        "&:hover": { borderColor: "text.disabled" },
       }}
     >
       <Typography variant="body2" color="textSecondary">
@@ -151,11 +219,21 @@ const Neighbor = ({ doc, label }: { doc: Doc | undefined; label: string }) =>
 
 export const DocsPage = ({ doc }: { doc: Doc }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const main = useRef<HTMLDivElement>(null);
   const index = docs.indexOf(doc);
   const group = docGroups.find(({ docs }) => docs.includes(doc));
 
   return (
-    <Stack direction="row" sx={{ alignItems: "flex-start" }}>
+    <>
+      <Header isDocs>
+        <IconButton
+          onClick={() => setIsOpen(true)}
+          aria-label="open the list of pages"
+          sx={{ display: { md: "none" }, ml: -1 }}
+        >
+          <Menu />
+        </IconButton>
+      </Header>
       <Drawer
         open={isOpen}
         onClose={() => setIsOpen(false)}
@@ -163,51 +241,45 @@ export const DocsPage = ({ doc }: { doc: Doc }) => {
       >
         <Sidebar current={doc} />
       </Drawer>
-      <Box
+      <Stack
+        direction="row"
         sx={{
-          display: { xs: "none", md: "block" },
-          width: SIDEBAR_WIDTH,
-          flexShrink: 0,
-          position: "sticky",
-          top: 0,
-          height: "100vh",
-          borderRight: 1,
-          borderColor: "divider",
+          maxWidth: PAGE_WIDTH.docs,
+          mx: "auto",
+          alignItems: "flex-start",
+          pl: { md: 1 },
         }}
       >
-        <Sidebar current={doc} />
-      </Box>
-      <Stack sx={{ flexGrow: 1, minWidth: 0, minHeight: "100vh" }}>
-        <Header>
-          <IconButton
-            onClick={() => setIsOpen(true)}
-            aria-label="open the list of pages"
-            sx={{ display: { md: "none" }, ml: -1 }}
-          >
-            <Menu />
-          </IconButton>
-          <Box sx={{ display: { md: "none" } }}>
-            <Logo />
-          </Box>
-        </Header>
+        <Box
+          sx={{
+            display: { xs: "none", md: "block" },
+            width: SIDEBAR_WIDTH,
+            flexShrink: 0,
+            ...sideStyles,
+            borderRight: 1,
+            borderColor: "divider",
+          }}
+        >
+          <Sidebar current={doc} />
+        </Box>
         <Stack
           component="main"
+          ref={main}
           sx={{
             gap: 3,
             flexGrow: 1,
-            width: "100%",
-            maxWidth: 860,
-            px: { xs: 2, sm: 4, lg: 7 },
-            py: { xs: 4, md: 6 },
+            minWidth: 0,
+            maxWidth: 880,
+            minHeight: `calc(100svh - ${HEADER_HEIGHT}px)`,
+            px: { xs: 2, sm: 4, lg: 6 },
+            py: { xs: 4, md: 5 },
           }}
         >
           <Box>
-            <Typography color="secondary" sx={{ mb: 0.5 }}>
-              {group?.title}
-            </Typography>
+            <Typography color="textSecondary">{group?.title}</Typography>
             <Typography
               variant="h1"
-              sx={{ fontSize: { xs: "1.7rem", md: "2.2rem" } }}
+              sx={{ fontSize: { xs: "2.1rem", md: "2.8rem" } }}
             >
               <WithCode>{doc.name}</WithCode>
             </Typography>
@@ -223,8 +295,21 @@ export const DocsPage = ({ doc }: { doc: Doc }) => {
             <Neighbor doc={docs[index + 1]} label="after this" />
           </Stack>
         </Stack>
-        <Footer />
+        <Box
+          sx={{
+            display: { xs: "none", lg: "block" },
+            width: 230,
+            flexShrink: 0,
+            ml: "auto",
+            ...sideStyles,
+            overflowY: "auto",
+            scrollbarWidth: "none",
+          }}
+        >
+          <OnThisPage main={main} />
+        </Box>
       </Stack>
-    </Stack>
+      <Footer />
+    </>
   );
 };

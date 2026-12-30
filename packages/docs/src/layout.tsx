@@ -78,7 +78,10 @@ export const Section = ({
   children,
   ...heading
 }: HeadingProps & { icon?: ReactNode; children: ReactNode }) => (
-  <Stack component="section" sx={{ gap: 1, minWidth: 0 }}>
+  <Stack
+    component="section"
+    sx={{ gap: 1, minWidth: 0, pt: heading.level === 3 ? 0.5 : 2 }}
+  >
     <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
       {icon}
       <Heading {...heading} />
