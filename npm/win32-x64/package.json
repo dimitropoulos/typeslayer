@@ -24,6 +24,6 @@
     "typeslayer.exe"
   ],
   "bin": {
-    "typeslayer-win32-x64": "typeslayer"
+    "typeslayer-win32-x64": "typeslayer.exe"
   }
 }

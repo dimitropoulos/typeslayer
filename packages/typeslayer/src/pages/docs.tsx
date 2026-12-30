@@ -730,29 +730,6 @@ export const DocsPage = () => {
       ),
     },
     {
-      id: "y-not-cli",
-      title: <span>why isn't this a CLI tool?</span>,
-      description: (
-        <Stack
-          sx={{
-            gap: 1,
-          }}
-        >
-          <Typography>
-            a goal of the project is show intuitive/beautiful interactive
-            visualizations like treemaps and force graphs, inherently not
-            something a terminal can provide.
-          </Typography>
-          <Typography>
-            I don't like CLI tools. I view them as a last resort, at this point
-            in engineering history. if you're someone that stays up late into
-            the night staring at your dotfiles from neovim... I'm happy for you.
-            be happy for me too?
-          </Typography>
-        </Stack>
-      ),
-    },
-    {
       id: "monorepo",
       title: <span>how do I use this with a monorepo?</span>,
       description: (

@@ -23,6 +23,9 @@
   "files": [
     "typeslayer-cli"
   ],
+  "bin": {
+    "typeslayer-cli-darwin-arm64": "typeslayer-cli"
+  },
   "publishConfig": {
     "access": "public"
   }
