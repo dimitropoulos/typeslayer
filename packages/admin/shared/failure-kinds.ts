@@ -31,9 +31,6 @@ export const classifyTraceFailure = (stdout: string, stderr: string) => {
   if (/Maximum call stack size exceeded/i.test(output)) {
     return "Stack overflow";
   }
-  if (/Debug Failure/.test(output)) {
-    return "TypeScript crashed (Debug Failure)";
-  }
   if (/command not found|not recognized as|: not found|ENOENT/i.test(output)) {
     return "Package manager not found";
   }
@@ -49,6 +46,12 @@ export const classifyTraceFailure = (stdout: string, stderr: string) => {
       : "Something else is wrong with the config";
   }
 
+  if (/Debug Failure/.test(output)) {
+    // Before version 7 it couldn't finish a trace without any types in it. With errors that's because of those.
+    return output.includes("stopTracing")
+      ? "The tsconfig only refers to other projects"
+      : "TypeScript crashed (Debug Failure)";
+  }
   if (output.includes("ERR_PACKAGE_PATH_NOT_EXPORTED")) {
     return "This TypeScript version doesn't let us start it";
   }

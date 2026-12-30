@@ -1,6 +1,6 @@
 import BugReportIcon from "@mui/icons-material/BugReport";
 import ContentCopy from "@mui/icons-material/ContentCopy";
-import Description from "@mui/icons-material/Description";
+import FeedbackIcon from "@mui/icons-material/Feedback";
 import FolderOpen from "@mui/icons-material/FolderOpen";
 import Upload from "@mui/icons-material/Upload";
 import {
@@ -11,10 +11,7 @@ import {
   DialogActions,
   DialogContent,
   IconButton,
-  List,
-  ListItem,
-  ListItemIcon,
-  ListItemText,
+  Link,
   Stack,
   Tab,
   Tabs,
@@ -28,30 +25,63 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { InlineCode } from "@typeslayer/common";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "../contexts/toast-context";
-import { useBugReportFiles, useCreateBugReport } from "../hooks/tauri-hooks";
+import {
+  type BugReportFile,
+  useBugReportFiles,
+  useCreateBugReport,
+} from "../hooks/tauri-hooks";
+import { BugReportFiles } from "./bug-report-files";
 import { CenterLoader } from "./center-loader";
+import { FeedbackForm } from "./feedback-form";
 import { detectPlatformSlash } from "./utils";
 
 const supportEmail = "typeslayer@dimitrimitropoulos.com";
 const buttonText = "Zip and Download Locally";
 
+type TabName = "feedback" | "create" | "upload";
+
+const describeOutput = (name: string, description: string): BugReportFile => ({
+  name,
+  filePath: "terminal",
+  description,
+});
+
 export const BugReport = ({
   stdout,
   stderr,
   fullButton,
+  isFeedback = false,
   onClose: onCloseCallback,
 }: {
   stdout?: string;
   stderr?: string;
   fullButton?: boolean;
+  /** starts with the feedback instead of the bug report */
+  isFeedback?: boolean;
   onClose?: () => void;
 } = {}) => {
   const [isOpen, setIsOpen] = useState(false);
 
-  const [selectedTab, setSelectedTab] = useState<"create" | "upload">("create");
+  const [selectedTab, setSelectedTab] = useState<TabName>(
+    isFeedback ? "feedback" : "create",
+  );
+  const [attachBugReport, setAttachBugReport] = useState(false);
+  const { data: files } = useBugReportFiles();
+  const filesToInclude = useMemo(
+    () => [
+      ...(files ?? []),
+      ...(stdout
+        ? [describeOutput("stdout", "What the compiler printed")]
+        : []),
+      ...(stderr
+        ? [describeOutput("stderr", "The errors that the compiler printed")]
+        : []),
+    ],
+    [files, stdout, stderr],
+  );
 
   const changeTabs = useCallback(
-    (_event: React.SyntheticEvent, newValue: "create" | "upload") => {
+    (_event: React.SyntheticEvent, newValue: TabName) => {
       setSelectedTab(newValue);
     },
     [],
@@ -73,8 +103,11 @@ export const BugReport = ({
           Create Bug Report
         </Button>
       ) : (
-        <IconButton title="report a bug" onClick={() => setIsOpen(true)}>
-          <BugReportIcon />
+        <IconButton
+          title={isFeedback ? "send feedback" : "report a bug"}
+          onClick={() => setIsOpen(true)}
+        >
+          {isFeedback ? <FeedbackIcon /> : <BugReportIcon />}
         </IconButton>
       )}
 
@@ -92,14 +125,32 @@ export const BugReport = ({
         fullWidth
       >
         <Tabs onChange={changeTabs} value={selectedTab}>
+          <Tab value="feedback" label="Send Feedback" />
           <Tab value="create" label="Create A Bug Report" />
           <Tab value="upload" label="Upload A Bug Report" />
         </Tabs>
 
-        {selectedTab === "upload" ? (
-          <UploadABugReport onClose={onClose} />
-        ) : (
-          <CreateABugReport stdout={stdout} stderr={stderr} onClose={onClose} />
+        {selectedTab === "upload" && <UploadABugReport onClose={onClose} />}
+        {selectedTab === "create" && (
+          <CreateABugReport
+            files={filesToInclude}
+            stdout={stdout}
+            stderr={stderr}
+            onClose={onClose}
+            onSendInstead={() => {
+              setAttachBugReport(true);
+              setSelectedTab("feedback");
+            }}
+          />
+        )}
+        {selectedTab === "feedback" && (
+          <FeedbackForm
+            files={filesToInclude}
+            stdout={stdout}
+            stderr={stderr}
+            attachByDefault={attachBugReport}
+            onClose={onClose}
+          />
         )}
       </Dialog>
     </>
@@ -107,40 +158,21 @@ export const BugReport = ({
 };
 
 const CreateABugReport = ({
+  files,
   stdout,
   stderr,
   onClose,
+  onSendInstead,
 }: {
+  files: BugReportFile[];
   stdout?: string;
   stderr?: string;
   onClose: () => void;
+  onSendInstead: () => void;
 }) => {
   const { submit, isSubmitting, error } = useCreateBugReport();
-  const { data: baseFiles } = useBugReportFiles();
   const [description, setDescription] = useState("");
   const { showToast } = useToast();
-
-  const filesToInclude = useMemo(() => {
-    const files = [...(baseFiles || [])];
-
-    if (stdout) {
-      files.push({
-        name: "stdout",
-        filePath: "terminal",
-        description: "Compiler standard output",
-      });
-    }
-
-    if (stderr) {
-      files.push({
-        name: "stderr",
-        filePath: "terminal",
-        description: "Compiler error output",
-      });
-    }
-
-    return files;
-  }, [baseFiles, stdout, stderr]);
 
   const handleSubmit = async () => {
     if (!description.trim()) {
@@ -206,38 +238,20 @@ const CreateABugReport = ({
             files:
           </Typography>
 
-          <List dense sx={{ backgroundColor: "transparent" }}>
-            {filesToInclude.map(file => (
-              <ListItem
-                key={file.name}
-                sx={{ gap: 1, "&:hover": { backgroundColor: "black" } }}
-              >
-                <ListItemIcon>
-                  <Description />
-                </ListItemIcon>
-                <ListItemText
-                  primary={<InlineCode>{file.name}</InlineCode>}
-                  secondary={file.description}
-                  sx={{
-                    m: 0,
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                />
-              </ListItem>
-            ))}
-          </List>
+          <BugReportFiles files={files} />
 
           <Alert severity="info">
             <Typography variant="body2" gutterBottom>
-              (to protect your privacy) the bug report zip will{" "}
-              <strong>not</strong> be uploaded anywhere automatically: you will
-              need to sent it to me manually.
+              (to protect your privacy) this only saves the zip on your
+              computer. it does <strong>not</strong> get uploaded anywhere.
             </Typography>
 
             <Typography variant="body2">
-              you can email it to <InlineCode>{supportEmail}</InlineCode>
+              if you want me to have it, you can{" "}
+              <Link component="button" onClick={onSendInstead}>
+                send it from here
+              </Link>{" "}
+              or email it to <InlineCode>{supportEmail}</InlineCode>
               <IconButton
                 size="small"
                 onClick={async () => {

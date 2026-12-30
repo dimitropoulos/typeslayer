@@ -2,4 +2,8 @@
 import type { Settings } from "./Settings";
 import type { SourceHistory } from "./SourceHistory";
 
-export type EventAppStartedSuccessData = { settings: Settings, sourceHistory: SourceHistory, projectRoot: string, };
+export type EventAppStartedSuccessData = { settings: Settings, sourceHistory: SourceHistory, projectRoot: string, 
+/**
+ * An agent opened the app, through the MCP server
+ */
+openedByMcp: boolean, };

@@ -1,4 +1,4 @@
-import type { Range, Series } from "../shared/api";
+import type { Range, Series, Source } from "../shared/api";
 
 const timeFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -81,6 +81,11 @@ export const RANGE_LABELS: Record<Range, string> = {
   "90d": "90 days",
   "1y": "1 year",
   all: "All time",
+};
+
+export const SOURCE_LABELS: Record<Source, string> = {
+  GUI: "App",
+  MCP: "MCP",
 };
 
 /** Buckets are in UTC, see `worker/numbers.ts` */

@@ -20,6 +20,22 @@ in the root package you want to inspect (i.e. colocated to your package.json). I
 2. run TypeScript tooling to produce traces and CPU profiles
 3. provide interactive visualizations (treemaps, force graphs, speedscope/perfetto views) that you can use to identify problems
 
+## or, have your agent do it
+
+add TypeSlayer to your agent:
+
+```bash
+claude mcp add typeslayer -- npx -y typeslayer mcp
+```
+
+then open your project in it, and just ask:
+
+> use typeslayer to bench this project and fix what makes it slow
+
+it'll benchmark your project, find the types that make it slow, fix them one by one, and benchmark again after each one to prove that it actually helped. you don't need to run anything first.
+
+not using Claude Code? [here's how to set it up in everything else](./FAQ.md#how-do-i-use-this-with-my-ai-agent).
+
 ## Frequently Asked Questions
 
 - ["but I just want to see my code"](./FAQ.md#but-i-just-want-to-see-my-code)
@@ -31,6 +47,7 @@ in the root package you want to inspect (i.e. colocated to your package.json). I
 - [does TypeSlayer track me?](./FAQ.md#does-typeslayer-track-me)
 - [why does the Type Graph keep moving?](./FAQ.md#why-does-the-type-graph-keep-moving)
 - [how is testing a library different?](./FAQ.md#how-is-testing-a-library-different)
+- [how do I use this with my AI agent?](./FAQ.md#how-do-i-use-this-with-my-ai-agent)
 - [this is a lot. where do I start?](./FAQ.md#this-is-a-lot-where-do-i-start)
   - [1. is there _actually_ a problem?](./FAQ.md#1-is-there-actually-a-problem)
   - [2. is there an outlier in the Treemap?](./FAQ.md#2-is-there-an-outlier-in-the-treemap)

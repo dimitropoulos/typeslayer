@@ -1,0 +1,117 @@
+# What makes types faster
+
+The numbers are from TypeScript 7.1.2, with small projects that have nothing else in them. Yours will be different, and that's why you benchmark after every change.
+
+## Extend interfaces instead of intersecting object types
+
+The most common one. An `interface` that extends another is one type with a name, and the compiler remembers how it compares to others. An intersection is worked out again and compared part by part.
+
+```ts
+// slow: 0.88 s for a chain of 300 of these
+type Admin = User & { permissions: Permission[] };
+
+// fast: 0.02 s
+interface Admin extends User {
+  permissions: Permission[];
+}
+```
+
+They aren't the same if a property is in both: an intersection combines the two, and an interface reports an error. That error is often a mistake that the intersection was hiding.
+
+## Look things up by key instead of filtering a union
+
+`Extract`, `Exclude` and your own conditional types go over every member of a union, every time they're used with something new. An object type gets there right away.
+
+```ts
+// slow: 400 lookups in 400 events make 646,000 instantiations, 0.35 s
+type EventOf<K> = Extract<Events, { type: K }>;
+
+// fast: 1,600 instantiations, 0.02 s
+interface EventData {
+  created: { id: string };
+  deleted: { id: string; reason: string };
+}
+type EventOf<K extends keyof EventData> = { type: K; data: EventData[K] };
+type Events = { [K in keyof EventData]: EventOf<K> }[keyof EventData];
+```
+
+## Don't multiply unions
+
+A template literal with unions in it is every combination of them. Three hex digits are 4,096 types, and six are more than the compiler allows (100,000). The same goes for an intersection of unions.
+
+```ts
+// slow: 4,763 types
+type Color = `#${Hex}${Hex}${Hex}`;
+
+// fast: 89 types, but it doesn't check the digits anymore
+type Color = `#${string}`;
+```
+
+If the check matters, then check the text that's given instead of listing everything that's allowed. That takes 150 types:
+
+```ts
+type IsHex<S extends string> = S extends `${infer C}${infer Rest}`
+  ? C extends Hex
+    ? Rest extends ""
+      ? true
+      : IsHex<Rest>
+    : false
+  : false;
+```
+
+It's the same with "every path in this object" types (`"a.b.c"`). Making the union of all paths took 2,913 types and 18,287 instantiations for an object of 12 × 12 × 12. Only following the path that's given took 344 and 125.
+
+## Apply an expensive type once, to the part that needs it
+
+When a deep mapped type is used on something that's different every time, nothing can be reused.
+
+```ts
+// slow: 0.16 s for 200 of these
+type Props<T> = DeepReadonly<Config & T>;
+
+// fast: 0.02 s, because the large part is the same every time
+type ReadonlyConfig = DeepReadonly<Config>;
+type Props<T> = ReadonlyConfig & T;
+```
+
+The same goes for a schema or a client that's inferred: give the result a name once, and use that name. Don't derive it again in every file.
+
+## Write down the type of large values
+
+The compiler makes a type for every element of an array literal, and then has to find out which of those are the same.
+
+```ts
+// slow: 0.31 s for 1,500 objects with different properties
+export const items = [ … ];
+
+// fast: 0.16 s
+export const items: Item[] = [ … ];
+```
+
+If the exact type is what you need, `satisfies` checks it but doesn't make it cheaper (0.30 s). Generated files are better off with a declared type, or as data that's loaded.
+
+Also write down the return type of exported functions that return something large. Then the files that use it don't depend on working it out.
+
+## Make recursion end soon
+
+- A type that recurses in a tail position can go to 1,000 levels, and elsewhere to about 50. Tail position means that the recursion is the whole result of the branch, so keep what you have so far in a parameter: `Chars<Rest, [...Done, C]>` and not `[C, ...Chars<Rest>]`.
+- That only moves the limit. It doesn't make it cheap: with 600 letters it worked, and it made 183,432 types. Give it less input, or do it at runtime.
+- "Excessively deep and possibly infinite" is a sign of real work, and `@ts-ignore` only hides the message.
+
+## Check less
+
+- Only the packages that you use in `types` in the tsconfig. With `"*"` in it, everything in `node_modules/@types` is loaded. Without `types` it's nothing, since TypeScript 6.
+- Two versions of the same package have types that look the same and aren't. They're compared part by part. `awards` lists them. Get rid of one.
+- `include` without build output, generated files and tests that belong to another project.
+- Project references help when you often check only a part. They don't make the slow part faster.
+
+If the time is in a dependency, look for what _you_ ask from it: which type arguments, how large, how many times. If it's slow with small ones too, then the user can report it, or upgrade. Don't edit `node_modules`.
+
+## What didn't make a difference
+
+This is advice that you'll find online, or remember. We measured it with 7.1.2 and couldn't see any improvement:
+
+- Giving two large unions of objects a discriminating property, so that they compare faster (1,000 members on both sides, 0.016 s with and without).
+- Moving a conditional return type to a type alias of its own (3,000 calls, the same time).
+
+So don't do these for speed, unless your own benchmark says otherwise.

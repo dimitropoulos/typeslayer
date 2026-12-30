@@ -1,6 +1,7 @@
 import GeneratingTokens from "@mui/icons-material/GeneratingTokens";
 import Hub from "@mui/icons-material/Hub";
 import PowerSettingsNew from "@mui/icons-material/PowerSettingsNew";
+import SmartToy from "@mui/icons-material/SmartToy";
 import ZoomIn from "@mui/icons-material/ZoomIn";
 
 export const EXPLORE_PAGES = [
@@ -12,4 +13,5 @@ export const EXPLORE_PAGES = [
   },
   { page: "analyze-trace", title: "Analyzing traces", Icon: ZoomIn },
   { page: "type-graph", title: "Type graphs", Icon: Hub },
+  { page: "mcp", title: "MCP tool calls", Icon: SmartToy },
 ] as const;

@@ -6,9 +6,11 @@ use crate::{
         event_app_started_success::EventAppStartedSuccess,
         event_generate_trace_fail::EventGenerateTraceFail,
         event_generate_trace_success::EventGenerateTraceSuccess,
+        event_mcp_tool_call_fail::EventMcpToolCallFail,
+        event_mcp_tool_call_success::EventMcpToolCallSuccess,
         event_type_graph_fail::EventTypeGraphFail, event_type_graph_success::EventTypeGraphSuccess,
     },
-    app_data::AppData,
+    app_data::{AppData, compiler::fix_dashes},
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::{AVAILABLE_EDITORS, default_extra_tsc_flags},
 };
@@ -102,7 +104,7 @@ pub async fn set_extra_tsc_flags(
     flags: String,
 ) -> Result<(), String> {
     let mut app_data = state.lock().await;
-    app_data.settings.extra_tsc_flags = flags;
+    app_data.settings.extra_tsc_flags = fix_dashes(&flags);
     app_data.update_typeslayer_config_toml().await;
     Ok(())
 }
@@ -197,6 +199,11 @@ pub async fn get_analytics_consent(
             "Type Graph".to_string(),
             get_event_info::<EventTypeGraphSuccess>(enabled_events),
             get_event_info::<EventTypeGraphFail>(enabled_events),
+        ),
+        (
+            "MCP Tool Call".to_string(),
+            get_event_info::<EventMcpToolCallSuccess>(enabled_events),
+            get_event_info::<EventMcpToolCallFail>(enabled_events),
         ),
     ];
 

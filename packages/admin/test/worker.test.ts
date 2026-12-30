@@ -1,5 +1,14 @@
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import type { FeedbackResponse } from "../shared/api";
 import type { Env } from "../worker/env";
 import worker from "../worker/index";
 import { createEnv } from "./fake-env";
@@ -7,6 +16,7 @@ import { createEnv } from "./fake-env";
 const TEAM = "https://typeslayer.cloudflareaccess.com";
 const API = "https://api.cloudflare.com/";
 const OWNER = "owner@example.com";
+const VIEWER = "viewer@example.com";
 
 let keys: CryptoKeyPair;
 let env: Env;
@@ -134,6 +144,13 @@ test("only the very first one becomes the owner, others have to be on the list",
   }
 });
 
+test("events can be filtered by a tool that exists", async () => {
+  await as(OWNER, "GET", "me");
+  const list = "events/mcp_tool_call_success?tool=";
+  expect((await as(OWNER, "GET", `${list}benchmark`)).status).toBe(200);
+  expect((await as(OWNER, "GET", `${list}nonsense`)).status).toBe(400);
+});
+
 test("viewers can look, but not change who has access", async () => {
   await as(OWNER, "POST", "people", {
     email: "Viewer@Example.com",
@@ -237,6 +254,109 @@ test("if Access can't be changed, the list still is, and it says so", async () =
   isApiBroken = false;
   const synced = await as(OWNER, "POST", "people/sync", {});
   expect(synced.body.access).toEqual({ kind: "same" });
+});
+
+describe("feedback", () => {
+  const add = async (id: string, receivedAt: number, reportSize?: number) => {
+    await env.FEEDBACK.prepare(
+      `INSERT INTO feedback (id, received_at, outcome, goal, did_not_work, version, platform, report_size, report_expires_at)
+       VALUES (?, ?, 'partly', 'Make it faster', 'It crashed', '0.1.33', 'Ubuntu', ?, ?)`,
+    )
+      .bind(
+        id,
+        receivedAt,
+        reportSize ?? null,
+        reportSize ? Date.now() + 1000 : null,
+      )
+      .run();
+  };
+  const ids = (body: FeedbackResponse) => body.items.map(({ id }) => id);
+
+  test("is listed, the newest first, page by page", async () => {
+    await as(OWNER, "GET", "me");
+    for (let i = 0; i < 60; i++) {
+      // several came in at the same time
+      await add(`id-${String(i).padStart(2, "0")}`, Math.floor(i / 7));
+    }
+    const { body: first } = await as(OWNER, "GET", "feedback");
+    expect(first.items).toHaveLength(50);
+    expect(first.items[0]).toMatchObject({
+      id: "id-59",
+      outcome: "partly",
+      didNotWork: "It crashed",
+      reportSize: null,
+    });
+    const { body: rest } = await as(
+      OWNER,
+      "GET",
+      `feedback?before=${encodeURIComponent(first.next)}`,
+    );
+    expect(rest.next).toBeNull();
+    expect(new Set([...ids(first), ...ids(rest)]).size).toBe(60);
+    expect((await as(OWNER, "GET", "feedback?before=x")).status).toBe(400);
+    expect((await as(OWNER, "GET", "feedback?filter=x")).status).toBe(400);
+  });
+
+  test("moves out of the way when it's done, and can come back", async () => {
+    await as(OWNER, "GET", "me");
+    await add("a", 1);
+    await add("b", 2);
+    const done = await as(OWNER, "PUT", "feedback/a", { isDone: true });
+    expect(done.body).toEqual({ open: 1, done: 1 });
+    expect(ids((await as(OWNER, "GET", "feedback")).body)).toEqual(["b"]);
+    const { body } = await as(OWNER, "GET", "feedback?filter=done");
+    expect(body.items).toMatchObject([{ id: "a", doneBy: OWNER }]);
+
+    const back = await as(OWNER, "PUT", "feedback/a", { isDone: false });
+    expect(back.body).toEqual({ open: 2, done: 0 });
+    expect((await as(OWNER, "PUT", "feedback/a", {})).status).toBe(400);
+    expect(
+      (await as(OWNER, "PUT", "feedback/c", { isDone: true })).status,
+    ).toBe(404);
+  });
+
+  test("is deleted together with its bug report", async () => {
+    await as(OWNER, "GET", "me");
+    await add("a", 1, 3);
+    await env.BUG_REPORTS.put("a", new Uint8Array([1, 2, 3]).buffer);
+    const pass = await createPass(OWNER);
+    const download = () =>
+      worker.fetch(
+        new Request("https://admin.example.com/api/feedback/a/report", {
+          headers: { "cf-access-jwt-assertion": pass },
+        }) as Parameters<typeof worker.fetch>[0],
+        env,
+        {} as ExecutionContext,
+      );
+    const response = await download();
+    expect(response.headers.get("content-disposition")).toMatch(
+      /^attachment; filename="typeslayer_feedback_a\.zip"$/,
+    );
+    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([
+      1, 2, 3,
+    ]);
+
+    expect((await as(OWNER, "DELETE", "feedback/a")).body).toEqual({
+      open: 0,
+      done: 0,
+    });
+    expect((await download()).status).toBe(404);
+    expect(await env.BUG_REPORTS.get("a")).toBeNull();
+  });
+
+  test("can be read by viewers, but only owners can change it", async () => {
+    await as(OWNER, "GET", "me");
+    await as(OWNER, "POST", "people", { email: VIEWER, role: "viewer" });
+    await add("a", 1);
+    expect((await as(VIEWER, "GET", "feedback")).body.items).toHaveLength(1);
+    const change = { isDone: true };
+    expect((await as(VIEWER, "PUT", "feedback/a", change)).status).toBe(403);
+    expect((await as(VIEWER, "DELETE", "feedback/a")).status).toBe(403);
+    expect((await as("stranger@example.com", "GET", "feedback")).status).toBe(
+      403,
+    );
+    expect((await as(OWNER, "GET", "feedback/counts")).body.open).toBe(1);
+  });
 });
 
 test("what doesn't exist is a 404", async () => {

@@ -22,10 +22,12 @@ import type {
   EventAppStartedSuccess,
   EventGenerateTraceFail,
   EventGenerateTraceSuccess,
+  EventMcpToolCallFail,
+  EventMcpToolCallSuccess,
   EventTypeGraphSuccess,
 } from "@typeslayer/rust-types";
 import type { ReactNode } from "react";
-import { type EventDetail, isEventName } from "../../shared/api";
+import { type EventDetail, isEventName, isMcpTool } from "../../shared/api";
 import { classifyTraceFailure } from "../../shared/failure-kinds";
 import { ListItemLink } from "../components/links";
 import { PackageManagerIcon } from "../components/package-manager-icon";
@@ -130,6 +132,9 @@ const AppStarted = ({ data }: { data: Data<EventAppStartedSuccess> }) => {
   };
   return (
     <>
+      {data.openedByMcp && (
+        <Alert severity="info">An agent opened the app.</Alert>
+      )}
       {data.sourceHistory?.fromFile?.length === 0 && (
         <Alert severity="info">
           There was no settings file yet, so this was probably the first time.
@@ -268,6 +273,53 @@ const BuiltTypeGraph = ({ data }: { data: Data<EventTypeGraphSuccess> }) => (
   </>
 );
 
+const McpToolCall = ({
+  data,
+}: {
+  data: Data<EventMcpToolCallSuccess> | Data<EventMcpToolCallFail>;
+}) => {
+  const benchmark = "benchmark" in data ? data.benchmark : null;
+  return (
+    <>
+      {"reason" in data && <Alert severity="error">{data.reason}</Alert>}
+      <Chips>
+        <StatChip label="Tool" value={data.tool ?? "–"} />
+        <NumberChip
+          label="Duration"
+          value={data.duration}
+          format={formatDuration}
+        />
+        {data.client && (
+          <StatChip
+            label="Client"
+            value={`${data.client.name} ${data.client.version}`}
+          />
+        )}
+        {data.client?.protocolVersion && (
+          <StatChip label="MCP version" value={data.client.protocolVersion} />
+        )}
+      </Chips>
+      {benchmark && (
+        <Panel title={`Benchmark ${benchmark.number} of this session`}>
+          <Facts
+            facts={[
+              ["Check time", formatDuration(benchmark.checkTime)],
+              [
+                "Check time of the baseline",
+                benchmark.baselineCheckTime === null
+                  ? "This is the baseline"
+                  : formatDuration(benchmark.baselineCheckTime),
+              ],
+              ["Types", formatNumber(benchmark.typeCount)],
+              ["Type errors", formatNumber(benchmark.typeErrors)],
+            ]}
+          />
+        </Panel>
+      )}
+    </>
+  );
+};
+
 const Content = ({ event: { name, data } }: { event: EventDetail }) => {
   if (typeof data !== "object" || data === null) {
     return null;
@@ -284,6 +336,9 @@ const Content = ({ event: { name, data } }: { event: EventDetail }) => {
       return <AnalyzedTrace data={data} />;
     case "type_graph_success":
       return <BuiltTypeGraph data={data} />;
+    case "mcp_tool_call_success":
+    case "mcp_tool_call_fail":
+      return <McpToolCall data={data} />;
     default:
       return (
         <Alert severity="error" sx={{ overflowWrap: "anywhere" }}>
@@ -296,11 +351,12 @@ const Content = ({ event: { name, data } }: { event: EventDetail }) => {
 const Session = ({ event: { session } }: { event: EventDetail }) => (
   <Panel title="The same session" note="Everything that happened, in order.">
     <List sx={{ mx: -1 }}>
-      {session.map(({ id, name, timestamp }) => (
+      {session.map(({ id, name, timestamp, tool }) => (
         <ListItemLink
           key={id}
           to="/events/$name/$id"
           params={{ name, id: String(id) }}
+          search={isMcpTool(tool) ? { tool } : {}}
           activeOptions={{ includeSearch: false }}
           activeProps={{ selected: true }}
           sx={{ px: 1, py: 0.25, mx: 0 }}
@@ -308,7 +364,13 @@ const Session = ({ event: { session } }: { event: EventDetail }) => (
           <ListItemIcon>
             <EventIcon name={name} />
           </ListItemIcon>
-          <ListItemText primary={EVENT_KINDS[name].title} />
+          <ListItemText
+            primary={
+              tool
+                ? `${EVENT_KINDS[name].title}: ${tool}`
+                : EVENT_KINDS[name].title
+            }
+          />
           <Typography variant="body2" color="textSecondary">
             {timestamp === session[0].timestamp
               ? formatTime(timestamp)

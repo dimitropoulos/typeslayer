@@ -22,7 +22,6 @@ import {
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import type { FC, JSX } from "react";
 import dimitropoulosAvatar from "../assets/dimitropoulos.png";
-import { AiMcpProgress } from "../pages/mcp";
 import { StartProgress } from "../pages/start/start";
 import { ActionBar } from "./action-bar";
 
@@ -121,7 +120,6 @@ export const NAVIGATION = [
     segment: "mcp/setup",
     title: "AI MCP Server",
     icon: <AutoAwesome />,
-    progress: <AiMcpProgress variant="icon" />,
   },
   {
     kind: "segment",

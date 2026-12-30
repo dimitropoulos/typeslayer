@@ -20,7 +20,7 @@ use crate::{
         compiler_outputs::{normalize_compiler_outputs, remove_compiler_outputs},
         pprof::{find_cpu_pprof, pprof_to_cpuprofile},
         trace_json::{TRACE_JSON_FILENAME, TraceEvent, load_trace_json},
-        types_json::{TYPES_JSON_FILENAME, TypesJsonSchema, load_types_json},
+        types_json::{TYPES_JSON_FILENAME, TypesJsonSchema, load_types_json, restore_paths},
         utils::CPU_PROFILE_FILENAME,
     },
 };
@@ -63,7 +63,7 @@ pub async fn validate_types_and_trace_async(
         load_trace_json(trace_path.clone())
     );
 
-    let types = types_res.map_err(|e| {
+    let mut types = types_res.map_err(|e| {
         format!(
             "[init_types_json] types.json validation failed: {e}\nExpected file at: {types_path:?}",
         )
@@ -73,6 +73,7 @@ pub async fn validate_types_and_trace_async(
             "[init_trace_json] trace.json validation failed: {e}\nExpected file at: {trace_path:?}",
         )
     })?;
+    restore_paths(&mut types, &trace);
     debug!(
         "[validate_types_and_trace_async] Loaded types.json ({} types) and trace.json ({} events)",
         types.len(),
@@ -83,7 +84,7 @@ pub async fn validate_types_and_trace_async(
 
 /// Has the compiler write a `types.json` and `trace.json` to the outputs directory.
 /// The second result is about whether those could be made, which isn't expected to work if the compiler failed.
-async fn run_generate_trace(
+pub async fn run_generate_trace(
     app_data: &AppData,
     process_controller: &ProcessController,
 ) -> Result<(CommandOutput, Result<(), String>), String> {
@@ -453,16 +454,16 @@ pub async fn cancel_generation(
 
 /// These run a real compiler: the one that this repository uses itself.
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::{
         app_data::{AppMode, command::PackageManager, settings::Settings},
         layercake::{LayerCake, LayerCakeInitArgs, Source},
-        utils::{CONFIG_FILENAME, tests::TempDir},
+        utils::{CONFIG_FILENAME, OUTPUTS_DIRECTORY, tests::TempDir},
     };
     use std::path::PathBuf;
 
-    fn app_data(project_root: &Path, data_dir: &Path) -> AppData {
+    pub fn app_data(project_root: &Path, data_dir: &Path) -> AppData {
         AppData {
             project_root: project_root.to_path_buf(),
             types_json: vec![],
@@ -481,6 +482,7 @@ mod tests {
             }),
             type_graph: None,
             data_dir: data_dir.to_path_buf(),
+            outputs_dir: data_dir.join(OUTPUTS_DIRECTORY),
             platform: String::new(),
             version: String::new(),
             session_id: String::new(),
@@ -508,7 +510,7 @@ mod tests {
     }
 
     /// `None` when the dependencies aren't installed
-    fn project() -> Option<TempDir> {
+    pub fn project() -> Option<TempDir> {
         let typescript = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../node_modules/typescript")
             .canonicalize()

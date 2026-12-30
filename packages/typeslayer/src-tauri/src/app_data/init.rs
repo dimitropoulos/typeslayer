@@ -12,7 +12,7 @@ use crate::{
     validate::{
         compiler_outputs::{has_compiler_outputs, load_compiler_outputs},
         trace_json::{TRACE_JSON_FILENAME, TraceEvent, load_trace_json},
-        types_json::{TYPES_JSON_FILENAME, TypesJsonSchema, load_types_json},
+        types_json::{TYPES_JSON_FILENAME, TypesJsonSchema, load_types_json, restore_paths},
         utils::CPU_PROFILE_FILENAME,
     },
 };
@@ -114,9 +114,10 @@ pub async fn init_types_and_trace(
     let trace_path = outputs_dir.join(TRACE_JSON_FILENAME);
     if types_path.exists() && trace_path.exists() {
         match tokio::try_join!(load_types_json(types_path), load_trace_json(trace_path)) {
-            Ok(outputs) => {
+            Ok((mut types, trace)) => {
                 debug!("[init_types_and_trace] loaded from {outputs_dir:?}");
-                return outputs;
+                restore_paths(&mut types, &trace);
+                return (types, trace);
             }
             Err(e) => {
                 info!("[init_types_and_trace] startup ingestion failed at {outputs_dir:?}: {e}")
@@ -127,7 +128,8 @@ pub async fn init_types_and_trace(
     // someone may have used `--generateTrace .`
     if has_compiler_outputs(project_root) {
         match load_compiler_outputs(project_root.to_path_buf()).await {
-            Ok((_, types, trace)) => {
+            Ok((_, mut types, trace)) => {
+                restore_paths(&mut types, &trace);
                 debug!("[init_types_and_trace] loaded from {project_root:?}");
                 return (types, trace);
             }

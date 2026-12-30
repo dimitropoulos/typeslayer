@@ -1,3 +1,5 @@
 # Exclude static assets from GitHub Linguist language stats
 packages/typeslayer/public/** linguist-vendored
 packages/rust-types/** linguist-vendored
+# These are compiled into the app, and that has to be the same text on Windows
+skills/** text eol=lf

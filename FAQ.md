@@ -11,6 +11,7 @@
 - [does TypeSlayer track me?](#does-typeslayer-track-me)
 - [why does the Type Graph keep moving?](#why-does-the-type-graph-keep-moving)
 - [how is testing a library different?](#how-is-testing-a-library-different)
+- [how do I use this with my AI agent?](#how-do-i-use-this-with-my-ai-agent)
 - [this is a lot. where do I start?](#this-is-a-lot-where-do-i-start)
   - [1. is there _actually_ a problem?](#1-is-there-actually-a-problem)
   - [2. is there an outlier in the Treemap?](#2-is-there-an-outlier-in-the-treemap)
@@ -130,11 +131,32 @@ playing devil's advocate: the only even-potentially sensitive information in the
 
 so if you're submitting a bug report and worried about getting in trouble with your employer, please ask first. that'd be a mondo bummer if you lost your job over trying to improve type performance, of all things.
 
+## what's in a bug report?
+
+it's a zip file, and you can make one with the little bug icon guy in the bottom left of the app, or by asking your agent. the app and your agent both tell you which files are in there before anything happens with it. it has:
+
+- what you wrote about the problem
+- the outputs that you generated (`trace.json`, `types.json`, `analyze-trace.json`, `type-graph.json`, `tsc.cpuprofile`). that includes texts that are in your types, like the ones in string literal types.
+- the `package.json` and tsconfig of your project, as they are
+- TypeSlayer's settings and version, your operating system, and where the project is on your computer
+- from the app: its log, and what you did in it so far
+- from your agent: the report that it got from TypeSlayer, which quotes some of the lines that declare your types
+
+none of your source files are in there. making one only saves it on your computer. you decide if you want to send it to me: with the feedback form in the app, through your agent, or by email.
+
+## how do I send feedback?
+
+with the speech bubble icon in the bottom left of the app, or by telling your agent "send feedback about typeslayer". what didn't work is the most useful for me.
+
+I get what you wrote, your version of TypeSlayer, and your operating system. from your agent also which agent it is, and how large your project is and how long it took to check. a bug report is only sent along if you want that, and those get deleted after 180 days. I don't store your IP address. if you'd like an answer then leave me a way to reach you.
+
 ## does TypeSlayer track me?
 
 yep! but only super anonymous data (in fact, the same data used to power the leaderboard). if that bothers you then you can turn it off with `--disable-analytics` or `TYPESLAYER_DISABLE_ANALYTICS=true` or setting `settings.disableAnalytics=true` in your `typeslayer.toml`.
 
 there's no evil empire here: it's very useful to have very basic "someone somewhere ran it at this time" diagnostics along with some some very very basic crash reporting.
+
+that's the same when your agent uses it: it follows the settings of the app. for that it's which of TypeSlayer's tools was called, by which program (like `claude-code`), how long it took, whether it worked, and how long your project took to type check. not what the agent asked about.
 
 it couldn't be more transparent: the settings page shows an example of exactly what's sent for each event individually. so, if you consider things like "the number of types in your project" to be secret (completely independent of any way to link it back to you or your project) (??????) then in this case you really can "shut that whole thing down" (as the politicians say).
 
@@ -165,6 +187,59 @@ so... to observe the real-world performance of your types, you have to make sure
 in the simplest of terms, that could mean making sure that TypeSlayer is being passed the unit tests for your library, since there is where you're actually calling your library's types.
 
 but in more broad terms, **it might be best to test your library by running TypeSlayer on a different real-world project that uses your library.** that way you can ensure you're getting an accurate picture of how your types perform in a real-world scenario (exactly like you would want to do with any other kind of performance testing).
+
+## how do I use this with my AI agent?
+
+TypeSlayer has an MCP server. your agent starts it by itself, so you only have to tell it once that it's there.
+
+Claude Code:
+
+```bash
+claude mcp add typeslayer -- npx -y typeslayer mcp
+```
+
+Codex:
+
+```bash
+codex mcp add typeslayer -- npx -y typeslayer mcp
+```
+
+Cursor (`.cursor/mcp.json`), and most others:
+
+```json
+{
+  "mcpServers": {
+    "typeslayer": {
+      "command": "npx",
+      "args": ["-y", "typeslayer", "mcp"]
+    }
+  }
+}
+```
+
+VS Code (`.vscode/mcp.json`) wants the same thing, but with `servers` instead of `mcpServers`.
+
+then ask for what you want, in your own words. for example:
+
+- "use typeslayer to bench this project and fix what makes it slow"
+- "use typeslayer to find the slowest package in this monorepo"
+- "did my last change make the types slower? check it with typeslayer"
+- "what's weird about the types in this project? ask typeslayer"
+- "use typeslayer to find out which types are instantiated the most, and where they're used"
+- "show me the type graph" (it opens the app right there)
+- "open that in the typeslayer app, I wanna see it"
+
+good to know:
+
+- it needs TypeScript 7.1 or later in your project. if you have tools that aren't ready for that (like typescript-eslint), you can [install it next to 6](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) as `@typescript/native` and TypeSlayer finds it there. if something else about your project is in the way, your agent gets told what it is and how to fix it.
+- it doesn't matter if your project has type errors. the agent also gets to see it when a "fix" adds new ones.
+- it can see what the app shows: every category of the award winners, the treemap, and the types themselves. it can also query the trace in SQL, like [Perfetto](https://perfetto.dev/docs/analysis/trace-processor) does.
+- it can open the app for you, right at what you want to see. in the type graph you can zoom in and click around.
+- it teaches your agent how to do this well: how to read types and traces, and which fixes were measured to help. clients that support [skills over MCP](https://modelcontextprotocol.io/seps/2640-skills-extension) get it as the skill `type-performance`, and the others with the tool `guide`. it's also [in the repo](./skills/type-performance/SKILL.md), if you want to read it or install it yourself.
+- it can make a [bug report](#whats-in-a-bug-report), and it can send me feedback. it shows you what it wants to send, and only sends that if you say yes.
+- the app doesn't have to be open, and it doesn't touch what you have in there.
+- on Linux it needs the same system libraries as the app (WebKitGTK), because it's the same program. it doesn't need a screen.
+- the first `npx` has to download TypeSlayer. if your agent gives up on that, run `npx -y typeslayer mcp` once yourself.
 
 ## this is a lot. where do I start?
 
@@ -212,15 +287,19 @@ if and only if you're extremely interested: hollatcha boy, `dimitropoulos` on th
 
 well lucky you, because although the `npx typeslayer` command does run a tiny postinstall script - all it does is download the TypeSlayer binary for your platform.
 
-if you don't want to run that script, you can always just run the platform-specific binary directly. you can find the download links for all platforms by [searching `@typeslayer` on npm.](https://www.npmjs.com/search?q=%40typeslayer)
+if you don't want to run that script, then don't! it works without it too, as long as your package manager installs optional dependencies.
 
-for example you can do `npx @typeslayer/linux-x64` on Linux, `npx @typeslayer/darwin-x64` on Apple Silicon, or `npx @typeslayer/win32-x64` on Windows.
+you can also always just run the platform-specific binary directly. you can find the download links for all platforms by [searching `@typeslayer` on npm.](https://www.npmjs.com/search?q=%40typeslayer)
+
+for example you can do `npx @typeslayer/linux-x64` on Linux, `npx @typeslayer/darwin-arm64` on Apple Silicon, or `npx @typeslayer/win32-x64` on Windows.
 
 ## why isn't this a CLI tool?
 
 a goal of the project is show intuitive/beautiful interactive visualizations like treemaps and force graphs, inherently not something a terminal can provide.
 
 I don't like CLI tools. I view them as a last resort, at this point in engineering history. if you're someone that stays up late into the night staring at your dotfiles from neovim... I'm happy for you. be happy for me too?
+
+if what you want is the answer and not the pictures, [ask your agent](#how-do-i-use-this-with-my-ai-agent).
 
 ## how do I use this with a monorepo?
 
@@ -232,7 +311,9 @@ that will have to change in the future for the very-simple reason that the peopl
 
 but for now, please just pick one package in your monorepo to analyze at a time.
 
-when you do, though, don't forget that you can just as easily run `tsc --generateTrace` manually on every package in your monorepo, and then gather all the traces and sort them by file size. it's almost a guarantee that the ones at the top of that list are the ones you most care about anyway.
+to find out which one, [ask your agent](#how-do-i-use-this-with-my-ai-agent). it can measure all of them for you.
+
+or do it yourself: don't forget that you can just as easily run `tsc --generateTrace` manually on every package in your monorepo, and then gather all the traces and sort them by file size. it's almost a guarantee that the ones at the top of that list are the ones you most care about anyway.
 
 ## what if I already have trace files?
 

@@ -6,7 +6,8 @@ mod tests {
     use crate::analytics::{
         event_analyze_trace_fail::*, event_analyze_trace_success::*, event_app_started_fail::*,
         event_app_started_success::*, event_generate_trace_fail::*,
-        event_generate_trace_success::*, event_type_graph_fail::*, event_type_graph_success::*,
+        event_generate_trace_success::*, event_mcp_tool_call_fail::*,
+        event_mcp_tool_call_success::*, event_type_graph_fail::*, event_type_graph_success::*,
     };
     use ts_rs::{Config, TS};
 
@@ -26,6 +27,9 @@ mod tests {
         EventGenerateTraceFail::export_all(&cfg).expect("Failed to export EventGenerateTraceFail");
         EventGenerateTraceSuccess::export_all(&cfg)
             .expect("Failed to export EventGenerateTraceSuccess");
+        EventMcpToolCallFail::export_all(&cfg).expect("Failed to export EventMcpToolCallFail");
+        EventMcpToolCallSuccess::export_all(&cfg)
+            .expect("Failed to export EventMcpToolCallSuccess");
         EventTypeGraphFail::export_all(&cfg).expect("Failed to export EventTypeGraphFail");
         EventTypeGraphSuccess::export_all(&cfg).expect("Failed to export EventTypeGraphSuccess");
 

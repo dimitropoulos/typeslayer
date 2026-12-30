@@ -1,29 +1,14 @@
-import { readFileSync } from "node:fs";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { join } from "node:path";
 import type { EventName } from "../shared/api";
+import {
+  createKv,
+  openDatabase,
+  openFeedbackDatabase,
+  toD1,
+} from "../../feedback/test/fake";
 import type { Env } from "../worker/env";
 
-/** As much of D1 as the Worker uses, on top of the SQLite that Node.js has */
-const toD1 = (db: DatabaseSync) => {
-  const prepare = (sql: string, params: SQLInputValue[] = []) => ({
-    bind: (...values: SQLInputValue[]) => prepare(sql, values),
-    first: async () => db.prepare(sql).get(...params) ?? null,
-    all: async () => ({ results: db.prepare(sql).all(...params) }),
-    run: async () => {
-      const { changes } = db.prepare(sql).run(...params);
-      return { meta: { changes: Number(changes) } };
-    },
-  });
-  return { prepare } as unknown as D1Database;
-};
-
-const open = (...migrations: string[]) => {
-  const db = new DatabaseSync(":memory:");
-  for (const path of migrations) {
-    db.exec(readFileSync(new URL(path, import.meta.url), "utf8"));
-  }
-  return db;
-};
+const open = (path: string) => openDatabase(join(import.meta.dirname, path));
 
 export interface FakeEvent {
   name: EventName;
@@ -53,6 +38,8 @@ export const createEnv = (events: FakeEvent[] = []): Env => {
   return {
     DB: toD1(db),
     PEOPLE: toD1(open("../migrations/0001_people.sql")),
+    FEEDBACK: toD1(openFeedbackDatabase()),
+    BUG_REPORTS: createKv().kv,
     ACCESS_AUDIENCE: "our-application",
   };
 };

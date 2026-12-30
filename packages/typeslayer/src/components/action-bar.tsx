@@ -94,6 +94,7 @@ export const ActionBar: FC<{ collapsed: boolean }> = ({ collapsed }) => {
         <CameraAlt />
       </IconButton>
       <BugReport />
+      <BugReport isFeedback />
       <HelpDialog />
     </Stack>
   );

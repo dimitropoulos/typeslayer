@@ -9,34 +9,46 @@ import {
   ListItemText,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from "@mui/material";
-import { Outlet, useParams } from "@tanstack/react-router";
+import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { InlineCode } from "@typeslayer/common";
 import { useEffect, useState } from "react";
 import {
   type EventName,
   type EventSummary,
   isEventName,
+  type McpTool,
 } from "../../shared/api";
 import { ButtonLink, ListItemLink } from "../components/links";
 import { PackageManagerIcon } from "../components/package-manager-icon";
 import { QueryView, useTitle } from "../components/page";
 import { PlatformIcon } from "../components/platform-detection";
 import { EVENT_KINDS } from "../event-kinds";
-import { useEvents } from "../hooks";
+import { useEventCounts, useEvents, useTool } from "../hooks";
 import { HEADER_HEIGHT } from "../layout";
-import { baseName, formatAgo, formatTime } from "../utils";
+import { baseName, formatAgo, formatNumber, formatTime } from "../utils";
 import { NotFoundPage } from "./not-found";
 
-const EventRow = ({ event }: { event: EventSummary }) => {
+const EventRow = ({
+  event,
+  tool,
+}: {
+  event: EventSummary;
+  tool: McpTool | undefined;
+}) => {
   const { id, name, timestamp, platform, packageManager, version } = event;
-  const project = event.projectRoot ? baseName(event.projectRoot) : null;
+  const project = event.projectRoot
+    ? baseName(event.projectRoot)
+    : event.sessionId;
   return (
     <ListItemLink
       to="/events/$name/$id"
       params={{ name, id: String(id) }}
+      search={tool ? { tool } : {}}
       activeOptions={{ includeSearch: false }}
       activeProps={{ selected: true }}
       sx={{ px: 1 }}
@@ -48,7 +60,9 @@ const EventRow = ({ event }: { event: EventSummary }) => {
             direction="row"
             sx={{ gap: 1, justifyContent: "space-between" }}
           >
-            <Typography noWrap>{project ?? event.sessionId}</Typography>
+            <Typography noWrap>
+              {event.tool && !tool ? `${event.tool} · ${project}` : project}
+            </Typography>
             <Typography
               variant="body2"
               color="textSecondary"
@@ -90,9 +104,68 @@ const useDebounced = (value: string) => {
   return debounced;
 };
 
-const EventList = ({ name }: { name: EventName }) => {
+const CALLS = [
+  { name: "mcp_tool_call_success", outcome: "success", label: "Worked" },
+  { name: "mcp_tool_call_fail", outcome: "fail", label: "Failed" },
+] as const;
+
+/** For tool calls, because the menu has a row for each tool instead of these two */
+const OutcomePicker = ({
+  name,
+  tool,
+}: {
+  name: EventName;
+  tool: McpTool | undefined;
+}) => {
+  const navigate = useNavigate();
+  const { data } = useEventCounts();
+  return (
+    <ToggleButtonGroup
+      exclusive
+      fullWidth
+      size="small"
+      aria-label="Outcome"
+      value={name}
+      onChange={(_event, value: EventName | null) => {
+        if (value !== null) {
+          navigate({
+            to: "/events/$name",
+            params: { name: value },
+            search: tool ? { tool } : {},
+          });
+        }
+      }}
+      sx={{ px: 2, pt: 2 }}
+    >
+      {CALLS.map(({ name: value, outcome, label }) => {
+        const count = tool
+          ? data?.tools[tool][outcome]
+          : (data?.events[value] ?? 0);
+        return (
+          <ToggleButton
+            key={value}
+            value={value}
+            sx={{ textTransform: "none", borderRadius: 0 }}
+          >
+            {data && count !== undefined
+              ? `${label} (${formatNumber(count)})`
+              : label}
+          </ToggleButton>
+        );
+      })}
+    </ToggleButtonGroup>
+  );
+};
+
+const EventList = ({
+  name,
+  tool,
+}: {
+  name: EventName;
+  tool: McpTool | undefined;
+}) => {
   const [search, setSearch] = useState("");
-  const query = useEvents(name, useDebounced(search.trim()));
+  const query = useEvents(name, useDebounced(search.trim()), tool);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
 
   return (
@@ -127,7 +200,7 @@ const EventList = ({ name }: { name: EventName }) => {
             <>
               <List aria-label="Events">
                 {events.map(event => (
-                  <EventRow key={event.id} event={event} />
+                  <EventRow key={event.id} event={event} tool={tool} />
                 ))}
               </List>
               {hasNextPage && (
@@ -154,12 +227,16 @@ const PANE_HEIGHT = `calc(100dvh - ${HEADER_HEIGHT}px)`;
 export const EventsPage = () => {
   const { name = "", id } = useParams({ strict: false });
   const isKnown = isEventName(name);
-  useTitle(isKnown ? EVENT_KINDS[name].title : "Not found");
+  const isToolCall = isKnown && EVENT_KINDS[name].page === "mcp";
+  const selectedTool = useTool();
+  const tool = isToolCall ? selectedTool : undefined;
+  useTitle(tool ?? (isKnown ? EVENT_KINDS[name].title : "Not found"));
 
   if (!isKnown) {
     return <NotFoundPage />;
   }
-  const { title, page } = EVENT_KINDS[name];
+  const { page } = EVENT_KINDS[name];
+  const title = tool ?? EVENT_KINDS[name].title;
 
   return (
     <Box sx={{ display: "flex" }}>
@@ -193,7 +270,8 @@ export const EventsPage = () => {
             Statistics
           </ButtonLink>
         </Stack>
-        <EventList key={name} name={name} />
+        {isToolCall && <OutcomePicker name={name} tool={tool} />}
+        <EventList key={`${name} ${tool}`} name={name} tool={tool} />
       </Box>
       <Box
         sx={{
@@ -206,6 +284,7 @@ export const EventsPage = () => {
           <ButtonLink
             to="/events/$name"
             params={{ name }}
+            search={tool ? { tool } : {}}
             variant="text"
             startIcon={<ArrowBack />}
             sx={{ display: { lg: "none" }, m: 1, mb: 0 }}

@@ -1,9 +1,9 @@
 pub mod constants;
 mod depth_limits;
-mod duplicate_node_modules;
+pub mod duplicate_node_modules;
 mod file_statistics;
 mod hotspots;
-mod node_module_paths;
+pub mod node_module_paths;
 mod spans;
 mod types;
 
@@ -84,6 +84,14 @@ pub fn analyze_trace(
         .map_err(|e| format!("Failed to write analyze-trace.json: {e}"))?;
 
     Ok(result)
+}
+
+/// Only the hot spots, for when the rest isn't needed
+pub fn find_hot_spots(
+    trace: &[TraceEvent],
+    options: &AnalyzeTraceOptions,
+) -> Result<Vec<HotSpot>, String> {
+    get_hotspots(&create_span_tree(create_spans(trace)?, options))
 }
 
 #[cfg(test)]

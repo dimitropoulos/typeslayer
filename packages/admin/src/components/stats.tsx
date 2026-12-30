@@ -38,6 +38,34 @@ export const StatTile = ({
   </Box>
 );
 
+/** How often each of them worked */
+export const OutcomeList = ({
+  items,
+}: {
+  items: ({ label: string; icon?: ReactNode } & Outcomes)[];
+}) =>
+  items.length === 0 ? (
+    <Typography color="textSecondary">Nothing in this time.</Typography>
+  ) : (
+    <Stack sx={{ gap: 1.5 }}>
+      {items.map(({ label, icon, success, fail }) => (
+        <Box key={label}>
+          <Stack direction="row" sx={{ gap: 1, alignItems: "center", mb: 0.5 }}>
+            {icon}
+            <Typography sx={{ flexGrow: 1 }}>{label}</Typography>
+            <Typography variant="body2" color="textSecondary">
+              {formatNumber(success)} of {formatNumber(success + fail)}
+            </Typography>
+            <Typography sx={{ minWidth: 44, textAlign: "right" }}>
+              {formatShare(success, success + fail)}
+            </Typography>
+          </Stack>
+          <OutcomeBar success={success} fail={fail} />
+        </Box>
+      ))}
+    </Stack>
+  );
+
 /** Two next to each other on a phone */
 export const StatTiles = ({ children }: { children: ReactNode }) => (
   <Box

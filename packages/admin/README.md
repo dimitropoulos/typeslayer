@@ -12,6 +12,8 @@ It's at http://localhost:1994, with the real events, which it can only read. The
 
 You need to be signed in with `cf auth login` for the events.
 
+The feedback is a local one too. To make its tables, run `pnpm --filter @typeslayer/admin migrate:feedback:local` once. The Worker that receives it is in [`packages/feedback`](../feedback/README.md).
+
 ## Deploy it
 
 Cloudflare builds this repository: a push to `main` that changes the admin site, or something it uses, deploys it. If there's something new in `migrations`, run `pnpm --filter @typeslayer/admin migrate` before you merge.
@@ -34,7 +36,7 @@ Cloudflare's bot names its previews after the branch, and that can't be changed.
 To make one yourself, push your commit and run `pnpm --filter @typeslayer/admin run preview`.
 
 - Cloudflare Access is in front of the previews too, with the same policy as the real site.
-- They show the real events.
+- They show the real events, but not the real feedback. That has a database of its own for all previews.
 - They all share one list of people, and it's not the real one. So somebody you add on the real site can't use the previews until you add them there too, and it's the same for removing.
 - If there's something new in `migrations`, run `pnpm --filter @typeslayer/admin migrate:preview` before you push.
 

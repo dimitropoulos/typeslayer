@@ -100,6 +100,11 @@ export function CustomizeFlagsDialog({
             autoFocus
             disabled={isLoading}
             slotProps={{
+              htmlInput: {
+                autoCapitalize: "off",
+                autoCorrect: "off",
+                spellCheck: false,
+              },
               inputLabel: {
                 sx: {
                   mb: 0,

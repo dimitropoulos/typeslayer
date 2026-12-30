@@ -36,6 +36,10 @@ test.each([
   ["error TS5101: Option", "Something else is wrong with the config"],
   ["FATAL ERROR: JavaScript heap out of memory", "Out of memory"],
   ["Error: Debug Failure. False", "TypeScript crashed (Debug Failure)"],
+  [
+    "Error: Debug Failure. False expression.\n    at Object.stopTracing",
+    "The tsconfig only refers to other projects",
+  ],
   ["sh: yarn: command not found", "Package manager not found"],
   ["Error: Cannot find module 'typescript'", "TypeScript isn't installed"],
   ["", "No output at all"],
