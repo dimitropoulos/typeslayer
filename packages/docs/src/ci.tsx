@@ -25,7 +25,7 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write # to comment
+  pull-requests: write # to comment, or to give it a thumbs-up
 
 jobs:
   types:
@@ -42,12 +42,55 @@ const workflowOptions = `      - uses: dimitropoulos/typeslayer@v0
         with:
           # several projects, in a monorepo
           projects: packages/api packages/web
-          # fail if type checking is more than 10% more work than on main
-          max-increase: 10%
-          # don't fail for what's on main already
-          only-new: true
-          # comment on every pull request, and not only if something changed
-          comment: always`;
+          # comment with the numbers too if everything is fine
+          comment: always
+          # only comment, and never fail
+          fail: false`;
+
+const thresholds = `[check]
+allow = ["removeSubtypes"] # limits that are fine
+only-new = true            # false: also fail for what was wrong before
+
+# how much more than on the main branch is fine
+[check.max-increase]
+instantiations = "10%"
+types = "10%"
+check-time = "50%"         # not checked if it isn't here, like memory
+
+# and how much is fine at all
+[check.max]
+instantiations = 5_000_000
+memory = 2_000             # MB
+check-time = 20            # seconds
+
+# one project can be different
+[check.projects."packages/legacy"]
+max-increase.instantiations = "25%"`;
+
+/** Links to it are in the comments on pull requests, so its id has to stay the same */
+const Thresholds = () => (
+  <Section title="thresholds" id="thresholds">
+    <Typography>
+      you don't need any settings. without them, a pull request can add up to
+      10% to the instantiations and the types, and it's fine if the compiler
+      gave up on something before already. to change that, put this file in your
+      repository. everything in it is optional, and it works in every CI and on
+      your own computer:
+    </Typography>
+    <Code lang="toml" title="typeslayer.toml" value={thresholds} />
+    <Typography>
+      instantiations are how often the compiler filled in a generic type.
+      they're always the same for the same code, so a busy CI machine can't make
+      it fail. the time and the memory depend on the computer, so give those
+      some room. an increase that nobody would notice doesn't count, no matter
+      how many percent it is.
+    </Typography>
+    <Typography>
+      if a pull request is worth more than that, then change the file in that
+      same pull request. so it's a decision, and everybody can see who made it.
+    </Typography>
+  </Section>
+);
 
 export const CiGitHub = () => (
   <Stack sx={{ gap: 2 }}>
@@ -56,9 +99,12 @@ export const CiGitHub = () => (
     </Typography>
     <Code lang="yaml" title=".github/workflows/types.yml" value={workflow} />
     <Typography>
-      it fails if the compiler gave up on something, and shows where in the pull
-      request. if type checking became a lot more or less work, then it comments
-      with what changed and which files and packages the types are from.
+      if everything is within{" "}
+      <DocLink id="ci#thresholds">your thresholds</DocLink>, then the pull
+      request gets a 👍 and that's it. if something isn't, then the 👍 goes away
+      and there's a comment: what's wrong, where it is, how to fix it, and a
+      prompt that you can give to your agent. once it's fixed, the comment goes
+      away too.
     </Typography>
     <GitHubComment />
     <Section title="more options">
@@ -67,8 +113,8 @@ export const CiGitHub = () => (
     <Typography>
       the first pull request has nothing to compare with. that starts once the
       workflow has run on the main branch. a pull request from a fork gets no
-      comment, because GitHub doesn't allow that, but the same report is in the
-      summary of the job.
+      comment and no 👍, because GitHub doesn't allow that, but the same report
+      is in the summary of the job.
     </Typography>
   </Stack>
 );
@@ -76,8 +122,7 @@ export const CiGitHub = () => (
 const gitlab = `include:
   - remote: https://raw.githubusercontent.com/dimitropoulos/typeslayer/v0/ci/gitlab/templates/typeslayer.yml
     inputs:
-      install: npm ci
-      options: "--only-new --max-increase 10%"`;
+      install: npm ci`;
 
 export const CiGitLab = () => (
   <Stack sx={{ gap: 2 }}>
@@ -89,10 +134,11 @@ export const CiGitLab = () => (
       Quality.
     </Typography>
     <Typography>
-      it can comment too. GitLab doesn't let a job do that by itself, so make an
-      access token with the scope <InlineCode>api</InlineCode>, and save it as
-      the CI/CD variable <InlineCode>TYPESLAYER_GITLAB_TOKEN</InlineCode>. mask
-      it, but don't protect it, or merge requests can't use it.
+      it can give a 👍 too, or comment with what's wrong and how to fix it.
+      GitLab doesn't let a job do that by itself, so make an access token with
+      the scope <InlineCode>api</InlineCode>, and save it as the CI/CD variable{" "}
+      <InlineCode>TYPESLAYER_GITLAB_TOKEN</InlineCode>. mask it, but don't
+      protect it, or merge requests can't use it.
     </Typography>
   </Stack>
 );
@@ -132,14 +178,11 @@ export const CiPackageJson = () => (
       <Code
         disableSyntaxHighlighting
         value={`typeslayer-cli check --save typeslayer-baseline.json
-typeslayer-cli check --baseline typeslayer-baseline.json --only-new --max-increase 10%`}
+typeslayer-cli check --baseline typeslayer-baseline.json`}
       />
       <Typography>
-        the increase is about instantiations, which are how often the compiler
-        filled in a generic type. they're always the same for the same code, so
-        a busy CI machine can't make it fail. <InlineCode>types=10%</InlineCode>
-        , <InlineCode>memory=10%</InlineCode> and{" "}
-        <InlineCode>check-time=30%</InlineCode> work too.
+        it only fails for what's new, or for more than{" "}
+        <DocLink id="ci#thresholds">your thresholds</DocLink>.
       </Typography>
       <Typography>
         <InlineCode>typeslayer-cli check --help</InlineCode> has everything, and
@@ -218,26 +261,26 @@ export const ci: Doc = {
     <Text>
       <CiIntroduction />
       <Definition term={<DocLink id="ci-github">on GitHub</DocLink>}>
-        an action that comments on pull requests
+        an action that gives a 👍, or comments with what to fix
       </Definition>
       <Definition term={<DocLink id="ci-gitlab">on GitLab</DocLink>}>
-        a template that shows it in the merge request
+        a template that does the same for merge requests
       </Definition>
       <Definition term={<DocLink id="ci-package-json">anywhere else</DocLink>}>
         a command for your package.json, or any other CI
       </Definition>
+      <Thresholds />
       <Section title="what it fails for">
         <CiLimits />
       </Section>
       <Section title="if you're responsible for more than one team" id="teams">
         <Typography>
-          start with <InlineCode>--only-new</InlineCode>. it accepts what's
-          there already, so nobody has to stop what they're doing, and it makes
-          sure that it doesn't get worse. then add a{" "}
-          <InlineCode>--max-increase</InlineCode>, so that a pull request that
-          makes type checking much slower for everybody is a decision and not an
-          accident. nothing leaves your CI: it's one command, and it doesn't
-          send analytics.
+          it accepts what's there already, so nobody has to stop what they're
+          doing, and it makes sure that it doesn't get worse. a pull request
+          that makes type checking much slower for everybody is a decision then,
+          and not an accident. to try it without stopping anybody, use{" "}
+          <InlineCode>fail: false</InlineCode>. nothing leaves your CI: it's one
+          command, and it doesn't send analytics.
         </Typography>
       </Section>
     </Text>
@@ -249,7 +292,7 @@ export const ciGitHub: Doc = {
   title: "how do I use it on GitHub?",
   name: "GitHub",
   summary:
-    "a GitHub action that fails when TypeScript gives up on a type, and comments on the pull request with what got slower.",
+    "a GitHub action that gives a thumbs-up if the types are fine, and comments with what's wrong and how to fix it if they aren't.",
   body: <CiGitHub />,
 };
 
@@ -258,7 +301,7 @@ export const ciGitLab: Doc = {
   title: "how do I use it on GitLab?",
   name: "GitLab",
   summary:
-    "a GitLab template that shows hidden TypeScript limits and slower type checking right in the merge request.",
+    "a GitLab template that gives a thumbs-up if the types are fine, and says what's wrong right in the merge request if they aren't.",
   body: <CiGitLab />,
 };
 

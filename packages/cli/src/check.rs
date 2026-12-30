@@ -2,10 +2,11 @@ use crate::{
     annotations,
     ci::{Links, repository_root},
     comment::{Conversation, Outcome},
-    compare::{Comparison, MaxIncrease, compare, parse_percent},
+    compare::{Comparison, Max, MaxIncrease, compare},
     markdown::Report,
     on_stage, open_session, print, print_json,
     results::{Checked, Hit, Results, kind_of, name_of, write_file},
+    thresholds::{Configuration, Thresholds},
 };
 use clap::{Args, ValueEnum, builder::PossibleValuesParser};
 use std::{
@@ -13,6 +14,7 @@ use std::{
     fmt::Write,
     path::{Path, PathBuf},
     process::ExitCode,
+    sync::OnceLock,
 };
 use typeslayer_core::{
     analyze_trace::{
@@ -49,12 +51,13 @@ pub struct CheckArguments {
     /// Compare with the results in this file. It's fine if it isn't there yet
     #[arg(long, value_name = "FILE", help_heading = "Compare")]
     baseline: Option<PathBuf>,
-    /// Only fail for limits that aren't in the baseline
+    /// Whether it's fine if something is in the baseline too [default: true]
     ///
     /// If there's no baseline yet then nothing is new, so the first time it only says what's there.
-    #[arg(long, requires = "baseline", help_heading = "Compare")]
-    only_new: bool,
-    /// Fail if type checking needs this much more than in the baseline, like `10%` or `types=10%`
+    #[arg(long, value_name = "BOOL", num_args = 0..=1, require_equals = true, default_missing_value = "true", requires = "baseline", help_heading = "Compare")]
+    only_new: Option<bool>,
+    /// Fail if type checking needs this much more than in the baseline, like `20%` or `types=20%`
+    /// [default: 10% for instantiations and types]
     ///
     /// Without a name it's about the instantiations, which are how often the compiler filled in a generic type. They're the
     /// best measure of how much work it is, and always the same for the same code. The others are `types`, `memory` and
@@ -68,19 +71,27 @@ pub struct CheckArguments {
         help_heading = "Compare"
     )]
     max_increase: Vec<MaxIncrease>,
+    /// Fail if it's ever more than this, like `instantiations=5000000`
+    ///
+    /// For `memory` it's in MB, and for `check-time` in seconds. It's fine if it was more than that in the baseline already,
+    /// and isn't more now.
+    #[arg(
+        long,
+        value_name = "METRIC=NUMBER",
+        conflicts_with = "trace",
+        help_heading = "Compare"
+    )]
+    max: Vec<Max>,
 
     /// Write a report for people in this file
     #[arg(long, value_name = "FILE", help_heading = "Report")]
     markdown: Option<PathBuf>,
-    /// Comment on the pull request or merge request that this runs for, and update that comment the next time
+    /// Give the pull request or merge request that this runs for a thumbs-up, or comment if something is wrong
     ///
-    /// With `changes` there's only a new comment if a limit was hit, if something was fixed, or if type checking is a lot
-    /// more or less work than in the baseline. It doesn't fail if it can't comment.
-    #[arg(long, value_name = "WHEN", num_args = 0..=1, require_equals = true, default_missing_value = "changes", help_heading = "Report")]
+    /// If it's fixed later, then the comment goes away and there's a thumbs-up again. With `always`, there's a comment with
+    /// the numbers also if everything is fine. It doesn't fail if it can't do that.
+    #[arg(long, value_name = "WHEN", num_args = 0..=1, require_equals = true, default_missing_value = "problems", help_heading = "Report")]
     comment: Option<When>,
-    /// What's a lot, for `--comment`
-    #[arg(long, value_name = "PERCENT", default_value = "5%", value_parser = parse_percent, help_heading = "Report")]
-    comment_above: f64,
     /// Show the problems next to the code on GitHub
     #[arg(long, help_heading = "Report")]
     annotate: bool,
@@ -91,16 +102,17 @@ pub struct CheckArguments {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum When {
-    Changes,
+    Problems,
     Always,
 }
 
 fn limit_names() -> Vec<&'static str> {
-    // it's needed until the end of the program, and there are only a few
-    DepthLimitKind::all()
-        .iter()
-        .map(|kind| &*name_of(*kind).leak())
-        .collect()
+    static NAMES: OnceLock<Vec<String>> = OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        let kinds = DepthLimitKind::all();
+        kinds.iter().map(|kind| name_of(*kind)).collect()
+    });
+    names.iter().map(String::as_str).collect()
 }
 
 /// The first one is what the compiler does with every recursive type: it assumes that they're the same from some depth on. A
@@ -113,12 +125,12 @@ fn is_normal(kind: DepthLimitKind) -> bool {
 }
 
 impl Checked {
-    fn new(result: AnalyzeTraceResult, arguments: &CheckArguments, paths: &Paths) -> Self {
+    fn new(result: AnalyzeTraceResult, thresholds: &Thresholds, paths: &Paths) -> Self {
         let mut limits: Vec<Hit> = Vec::new();
         for (kind, hits) in result.depth_limits {
             let limit = name_of(kind);
             let allowed =
-                arguments.allow.contains(&limit) || (is_normal(kind) && !arguments.strict);
+                thresholds.allow.contains(&limit) || (is_normal(kind) && !thresholds.strict);
             for hit in hits {
                 let path = hit.path.as_deref().map(|path| paths.show(path));
                 // the worst one is the first one
@@ -248,7 +260,39 @@ fn describe_comparison(comparison: &Comparison) -> String {
         }
         out.push('\n');
     }
+    for too_much in &comparison.too_much {
+        let metric = too_much.metric;
+        let _ = writeln!(
+            out,
+            "\n{}: {}. That's too much, the most is {}",
+            metric.title(),
+            metric.show(too_much.value),
+            metric.show(too_much.max)
+        );
+    }
     out
+}
+
+impl CheckArguments {
+    /// The options count more than the file
+    fn thresholds(
+        &self,
+        configuration: &Configuration,
+        tsconfig: Option<&Path>,
+    ) -> Result<Thresholds, String> {
+        let mut thresholds = configuration.of(tsconfig, &limit_names())?;
+        thresholds.allow.extend_from_slice(&self.allow);
+        thresholds.strict |= self.strict;
+        thresholds.only_new =
+            self.only_new.unwrap_or(thresholds.only_new) && self.baseline.is_some();
+        for max in &self.max_increase {
+            thresholds.set_max_increase(*max);
+        }
+        for max in &self.max {
+            thresholds.set_max(*max);
+        }
+        Ok(thresholds)
+    }
 }
 
 /// Runs the compiler for all of these, and for the ones that they refer to
@@ -256,7 +300,8 @@ async fn check_projects(
     arguments: &CheckArguments,
     session: &typeslayer_core::mcp::session::Session,
     options: &AnalyzeTraceOptions,
-) -> Result<Vec<Checked>, String> {
+    configuration: &Configuration,
+) -> Result<Vec<(Checked, Thresholds)>, String> {
     let paths = session.paths();
     let mut waiting = Vec::new();
     let mut visited: HashSet<Project> = HashSet::new();
@@ -286,7 +331,8 @@ async fn check_projects(
         }
         if metrics.files > 0 {
             let (result, origins) = analyze_with_origins(outputs.path(), options)?;
-            checked.push(Checked {
+            let thresholds = arguments.thresholds(configuration, Some(&project.tsconfig))?;
+            let found = Checked {
                 tsconfig: Some(paths.show(&project.tsconfig.to_string_lossy())),
                 type_errors: Some(errors.len()),
                 metrics: Some(metrics),
@@ -294,8 +340,9 @@ async fn check_projects(
                     .into_iter()
                     .map(|(origin, types)| (paths.show(&origin), types))
                     .collect(),
-                ..Checked::new(result, arguments, &paths)
-            });
+                ..Checked::new(result, &thresholds, &paths)
+            };
+            checked.push((found, thresholds));
         }
     }
     if checked.is_empty() {
@@ -304,16 +351,13 @@ async fn check_projects(
     Ok(checked)
 }
 
-async fn comment(about: &str, report: &str, is_worth_it: bool) -> String {
-    let outcome = match Conversation::from_environment() {
-        Ok(Some(conversation)) => conversation.put(about, report, is_worth_it).await,
-        Ok(None) => return "There's no pull request to comment on.".to_string(),
-        Err(e) => Err(e),
-    };
+fn explain(outcome: Result<Outcome, String>) -> String {
     match outcome {
-        Ok(Outcome::Added) => "Commented on the pull request.".to_string(),
-        Ok(Outcome::Updated) => "Updated the comment on the pull request.".to_string(),
-        Ok(Outcome::NotNeeded) => "Nothing changed that's worth a comment.".to_string(),
+        Ok(Outcome::ThumbsUp) => "Gave the pull request a thumbs-up.".to_string(),
+        Ok(Outcome::Commented) => "Commented on the pull request.".to_string(),
+        Ok(Outcome::OthersFailed) => {
+            "Another check of TypeSlayer has a problem with this pull request, so there's no thumbs-up.".to_string()
+        }
         // it's about the types, and those were checked
         Err(e) => e,
     }
@@ -322,10 +366,30 @@ async fn comment(about: &str, report: &str, is_worth_it: bool) -> String {
 /// 1 if there's something wrong with the project
 pub async fn run(arguments: CheckArguments) -> Result<ExitCode, String> {
     let session = open_session().await?;
+    let configuration = Configuration::find(&session.working_directory, &limit_names())?;
     let options = AnalyzeTraceOptions {
         expand_types: false,
         ..AnalyzeTraceOptions::default()
     };
+    let conversation = arguments
+        .comment
+        .and_then(|_| match Conversation::from_environment() {
+            Ok(Some(conversation)) => Some(conversation),
+            Ok(None) => {
+                eprintln!("There's no pull request to comment on.");
+                None
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                None
+            }
+        });
+    // the one that's there is about what the pull request was before, and maybe this can't be checked at all
+    if let Some(conversation) = &conversation
+        && let Err(e) = conversation.withdraw_thumbs_up().await
+    {
+        eprintln!("{e}");
+    }
     // before anything that takes long, and before `--save` can replace it
     let baseline = arguments.baseline.as_deref().and_then(|path| {
         Results::read(path)
@@ -334,30 +398,20 @@ pub async fn run(arguments: CheckArguments) -> Result<ExitCode, String> {
     });
 
     let checked = match &arguments.trace {
-        Some(directory) => vec![Checked::new(
-            analyze(directory, &options)?,
-            &arguments,
-            &session.paths(),
-        )],
-        None => check_projects(&arguments, &session, &options).await?,
+        Some(directory) => {
+            let thresholds = arguments.thresholds(&configuration, None)?;
+            let result = analyze(directory, &options)?;
+            vec![(
+                Checked::new(result, &thresholds, &session.paths()),
+                thresholds,
+            )]
+        }
+        None => check_projects(&arguments, &session, &options, &configuration).await?,
     };
     let mut projects: Vec<(Checked, Comparison)> = checked
         .into_iter()
-        .map(|mut checked| {
-            let Some(baseline) = &baseline else {
-                if arguments.only_new {
-                    for hit in &mut checked.limits {
-                        hit.fails = false;
-                    }
-                }
-                return (checked, Comparison::default());
-            };
-            let comparison = compare(&mut checked, baseline, &arguments.max_increase);
-            if arguments.only_new {
-                for hit in &mut checked.limits {
-                    hit.fails &= hit.new == Some(true);
-                }
-            }
+        .map(|(mut checked, thresholds)| {
+            let comparison = compare(&mut checked, baseline.as_ref(), &thresholds);
             (checked, comparison)
         })
         .collect();
@@ -371,27 +425,26 @@ pub async fn run(arguments: CheckArguments) -> Result<ExitCode, String> {
         .working_directory
         .strip_prefix(&root)
         .unwrap_or(Path::new(""));
-    if arguments.markdown.is_some() || arguments.comment.is_some() {
+    if arguments.markdown.is_some() || conversation.is_some() {
         let report = Report {
             projects: &projects,
             has_baseline: baseline.is_some(),
             links: &Links::from_environment(),
             directory,
-        }
-        .write();
+        };
+        let text = report.write();
         if let Some(path) = &arguments.markdown {
-            write_file(path, &report)?;
+            write_file(path, &text)?;
         }
-        if let Some(when) = arguments.comment {
-            let is_worth_it = when == When::Always
-                || fails
-                || projects.iter().any(|(_, comparison)| {
-                    !comparison.resolved.is_empty()
-                        || comparison.changed_by(arguments.comment_above)
-                });
+        if let Some(conversation) = conversation {
             // so that several of these can be about the same pull request
             let about = format!("{} {}", directory.display(), arguments.projects.join(" "));
-            eprintln!("{}", comment(&about, &report, is_worth_it).await);
+            let is_fine = report.is_fine();
+            let text = (!is_fine || arguments.comment == Some(When::Always)).then_some(&*text);
+            eprintln!(
+                "{}",
+                explain(conversation.settle(&about, text, is_fine).await)
+            );
         }
     }
     if let Some(path) = &arguments.code_quality {

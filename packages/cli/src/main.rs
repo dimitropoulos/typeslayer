@@ -7,6 +7,7 @@ mod comment;
 mod compare;
 mod markdown;
 mod results;
+mod thresholds;
 mod wording;
 
 use check::CheckArguments;

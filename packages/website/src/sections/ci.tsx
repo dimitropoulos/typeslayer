@@ -90,9 +90,10 @@ export type Routes = Paths<"home">;`}
         <Subheading id="ci-can-stop-it">and now CI can stop it</Subheading>
         <Typography>
           TypeSlayer sees every type that the compiler gave up on, no matter
-          what's written above it. so let your CI fail for that, and for pull
-          requests that make type checking slower for everyone. it says so right
-          where people look anyway:
+          what's written above it, and it knows how much work every pull request
+          adds. if that's within your thresholds, then you only get a 👍. if it
+          isn't, then it says what's wrong, where, and how to fix it, with a
+          prompt for your agent:
         </Typography>
       </Stack>
       <Box sx={{ maxWidth: 920 }}>
@@ -104,10 +105,16 @@ export type Routes = Paths<"home">;`}
           <Code
             lang="yaml"
             title=".github/workflows/types.yml"
-            value={`- uses: dimitropoulos/typeslayer@v0
-  with:
-    max-increase: 10%
-    only-new: true`}
+            value="- uses: dimitropoulos/typeslayer@v0"
+          />
+          <Typography>
+            up to 10% more is fine, unless you say something else:
+          </Typography>
+          <Code
+            lang="toml"
+            title="typeslayer.toml"
+            value={`[check.max-increase]
+instantiations = "5%"`}
           />
           <Stack direction="row" sx={{ gap: 2, flexWrap: "wrap" }}>
             <Button component="a" href="/docs/ci-github" variant="contained">

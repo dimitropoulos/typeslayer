@@ -81,7 +81,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: write # to comment
+      pull-requests: write # to comment, or to give it a thumbs-up
     env:
       PROJECTS: packages/admin packages/typeslayer packages/validate packages/website
 
@@ -141,5 +141,3 @@ jobs:
         with:
           projects: ${{ env.PROJECTS }}
           baseline: ${{ github.event_name == 'pull_request' && format('{0}/before.json', runner.temp) || '' }}
-          max-increase: 25%
-          comment: always

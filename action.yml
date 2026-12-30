@@ -1,5 +1,5 @@
 name: TypeSlayer
-description: Fail when TypeScript gives up on a type and nobody notices, and see in the pull request if type checking gets slower
+description: A thumbs-up on pull requests that keep your types fast, and a comment with what to fix on the others
 author: Dimitri Mitropoulos
 branding:
   icon: zap
@@ -17,24 +17,24 @@ inputs:
     default: ""
   strict:
     description: Also fail for the limits that are a normal part of comparing types
-    default: "false"
+    default: ""
   only-new:
-    description: Only fail for limits that the baseline doesn't have
-    default: "false"
+    description: Whether it's fine if something was wrong before too. That's the default, and `false` fails for everything
+    default: ""
   max-increase:
-    description: Fail if type checking needs this much more than in the baseline, like `10%`. Several with a name, separated by spaces or lines, like `types=10%`
+    description: Fail if type checking needs this much more than in the baseline, like `20%`. Several with a name, separated by spaces or lines, like `types=20%`. By default it's what's in `typeslayer.toml`, and 10% if there isn't one
     default: ""
   baseline:
     description: A file that `typeslayer-cli check --save` made. By default it's what this action saved when it last ran on the branch that the pull request is for
     default: ""
   comment:
-    description: "When to comment on the pull request: `changes`, `always` or `never`"
-    default: changes
-  comment-above:
-    description: For `changes`, how much more or less work type checking has to be
-    default: 5%
+    description: "`problems` gives the pull request a thumbs-up if everything is fine, and comments if it isn't. `always` comments with the numbers too if everything is fine. `never` does neither"
+    default: problems
+  fail:
+    description: Whether this step fails if something is wrong. With `false` it only comments
+    default: "true"
   token:
-    description: To comment with. It needs the permission `pull-requests write`
+    description: To comment and give a thumbs-up with. It needs the permission `pull-requests write`
     default: ${{ github.token }}
   version:
     description: The version of `@typeslayer/cli`. By default it's the same as the one of this action
@@ -116,7 +116,6 @@ runs:
         ONLY_NEW: ${{ inputs.only-new }}
         MAX_INCREASE: ${{ inputs.max-increase }}
         COMMENT: ${{ inputs.comment }}
-        COMMENT_ABOVE: ${{ inputs.comment-above }}
       run: |
         set -f # `*` in an input isn't about files
         arguments=(--save "$RESULTS" --markdown "$REPORT" --annotate)
@@ -124,8 +123,8 @@ runs:
         for limit in $ALLOW; do arguments+=(--allow "$limit"); done
         for max in $MAX_INCREASE; do arguments+=(--max-increase "$max"); done
         if [ "$STRICT" = true ]; then arguments+=(--strict); fi
-        if [ "$ONLY_NEW" = true ]; then arguments+=(--only-new); fi
-        if [ "$COMMENT" != never ]; then arguments+=("--comment=$COMMENT" --comment-above "$COMMENT_ABOVE"); fi
+        if [ -n "$ONLY_NEW" ]; then arguments+=("--only-new=$ONLY_NEW"); fi
+        if [ "$COMMENT" != never ]; then arguments+=("--comment=$COMMENT"); fi
 
         code=0
         "$CLI" check "${arguments[@]}" -- $PROJECTS || code=$?
@@ -146,4 +145,6 @@ runs:
       shell: bash
       env:
         CODE: ${{ steps.check.outputs.code }}
-      run: exit "$CODE"
+        FAIL: ${{ inputs.fail }}
+      # 2 is that it couldn't be checked, so nobody knows if something is wrong
+      run: if [ "$CODE" = 1 ] && [ "$FAIL" = false ]; then exit 0; else exit "$CODE"; fi

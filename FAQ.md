@@ -314,7 +314,7 @@ without the script, the binary has to come from an optional dependency, so don't
 
 ## can it check my types in CI?
 
-yep. it fails if someone hides a limit of the compiler behind a `@ts-expect-error` (the compiler still does all that work, you just don't hear about it), and it can comment on pull requests that make type checking slower.
+yep. it fails if someone hides a limit of the compiler behind a `@ts-expect-error` (the compiler still does all that work, you just don't hear about it), and it comments on pull requests that make type checking a lot slower, with how to fix it and a prompt for your agent. the others get a 👍. what's too much is [up to you](./packages/cli/README.md#thresholds).
 
 there's [an action for GitHub, a template for GitLab, and a command for everything else](./packages/cli/README.md#in-ci-check).
 

@@ -2,7 +2,7 @@
 
 use crate::ci::{github_event, variable};
 use reqwest::{Client, Method, RequestBuilder, Response};
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::json;
 use std::time::Duration;
 
@@ -30,20 +30,42 @@ pub struct Conversation {
     comments: String,
     /// Where one of them is
     comment: String,
+    /// Where the thumbs-up is
+    reactions: String,
+    /// Who this is, for GitLab
+    user: String,
 }
 
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
-    Added,
-    Updated,
-    /// There isn't one, and there's nothing to say
-    NotNeeded,
+    ThumbsUp,
+    Commented,
+    /// This is fine, and something else about the same pull request isn't
+    OthersFailed,
 }
+
+/// Every comment starts with this, so that it can be found again. After it there's what it's about.
+const MARKER: &str = "<!-- typeslayer ";
+/// And this is in the ones that say that something is wrong.
+const PROBLEM: &str = "<!-- problem -->";
 
 #[derive(Deserialize)]
 struct Comment {
     id: u64,
     body: Option<String>,
+}
+
+/// GitLab calls it an award
+#[derive(Deserialize)]
+struct Reaction {
+    id: u64,
+    name: Option<String>,
+    user: Option<User>,
+}
+
+#[derive(Deserialize)]
+struct User {
+    id: u64,
 }
 
 impl Conversation {
@@ -61,6 +83,8 @@ impl Conversation {
                 token: variable("GITHUB_TOKEN").ok_or("To comment on the pull request, set GITHUB_TOKEN to `${{ github.token }}`, and give the job the permission `pull-requests: write`.")?,
                 comments: format!("{issues}/{number}/comments"),
                 comment: format!("{issues}/comments"),
+                reactions: format!("{issues}/{number}/reactions"),
+                user: String::new(),
             }));
         }
         if let (Some(api), Some(project), Some(request)) = (
@@ -68,12 +92,15 @@ impl Conversation {
             variable("CI_PROJECT_ID"),
             variable("CI_MERGE_REQUEST_IID"),
         ) {
-            let notes = format!("{api}/projects/{project}/merge_requests/{request}/notes");
+            let request = format!("{api}/projects/{project}/merge_requests/{request}");
+            let notes = format!("{request}/notes");
             return Ok(Some(Self {
                 host: Host::GitLab,
                 token: variable("TYPESLAYER_GITLAB_TOKEN").ok_or("To comment on the merge request, set the CI/CD variable TYPESLAYER_GITLAB_TOKEN to an access token with the scope `api`. The token of the job can't do that.")?,
                 comments: notes.clone(),
                 comment: notes,
+                reactions: format!("{request}/award_emoji"),
+                user: format!("{api}/user"),
             }));
         }
         Ok(None)
@@ -105,10 +132,10 @@ impl Conversation {
         match (status, &self.host) {
             (200..300, _) => Ok(response),
             (401 | 403 | 404, Host::GitHub) => Err(format!(
-                "GitHub didn't allow the comment ({status}). The job needs the permission `pull-requests: write`, and a pull request from a fork never has it."
+                "GitHub didn't allow a comment or a thumbs-up ({status}). The job needs the permission `pull-requests: write`, and a pull request from a fork never has it."
             )),
             (401 | 403 | 404, Host::GitLab) => Err(format!(
-                "GitLab didn't allow the comment ({status}). TYPESLAYER_GITLAB_TOKEN needs the scope `api` and at least the role Reporter. If it's a protected variable, then it's only there on protected branches."
+                "GitLab didn't allow a comment or a thumbs-up ({status}). TYPESLAYER_GITLAB_TOKEN needs the scope `api` and at least the role Reporter. If it's a protected variable, then it's only there on protected branches."
             )),
             _ => Err(format!(
                 "Could not comment, the server answered with {status}."
@@ -116,51 +143,132 @@ impl Conversation {
         }
     }
 
-    async fn find(&self, marker: &str) -> Result<Option<u64>, String> {
+    async fn read<T: DeserializeOwned>(&self, url: &str) -> Result<T, String> {
+        let response = self.send(self.request(Method::GET, url)).await?;
+        response
+            .json()
+            .await
+            .map_err(|_| "Could not read what's on the pull request.".to_string())
+    }
+
+    async fn delete(&self, url: &str) -> Result<(), String> {
+        self.send(self.request(Method::DELETE, url)).await?;
+        Ok(())
+    }
+
+    /// The ones that TypeSlayer made, for all jobs
+    async fn ours(&self) -> Result<Vec<(u64, String)>, String> {
         const PER_PAGE: usize = 100;
         const MAX_PAGES: usize = 30;
+        let mut ours = Vec::new();
         for page in 1..=MAX_PAGES {
             let url = format!("{}?per_page={PER_PAGE}&page={page}", self.comments);
-            let response = self.send(self.request(Method::GET, &url)).await?;
-            let comments: Vec<Comment> = response
-                .json()
-                .await
-                .map_err(|_| "Could not read the comments.".to_string())?;
+            let comments: Vec<Comment> = self.read(&url).await?;
             let is_last = comments.len() < PER_PAGE;
-            let ours = |comment: &Comment| {
-                let body = comment.body.as_deref();
-                body.is_some_and(|body| body.starts_with(marker))
-            };
-            if let Some(comment) = comments.into_iter().find(ours) {
-                return Ok(Some(comment.id));
-            }
+            ours.extend(comments.into_iter().filter_map(|comment| {
+                let body = comment.body.filter(|body| body.starts_with(MARKER))?;
+                Some((comment.id, body))
+            }));
             if is_last {
                 break;
             }
         }
-        Ok(None)
+        Ok(ours)
     }
 
-    /// `about` is what tells it apart from the reports of other jobs. A new comment is only made if it's `worth_it`, but one
-    /// that's there already has to be right.
-    pub async fn put(&self, about: &str, report: &str, worth_it: bool) -> Result<Outcome, String> {
-        let marker = format!("<!-- typeslayer {} -->", fingerprint(about));
-        let body = json!({ "body": format!("{marker}\n{report}") });
-        if let Some(id) = self.find(&marker).await? {
-            let method = match self.host {
-                Host::GitHub => Method::PATCH,
-                Host::GitLab => Method::PUT,
-            };
-            let url = format!("{}/{id}", self.comment);
-            self.send(self.request(method, &url).json(&body)).await?;
-            return Ok(Outcome::Updated);
+    /// Only our own one, and not those of people
+    async fn thumbs_up(&self) -> Result<Option<u64>, String> {
+        match self.host {
+            Host::GitHub => {
+                let url = format!("{}?content=%2B1&per_page=1", self.reactions);
+                let reactions: Vec<Reaction> = self.read(&url).await?;
+                if reactions.is_empty() {
+                    return Ok(None);
+                }
+                // The token of a job can't find out who it is. But if it has one already, then adding it again returns that one
+                Ok(Some(self.add_thumbs_up().await?))
+            }
+            Host::GitLab => {
+                let me: User = self.read(&self.user).await?;
+                let url = format!("{}?per_page=100", self.reactions);
+                let reactions: Vec<Reaction> = self.read(&url).await?;
+                let mine = reactions.into_iter().find(|reaction| {
+                    reaction.name.as_deref() == Some("thumbsup")
+                        && reaction.user.as_ref().is_some_and(|user| user.id == me.id)
+                });
+                Ok(mine.map(|reaction| reaction.id))
+            }
         }
-        if !worth_it {
-            return Ok(Outcome::NotNeeded);
+    }
+
+    async fn add_thumbs_up(&self) -> Result<u64, String> {
+        let body = match self.host {
+            Host::GitHub => json!({ "content": "+1" }),
+            Host::GitLab => json!({ "name": "thumbsup" }),
+        };
+        let request = self.request(Method::POST, &self.reactions).json(&body);
+        let reaction: Reaction = self
+            .send(request)
+            .await?
+            .json()
+            .await
+            .map_err(|_| "Could not give it a thumbs-up.".to_string())?;
+        Ok(reaction.id)
+    }
+
+    pub async fn withdraw_thumbs_up(&self) -> Result<(), String> {
+        match self.thumbs_up().await? {
+            Some(id) => self.delete(&format!("{}/{id}", self.reactions)).await,
+            None => Ok(()),
         }
-        self.send(self.request(Method::POST, &self.comments).json(&body))
-            .await?;
-        Ok(Outcome::Added)
+    }
+
+    /// Makes the pull request look like what was found: there's a thumbs-up, or a comment with what's wrong. `about` is what
+    /// tells it apart from other jobs. If one of those has a problem, then there's no thumbs-up either.
+    pub async fn settle(
+        &self,
+        about: &str,
+        report: Option<&str>,
+        is_fine: bool,
+    ) -> Result<Outcome, String> {
+        let marker = format!("{MARKER}{} -->", fingerprint(about));
+        let comments = self.ours().await?;
+        let mine = comments
+            .iter()
+            .find(|(_, body)| body.starts_with(&marker))
+            .map(|(id, _)| format!("{}/{id}", self.comment));
+        match (report, mine) {
+            (Some(report), mine) => {
+                let problem = if is_fine { "" } else { PROBLEM };
+                let body = json!({ "body": format!("{marker}{problem}\n{report}") });
+                let request = match (mine, &self.host) {
+                    (None, _) => self.request(Method::POST, &self.comments),
+                    (Some(url), Host::GitHub) => self.request(Method::PATCH, &url),
+                    (Some(url), Host::GitLab) => self.request(Method::PUT, &url),
+                };
+                self.send(request.json(&body)).await?;
+            }
+            (None, Some(url)) => self.delete(&url).await?,
+            (None, None) => {}
+        }
+        if !is_fine {
+            self.withdraw_thumbs_up().await?;
+            return Ok(Outcome::Commented);
+        }
+        // Another job can be at the same point right now. It comments first and then looks for a thumbs-up, and this is the
+        // other way around, so one of the two always notices.
+        if self.thumbs_up().await?.is_none() {
+            self.add_thumbs_up().await?;
+        }
+        let others = self.ours().await?;
+        if others.iter().any(|(_, body)| {
+            let first = body.lines().next().unwrap_or_default();
+            !body.starts_with(&marker) && first.contains(PROBLEM)
+        }) {
+            self.withdraw_thumbs_up().await?;
+            return Ok(Outcome::OthersFailed);
+        }
+        Ok(Outcome::ThumbsUp)
     }
 }
 
@@ -171,6 +279,8 @@ mod tests {
         Json, Router,
         extract::{Path, Query, State},
         http::{HeaderMap, StatusCode},
+        middleware::{self, Next},
+        response::{IntoResponse, Response},
         routing::{get, patch},
     };
     use serde_json::Value;
@@ -179,55 +289,118 @@ mod tests {
         sync::{Arc, Mutex},
     };
 
-    type Comments = Arc<Mutex<Vec<String>>>;
+    const ME: u64 = 1;
+    const SOMEBODY: u64 = 2;
 
-    /// Pretends to be both of them. The id of a comment is its position.
-    async fn server(comments: Comments) -> String {
+    /// The id of each is its position
+    #[derive(Default)]
+    struct PullRequest {
+        comments: Vec<Option<String>>,
+        /// Whose it is
+        thumbs_up: Vec<Option<u64>>,
+    }
+
+    impl PullRequest {
+        fn has_thumbs_up(&self, user: u64) -> bool {
+            self.thumbs_up.contains(&Some(user))
+        }
+
+        fn comments(&self) -> Vec<&str> {
+            let comments = self.comments.iter().flatten().map(String::as_str);
+            comments.filter(|body| body.starts_with(MARKER)).collect()
+        }
+    }
+
+    type Shared = Arc<Mutex<PullRequest>>;
+
+    /// Pretends to be both of them
+    async fn server(shared: Shared) -> String {
         async fn list(
-            State(comments): State<Comments>,
-            Query(query): Query<HashMap<String, String>>,
+            State(shared): State<Shared>,
+            Query(query): Query<HashMap<String, usize>>,
         ) -> Json<Value> {
-            let page: usize = query["page"].parse().unwrap();
-            let size: usize = query["per_page"].parse().unwrap();
-            let comments = comments.lock().unwrap();
+            let all = shared.lock().unwrap();
+            let comments = all.comments.iter().enumerate();
             let page: Vec<Value> = comments
-                .iter()
-                .enumerate()
-                .skip((page - 1) * size)
-                .take(size)
-                .map(|(id, body)| json!({ "id": id, "body": body }))
+                .filter_map(|(id, body)| Some(json!({ "id": id, "body": body.as_ref()? })))
+                .skip((query["page"] - 1) * query["per_page"])
+                .take(query["per_page"])
                 .collect();
             Json(json!(page))
         }
-        async fn add(
-            State(comments): State<Comments>,
-            headers: HeaderMap,
-            Json(comment): Json<Value>,
-        ) -> StatusCode {
-            let is_allowed = headers
-                .get("authorization")
-                .is_some_and(|token| token == "Bearer good")
-                || headers
-                    .get("private-token")
-                    .is_some_and(|token| token == "good");
-            if !is_allowed {
-                return StatusCode::FORBIDDEN;
-            }
+        async fn add(State(shared): State<Shared>, Json(comment): Json<Value>) -> StatusCode {
             let body = comment["body"].as_str().unwrap().to_string();
-            comments.lock().unwrap().push(body);
+            shared.lock().unwrap().comments.push(Some(body));
             StatusCode::CREATED
         }
         async fn edit(
-            State(comments): State<Comments>,
+            State(shared): State<Shared>,
             Path(id): Path<usize>,
             Json(comment): Json<Value>,
         ) {
-            comments.lock().unwrap()[id] = comment["body"].as_str().unwrap().to_string();
+            let body = comment["body"].as_str().unwrap().to_string();
+            shared.lock().unwrap().comments[id] = Some(body);
+        }
+        async fn remove(State(shared): State<Shared>, Path(id): Path<usize>) -> StatusCode {
+            shared.lock().unwrap().comments[id] = None;
+            StatusCode::NO_CONTENT
+        }
+        async fn list_thumbs(State(shared): State<Shared>) -> Json<Value> {
+            let all = shared.lock().unwrap();
+            let thumbs = all.thumbs_up.iter().enumerate();
+            let thumbs: Vec<Value> = thumbs
+                .filter_map(|(id, user)| {
+                    Some(json!({ "id": id, "name": "thumbsup", "user": { "id": (*user)? } }))
+                })
+                .collect();
+            Json(json!(thumbs))
+        }
+        async fn add_thumb(State(shared): State<Shared>, Json(body): Json<Value>) -> Response {
+            let mut all = shared.lock().unwrap();
+            let is_github = body["content"] == "+1";
+            assert!(is_github || body["name"] == "thumbsup");
+            if let Some(id) = all.thumbs_up.iter().position(|user| *user == Some(ME)) {
+                return if is_github {
+                    Json(json!({ "id": id })).into_response()
+                } else {
+                    StatusCode::NOT_FOUND.into_response()
+                };
+            }
+            all.thumbs_up.push(Some(ME));
+            let id = all.thumbs_up.len() - 1;
+            (StatusCode::CREATED, Json(json!({ "id": id }))).into_response()
+        }
+        async fn remove_thumb(State(shared): State<Shared>, Path(id): Path<usize>) -> StatusCode {
+            let removed = shared.lock().unwrap().thumbs_up[id].take();
+            assert_eq!(removed, Some(ME));
+            StatusCode::NO_CONTENT
+        }
+        async fn only_with_token(
+            headers: HeaderMap,
+            request: axum::extract::Request,
+            next: Next,
+        ) -> Response {
+            let is = |name, token| headers.get(name).is_some_and(|value| value == token);
+            if is("authorization", "Bearer good") || is("private-token", "good") {
+                next.run(request).await
+            } else {
+                StatusCode::FORBIDDEN.into_response()
+            }
         }
         let app = Router::new()
             .route("/issues/7/comments", get(list).post(add))
-            .route("/issues/comments/{id}", patch(edit).put(edit))
-            .with_state(comments);
+            .route(
+                "/issues/comments/{id}",
+                patch(edit).put(edit).delete(remove),
+            )
+            .route("/issues/7/reactions", get(list_thumbs).post(add_thumb))
+            .route(
+                "/issues/7/reactions/{id}",
+                axum::routing::delete(remove_thumb),
+            )
+            .route("/issues/user", get(async || Json(json!({ "id": ME }))))
+            .layer(middleware::from_fn(only_with_token))
+            .with_state(shared);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, app).await });
@@ -240,44 +413,74 @@ mod tests {
             token: token.to_string(),
             comments: format!("{address}/7/comments"),
             comment: format!("{address}/comments"),
+            reactions: format!("{address}/7/reactions"),
+            user: format!("{address}/user"),
         }
     }
 
     #[tokio::test]
-    async fn keeps_one_comment_up_to_date() {
+    async fn has_a_thumbs_up_or_a_comment() {
         for host in [Host::GitHub, Host::GitLab] {
-            // on the second page
-            let others: Vec<String> = (0..120).map(|n| format!("comment {n}")).collect();
-            let comments = Arc::new(Mutex::new(others));
-            let address = server(comments.clone()).await;
+            let shared = Shared::new(Mutex::new(PullRequest {
+                // so that ours are on the second page
+                comments: (0..120).map(|n| Some(format!("comment {n}"))).collect(),
+                thumbs_up: vec![Some(SOMEBODY)],
+            }));
+            let address = server(shared.clone()).await;
             let conversation = conversation(host, &address, "good");
-            let put = |about, report, worth_it| conversation.put(about, report, worth_it);
+            let settle = |about, report, is_fine| conversation.settle(about, report, is_fine);
 
-            assert_eq!(put("a", "fine", false).await, Ok(Outcome::NotNeeded));
-            assert_eq!(comments.lock().unwrap().len(), 120);
-            assert_eq!(put("a", "slow", true).await, Ok(Outcome::Added));
-            assert_eq!(put("b", "slow", true).await, Ok(Outcome::Added));
-            assert_eq!(put("a", "fine again", false).await, Ok(Outcome::Updated));
-            let comments = comments.lock().unwrap();
-            assert_eq!(comments.len(), 122);
-            assert!(comments[120].ends_with("-->\nfine again"));
-            assert!(comments[121].ends_with("-->\nslow"));
+            // twice, because it can't be added twice
+            for _ in 0..2 {
+                assert_eq!(settle("a", None, true).await, Ok(Outcome::ThumbsUp));
+                assert!(shared.lock().unwrap().has_thumbs_up(ME));
+                assert!(shared.lock().unwrap().comments().is_empty());
+            }
+
+            for report in ["slow", "slower"] {
+                let outcome = settle("a", Some(report), false).await;
+                assert_eq!(outcome, Ok(Outcome::Commented));
+                let now = shared.lock().unwrap();
+                assert!(!now.has_thumbs_up(ME));
+                let [comment] = now.comments()[..] else {
+                    panic!("{:?}", now.comments());
+                };
+                assert!(comment.ends_with(&format!("-->\n{report}")), "{comment}");
+            }
+
+            // the other one still has a problem
+            let outcome = settle("b", Some("numbers"), true).await;
+            assert_eq!(outcome, Ok(Outcome::OthersFailed));
+            assert!(!shared.lock().unwrap().has_thumbs_up(ME));
+
+            // and now it doesn't, and a comment that says that everything is fine doesn't matter
+            assert_eq!(settle("a", None, true).await, Ok(Outcome::ThumbsUp));
+            {
+                let now = shared.lock().unwrap();
+                assert!(now.has_thumbs_up(ME));
+                assert_eq!(now.comments().len(), 1);
+            }
+
+            conversation.withdraw_thumbs_up().await.unwrap();
+            conversation.withdraw_thumbs_up().await.unwrap();
+            let now = shared.lock().unwrap();
+            assert!(!now.has_thumbs_up(ME));
+            assert!(now.has_thumbs_up(SOMEBODY));
+            assert_eq!(now.comments.iter().flatten().count(), 121);
         }
     }
 
     #[tokio::test]
     async fn says_what_is_needed() {
-        let address = server(Comments::default()).await;
-        let error = conversation(Host::GitHub, &address, "bad")
-            .put("a", "slow", true)
-            .await
-            .unwrap_err();
-        assert!(error.contains("pull-requests: write"), "{error}");
-        let error = conversation(Host::GitLab, &address, "bad")
-            .put("a", "slow", true)
-            .await
-            .unwrap_err();
-        assert!(error.contains("scope `api`"), "{error}");
+        let address = server(Shared::default()).await;
+        for (host, needed) in [
+            (Host::GitHub, "pull-requests: write"),
+            (Host::GitLab, "scope `api`"),
+        ] {
+            let conversation = conversation(host, &address, "bad");
+            let error = conversation.settle("a", None, true).await.unwrap_err();
+            assert!(error.contains(needed), "{error}");
+        }
     }
 
     #[test]
