@@ -82,6 +82,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: write # to comment
+    env:
+      PROJECTS: packages/admin packages/typeslayer packages/validate
 
     steps:
       - name: Checkout repository
@@ -112,8 +114,32 @@ jobs:
           # the action would install the last version that's on npm
           echo "TYPESLAYER_CLI=$PWD/target/debug/typeslayer-cli" >> "$GITHUB_ENV"
 
+      # the action compares with what it saved on the main branch. This doesn't have to wait for that, and it's always the
+      # exact commit that the pull request is for
+      - name: Check the types before this pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TYPESLAYER_SKIP_POSTINSTALL: true
+        run: |
+          before="$RUNNER_TEMP/before"
+          git fetch --depth=1 origin "$BASE"
+          git worktree add "$before" "$BASE"
+          cd "$before"
+          pnpm install --frozen-lockfile
+          pnpm --filter @typeslayer/common build && pnpm --filter @typeslayer/validate build && pnpm --filter @typeslayer/analytics build
+          # some of them can be new
+          projects=()
+          for project in $PROJECTS; do
+            if [ -f "$project/tsconfig.json" ]; then projects+=("$project"); fi
+          done
+          # 1 is that something is wrong with the types, and that's not about this pull request
+          "$TYPESLAYER_CLI" check --save "$RUNNER_TEMP/before.json" -- "${projects[@]}" || [ $? = 1 ]
+
       - name: Check the types
         uses: ./
         with:
-          projects: packages/admin packages/typeslayer packages/validate
+          projects: ${{ env.PROJECTS }}
+          baseline: ${{ github.event_name == 'pull_request' && format('{0}/before.json', runner.temp) || '' }}
           max-increase: 25%
+          comment: always
