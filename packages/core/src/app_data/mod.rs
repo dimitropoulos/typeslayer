@@ -78,8 +78,8 @@ impl AppData {
             warn!("could not create {}: {e}", data_dir.display());
         }
 
-        // The outputs belong to the app. The MCP server makes its own, so it doesn't load, clear, or replace these.
-        let uses_outputs = mode != AppMode::MCP;
+        // The outputs belong to the app. The others make their own, so they don't load, clear, or replace these.
+        let uses_outputs = mode == AppMode::GUI;
         let version = if uses_outputs {
             init_version_and_maybe_clear_outputs(&data_dir).await?
         } else {
@@ -114,8 +114,8 @@ impl AppData {
 
         let package_manager = match Self::find_package_manager(project_root.clone()).await {
             Ok(package_manager) => package_manager,
-            // it's looked up again for the project that's benchmarked, and the server has to start to say what's wrong
-            Err(_) if mode == AppMode::MCP => PackageManager::NPM,
+            // it's looked up again for the project that's benchmarked, and the others have to start to say what's wrong
+            Err(_) if !uses_outputs => PackageManager::NPM,
             Err(e) => return Err(e),
         };
 
@@ -141,7 +141,7 @@ impl AppData {
             session_id,
             mode,
         };
-        if app.mode != AppMode::MCP {
+        if uses_outputs {
             app.discover_tsconfigs().await?;
             app.selected_tsconfig = init_selected_tsconfig_with(&mut app.cake, &app.tsconfig_paths);
             app.update_typeslayer_config_toml().await;

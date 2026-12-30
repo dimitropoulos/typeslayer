@@ -486,6 +486,33 @@ fn find_limits(slices: &[Slice]) -> HashMap<DepthLimitKind, Vec<Winner>> {
     limits
 }
 
+/// Everyone in a category, or else the winner of each of them
+pub fn awards(
+    run: &Run,
+    category: Option<&str>,
+    own_code_only: bool,
+    offset: Option<usize>,
+    limit: Option<usize>,
+    paths: &Paths,
+) -> Result<String, String> {
+    let awards = run
+        .awards
+        .get_or_init(|| Awards::new(run))
+        .as_ref()
+        .map_err(String::clone)?;
+    match category.filter(|category| !category.trim().is_empty()) {
+        Some(category) => awards.category(
+            run,
+            category,
+            own_code_only,
+            offset.unwrap_or(0),
+            limit,
+            paths,
+        ),
+        None => Ok(awards.overview(run, paths)),
+    }
+}
+
 impl Awards {
     pub fn new(run: &Run) -> Result<Self, String> {
         let types = &run.types;

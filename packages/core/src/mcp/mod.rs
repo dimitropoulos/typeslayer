@@ -4,21 +4,23 @@
 //! everything that it needs to know to do that is in the instructions, the descriptions of the tools, and the reports.
 
 pub mod app;
-mod awards;
-mod bench;
-mod feedback;
-mod guides;
-mod insights;
-mod projects;
-mod query;
-mod report;
+pub mod awards;
+pub mod bench;
+pub mod feedback;
+pub mod guides;
+pub mod insights;
+pub mod projects;
+pub mod query;
+pub mod report;
+pub mod session;
 mod setup;
 mod slices;
-mod treemap;
+pub mod treemap;
 
 use crate::{
     analytics::{
         TypeSlayerEvent,
+        event_app_started_success::OPENED_BY_MCP,
         event_mcp_tool_call_fail::{EventMcpToolCallFail, EventMcpToolCallFailArgs},
         event_mcp_tool_call_success::{
             EventMcpToolCallSuccess, EventMcpToolCallSuccessArgs, McpBenchmark, McpClient,
@@ -26,17 +28,15 @@ use crate::{
     },
     app_data::{AppData, init::generate_session_id},
     bug_report::{downloads_dir, filename},
-    feedback::{MAX_REPORT_BYTES, SUPPORT_EMAIL},
+    feedback::SUPPORT_EMAIL,
 };
 use app::Page;
-use awards::Awards;
 use bench::{Benchmark, Run};
 use feedback::{
     Answer, BugReport, BugReportParameters, DECLINED, Draft, Evidence, Failure, FeedbackParameters,
 };
 use guides::Topic;
 use projects::Project;
-use query::Database;
 use report::{Paths, Summary};
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
@@ -63,14 +63,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
-    fmt::Write,
     io::{self, IsTerminal},
     path::{Path, PathBuf},
     sync::{Arc, Mutex as StdMutex},
     time::{Duration, Instant, SystemTime},
 };
 use tokio::{
-    process::Child,
+    process::{Child, Command},
     sync::{Mutex, watch},
     task::AbortHandle,
 };
@@ -179,7 +178,7 @@ fn to_result(outcome: Outcome) -> CallToolResult {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Deserialize, Serialize)]
 struct History {
     baseline: Option<Summary>,
     previous: Option<Summary>,
@@ -390,106 +389,19 @@ impl TypeSlayerMcpServer {
             FindProjectsParameters,
         >,
     ) -> Outcome {
-        let shared = &self.shared;
-        let directory = shared.working_directory.join(directory.unwrap_or_default());
-        if !directory.is_dir() {
-            return Err(format!("{} isn't a directory.", directory.display()));
-        }
-        let tsconfigs = {
-            let directory = directory.clone();
-            tokio::task::spawn_blocking(move || projects::find_tsconfigs(&directory))
-                .await
-                .map_err(|e| e.to_string())?
-        };
-        if tsconfigs.is_empty() {
-            return Err(format!("There's no tsconfig in {}.", directory.display()));
-        }
-        let paths = Paths(shared.working_directory.clone());
-        let show = |tsconfig: &Path| paths.show(&tsconfig.to_string_lossy());
-
-        if measure != Some(true) {
-            let mut out = format!(
-                "{} project{}:\n",
-                tsconfigs.len(),
-                if tsconfigs.len() == 1 { "" } else { "s" }
-            );
-            for tsconfig in &tsconfigs {
-                let _ = writeln!(out, "- {}", show(tsconfig));
-            }
-            return Ok(out);
-        }
-
-        if self.is_busy().await {
+        let measure = measure == Some(true);
+        if measure && self.is_busy().await {
             return Err("There's a benchmark going on, and measuring would make it slower. Call `benchmark` first to wait for it.".to_string());
         }
-        let deadline = Instant::now() + shared.max_wait;
-        let mut measured = Vec::new();
-        let mut empty = Vec::new();
-        let mut failed = Vec::new();
-        let mut skipped = Vec::new();
-        for tsconfig in tsconfigs {
-            let Some(root) = tsconfig.parent().map(Path::to_path_buf) else {
-                continue;
-            };
-            let project = Project { root, tsconfig };
-            let result =
-                tokio::time::timeout_at(deadline.into(), bench::measure(&shared.base, &project))
-                    .await;
-            match result {
-                Ok(Ok((metrics, _))) if metrics.files == 0 => empty.push(project.tsconfig),
-                Ok(Ok((metrics, errors))) => measured.push((project.tsconfig, metrics, errors)),
-                Ok(Err(reason)) => failed.push((project.tsconfig, reason)),
-                Err(_) => skipped.push(project.tsconfig),
-            }
+        let shared = &self.shared;
+        let directory = shared.working_directory.join(directory.unwrap_or_default());
+        let paths = Paths(shared.working_directory.clone());
+        if measure {
+            let deadline = Instant::now() + shared.max_wait;
+            projects::measure(&shared.base, &directory, &paths, Some(deadline), &|_| {}).await
+        } else {
+            projects::overview(&directory, &paths).await
         }
-        measured.sort_by(|a, b| b.1.check.total_cmp(&a.1.check));
-
-        let mut out = String::new();
-        if !measured.is_empty() {
-            out += "| project | check time | total time | types | instantiations | files | type errors |\n|---|---|---|---|---|---|---|\n";
-        }
-        for (tsconfig, metrics, errors) in &measured {
-            let _ = writeln!(
-                out,
-                "| {} | {:.2}s | {:.2}s | {} | {} | {} | {errors} |",
-                show(tsconfig),
-                metrics.check,
-                metrics.total,
-                report::count(metrics.types),
-                report::count(metrics.instantiations),
-                report::count(metrics.files),
-            );
-        }
-        for (title, tsconfigs) in [
-            (
-                "No files of their own (these only refer to other projects, or are meant to be extended)",
-                empty,
-            ),
-            (
-                "Not finished in time (the first one was being checked, so it may be the slow one)",
-                skipped,
-            ),
-        ] {
-            if !tsconfigs.is_empty() {
-                let _ = writeln!(out, "\n{title}:");
-                for tsconfig in tsconfigs {
-                    let _ = writeln!(out, "- {}", show(&tsconfig));
-                }
-            }
-        }
-        if !failed.is_empty() {
-            let _ = writeln!(out, "\nCouldn't be checked:");
-            for (tsconfig, reason) in failed {
-                let _ = writeln!(
-                    out,
-                    "- {}: {}",
-                    show(&tsconfig),
-                    reason.lines().next().unwrap_or_default()
-                );
-            }
-        }
-        out += "\nCall `benchmark` with the slowest one as `project` to find out why.";
-        Ok(out)
     }
 
     #[tool(
@@ -519,23 +431,16 @@ impl TypeSlayerMcpServer {
             offset,
         }): Parameters<AwardsParameters>,
     ) -> Outcome {
+        let own_code_only = own_code_only == Some(true);
         self.look(move |run, paths| {
-            let awards = run
-                .awards
-                .get_or_init(|| Awards::new(run))
-                .as_ref()
-                .map_err(String::clone)?;
-            match category.filter(|category| !category.trim().is_empty()) {
-                Some(category) => awards.category(
-                    run,
-                    &category,
-                    own_code_only == Some(true),
-                    offset.unwrap_or(0),
-                    limit,
-                    paths,
-                ),
-                None => Ok(awards.overview(run, paths)),
-            }
+            awards::awards(
+                run,
+                category.as_deref(),
+                own_code_only,
+                offset,
+                limit,
+                paths,
+            )
         })
         .await
     }
@@ -562,14 +467,8 @@ impl TypeSlayerMcpServer {
         &self,
         Parameters(QueryParameters { sql }): Parameters<QueryParameters>,
     ) -> Outcome {
-        self.look(move |run, paths| {
-            run.database
-                .get_or_init(|| Database::new(run, paths))
-                .as_ref()
-                .map_err(String::clone)?
-                .query(&sql)
-        })
-        .await
+        self.look(move |run, paths| query::query(run, &sql, paths))
+            .await
     }
 
     #[tool(
@@ -587,24 +486,17 @@ impl TypeSlayerMcpServer {
     ) -> Outcome {
         let run = self.latest().await?;
         let number = run.number;
-        if let Some(id) = type_id
-            && !(1..run.types.len()).contains(&id)
-        {
-            return Err(format!(
-                "There's no such type. Benchmark {number} has ids from 1 to {}, and they're different in every benchmark.",
-                run.types.len().saturating_sub(1)
-            ));
-        }
-        // the graph is the one that shows where a type is
-        let page = page.or(type_id.map(|_| Page::TypeGraph));
-        let path = page.map(|page| page.path(type_id)).transpose()?;
+        let path = app::page_of(&run, page, type_id)?;
         let is_at = match &path {
             Some(path) => format!(" at `{path}`"),
             None => String::new(),
         };
         let mut app = self.shared.app.lock().await;
         let directory = self.shared.directory.join("app");
-        app::open(&self.shared.base, run, &directory, path, &mut app).await?;
+        // this is the app too
+        let mut program = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
+        program.env(OPENED_BY_MCP, "true");
+        app::open(program, &self.shared.base, run, &directory, path, &mut app).await?;
         Ok(format!(
             "Benchmark {number} is open in the TypeSlayer app{is_at}. The menu on the left has the other pages, like the Treemap, Award Winners and Type Graph."
         ))
@@ -684,20 +576,14 @@ impl TypeSlayerMcpServer {
         {
             let state = self.shared.state.lock().await;
             if let Some(run) = &state.latest {
-                feedback.benchmark = feedback::describe_benchmark(run, state.benchmarks);
+                feedback.benchmark = feedback::describe_benchmark(&run.metrics, state.benchmarks);
             }
         }
         let code = generate_session_id();
         let report = if wants_bug_report {
             let path = self.shared.directory.join(format!("feedback-{code}.zip"));
             let report = self.create_bug_report(feedback.to_string(), path).await?;
-            if report.bytes > MAX_REPORT_BYTES as u64 {
-                let _ = tokio::fs::remove_file(&report.path).await;
-                return Err(format!(
-                    "The bug report would be {}, and that's too large to send. Send the feedback without `attach_bug_report`. If the bug report matters, make one with `bug_report`, and the user can share it in another way.",
-                    report.size()
-                ));
-            }
+            report.check_size().await?;
             Some(report)
         } else {
             None
@@ -792,38 +678,16 @@ impl TypeSlayerMcpServer {
         let Answer::Yes(draft) = answer else {
             return Ok(to_result(Ok(DECLINED.to_string())).into());
         };
-        let report = match &draft.report {
-            Some(report) => Some(tokio::fs::read(&report.path).await.map_err(|e| {
-                format!("The bug report isn't there anymore ({e}). Nothing was sent.")
-            })?),
-            None => None,
-        };
-        let had_report = report.is_some();
-        let address = &self.shared.feedback_address;
-        let receipt = crate::feedback::send(address, &draft.feedback, report).await;
-        let receipt = match receipt {
-            Ok(receipt) => receipt,
+        match draft.send(&self.shared.feedback_address).await {
+            Ok(thanks) => Ok(to_result(Ok(thanks)).into()),
             // so that the same can be sent later
             Err(e) => {
                 let code = self.keep_draft(*draft).await.code;
-                return Err(format!(
+                Err(format!(
                     "{e} To try the same again, call `feedback` with only `confirmation: \"{code}\"`."
-                ));
+                ))
             }
-        };
-        if let Some(report) = &draft.report {
-            let _ = tokio::fs::remove_file(&report.path).await;
         }
-        let without = if had_report && !receipt.has_report {
-            " There was no space for the bug report, so only the text arrived."
-        } else {
-            ""
-        };
-        Ok(to_result(Ok(format!(
-            "It's sent, thank you! Its number is {}.{without} There's no need to do anything else.",
-            receipt.id
-        )))
-        .into())
     }
 
     async fn latest(&self) -> Result<Arc<Run>, String> {
@@ -1105,7 +969,7 @@ impl Shared {
     }
 }
 
-fn remove_old_directories(directory: &Path) {
+fn remove_old_directories(directory: &Path, max_age: Duration) {
     let Ok(entries) = std::fs::read_dir(directory) else {
         return;
     };
@@ -1116,7 +980,7 @@ fn remove_old_directories(directory: &Path) {
             .is_ok_and(|modified| {
                 SystemTime::now()
                     .duration_since(modified)
-                    .is_ok_and(|age| age > MAX_AGE)
+                    .is_ok_and(|age| age > max_age)
             });
         if is_old && let Err(e) = std::fs::remove_dir_all(entry.path()) {
             warn!("could not remove {:?}: {e}", entry.path());
@@ -1289,7 +1153,8 @@ pub fn tool_definitions() -> Vec<serde_json::Value> {
 }
 
 /// Resolves when something wants the server to stop
-async fn stop_signal() {
+/// Ctrl+C, or the request to stop
+pub async fn stop_signal() {
     let interrupt = tokio::signal::ctrl_c();
     #[cfg(unix)]
     {
@@ -1333,7 +1198,7 @@ pub async fn run_mcp_server(app_data: AppData) -> io::Result<()> {
     info!("serving MCP over stdio, in {}", working_directory.display());
 
     let mcp_directory = app_data.data_dir.join("mcp");
-    tokio::task::spawn_blocking(move || remove_old_directories(&mcp_directory));
+    tokio::task::spawn_blocking(move || remove_old_directories(&mcp_directory, MAX_AGE));
 
     let server = TypeSlayerMcpServer::new(Shared::new(app_data, working_directory));
     let shared = server.shared.clone();

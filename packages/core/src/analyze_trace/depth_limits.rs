@@ -34,6 +34,14 @@ impl DepthLimitKind {
             .collect()
     }
 
+    pub fn all() -> &'static [Self] {
+        Self::VARIANTS
+    }
+
+    pub fn event_name(self) -> String {
+        serde_plain::to_string(&self).unwrap_or_default()
+    }
+
     pub fn from_event_name(name: &str) -> Option<Self> {
         serde_plain::from_str(name).ok()
     }

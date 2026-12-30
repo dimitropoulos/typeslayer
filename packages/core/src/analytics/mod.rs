@@ -10,7 +10,10 @@ pub mod event_type_graph_fail;
 pub mod event_type_graph_success;
 pub mod metadata;
 
-use crate::{analytics::metadata::EventMetadata, app_data::AppData};
+use crate::{
+    analytics::metadata::EventMetadata,
+    app_data::{AppData, AppMode},
+};
 use tracing::{debug, warn};
 
 pub const ANALYTICS_EVENTS_FILENAME: &str = "events.ndjson";
@@ -45,18 +48,24 @@ pub trait TypeSlayerEvent: Sized + serde::Serialize + std::fmt::Debug + Send + '
             }
         }
 
-        if !app_data
-            .settings
-            .analytics_consent
-            .iter()
-            .any(|id| id == Self::event_id())
-        {
+        if !may_send(app_data, Self::event_id()) {
             debug!("[analytics] skipping {} (no consent)", Self::event_id());
             return;
         }
 
         send_event::<Self>(event);
     }
+}
+
+/// Someone who uses the command line was never asked about it, and in CI there's nobody to ask. So there it's always no,
+/// whatever the settings say.
+fn may_send(app_data: &AppData, event_id: &str) -> bool {
+    app_data.mode != AppMode::CLI
+        && app_data
+            .settings
+            .analytics_consent
+            .iter()
+            .any(|id| id == event_id)
 }
 
 pub fn send_event<T: TypeSlayerEvent + serde::Serialize + std::fmt::Debug + Send + 'static>(
@@ -86,4 +95,28 @@ pub fn send_event<T: TypeSlayerEvent + serde::Serialize + std::fmt::Debug + Send
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{generate::tests::app_data, utils::tests::TempDir};
+
+    #[test]
+    fn sends_nothing_from_the_command_line() {
+        let dir = TempDir::new();
+        let mut app = app_data(dir.path(), dir.path());
+        let event = event_app_started_success::EventAppStartedSuccess::event_id();
+        for (mode, expected) in [
+            (AppMode::GUI, true),
+            (AppMode::MCP, true),
+            (AppMode::CLI, false),
+        ] {
+            app.mode = mode;
+            assert_eq!(may_send(&app, event), expected);
+        }
+        app.mode = AppMode::GUI;
+        app.settings.analytics_consent.clear();
+        assert!(!may_send(&app, event));
+    }
 }

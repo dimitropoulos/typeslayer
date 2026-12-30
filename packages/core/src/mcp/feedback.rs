@@ -1,12 +1,15 @@
 //! Lets the agent tell the makers of TypeSlayer how it went. Nothing leaves this computer before the user has seen
 //! exactly what it is and agreed to it.
 
-use super::{bench::Run, report::count};
+use super::{
+    bench::{Metrics, Run},
+    report::count,
+};
 use crate::{
     analyze_trace::analyze_trace,
     app_data::AppData,
     bug_report::{self, BugReportFile, DESCRIPTION, PRIVACY, REPORT, STDERR},
-    feedback::{Feedback, MAX_TEXT_LENGTH, Outcome},
+    feedback::{Feedback, MAX_REPORT_BYTES, MAX_TEXT_LENGTH, Outcome},
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::OUTPUTS_DIRECTORY,
     validate::{trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME},
@@ -27,23 +30,23 @@ use std::{
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 pub struct FeedbackParameters {
     /// What the user wanted to get done, in one sentence. For example: "Find out why completions in a form take 8 seconds".
-    goal: Option<String>,
+    pub goal: Option<String>,
     /// Whether they got that
-    outcome: Option<Outcome>,
+    pub outcome: Option<Outcome>,
     /// The most useful part. What went wrong or cost you time: which tool, what you gave it, what you expected and what you got instead, how often you tried. Also advice that turned out to be wrong, numbers that didn't match, and errors, word for word.
-    did_not_work: Option<String>,
+    pub did_not_work: Option<String>,
     /// What you had to find out in another way, and what was hard to understand in a report, a description or a guide
-    missing: Option<String>,
+    pub missing: Option<String>,
     /// What would have helped, as concretely as possible
-    suggestion: Option<String>,
+    pub suggestion: Option<String>,
     /// What led you to the fix: which tool, number or guide. With the result, like "the check went from 6.1 to 2.3 seconds".
-    worked: Option<String>,
+    pub worked: Option<String>,
     /// How to reach the user, like an email address. Only if they want an answer and gave it to you for this.
-    contact: Option<String>,
+    pub contact: Option<String>,
     /// Send a bug report as well: a zip file that lets the makers of TypeSlayer see what you saw. It's worth it when TypeSlayer itself did something wrong. The user gets to see what's in it.
-    attach_bug_report: Option<bool>,
+    pub attach_bug_report: Option<bool>,
     /// Only if an earlier call asked for it: the code that it gave you, after the user said yes. Leave out everything else then.
-    confirmation: Option<String>,
+    pub confirmation: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
@@ -142,20 +145,44 @@ impl BugReportParameters {
 }
 
 /// The size of the project, for the feedback
-pub fn describe_benchmark(run: &Run, benchmarks: usize) -> String {
+pub fn describe_benchmark(metrics: &Metrics, benchmarks: usize) -> String {
     format!(
         "{} files, {} types, {:.1} s to check, benchmarks: {benchmarks}",
-        count(run.metrics.files),
-        count(run.metrics.types),
-        run.metrics.check,
+        count(metrics.files),
+        count(metrics.types),
+        metrics.check,
     )
 }
 
 const APPROVAL_KEY: &str = "approval";
 
 impl Draft {
+    /// Only after the user has seen the preview, and agreed to it
+    pub async fn send(&self, address: &str) -> Result<String, String> {
+        let report = match &self.report {
+            Some(report) => Some(tokio::fs::read(&report.path).await.map_err(|e| {
+                format!("The bug report isn't there anymore ({e}). Nothing was sent.")
+            })?),
+            None => None,
+        };
+        let had_report = report.is_some();
+        let receipt = crate::feedback::send(address, &self.feedback, report).await?;
+        if let Some(report) = &self.report {
+            let _ = tokio::fs::remove_file(&report.path).await;
+        }
+        let without = if had_report && !receipt.has_report {
+            " There was no space for the bug report, so only the text arrived."
+        } else {
+            ""
+        };
+        Ok(format!(
+            "It's sent, thank you! Its number is {}.{without} There's no need to do anything else.",
+            receipt.id
+        ))
+    }
+
     /// What the user has to know to decide
-    fn preview(&self) -> String {
+    pub fn preview(&self) -> String {
         let mut text = format!("{}\n", self.feedback);
         if let Some(report) = &self.report {
             let _ = write!(
@@ -232,7 +259,7 @@ pub struct Evidence {
     pub failure: Option<Failure>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Failure {
     pub root: PathBuf,
     pub tsconfig: PathBuf,
@@ -287,6 +314,18 @@ impl BugReport {
         })
         .await
         .map_err(|e| e.to_string())?
+    }
+
+    /// An error if it's too large to send
+    pub async fn check_size(&self) -> Result<(), String> {
+        if self.bytes <= MAX_REPORT_BYTES as u64 {
+            return Ok(());
+        }
+        let _ = tokio::fs::remove_file(&self.path).await;
+        Err(format!(
+            "The bug report would be {}, and that's too large to send. Send the feedback without `attach_bug_report`. If the bug report matters, make one with `bug_report`, and the user can share it in another way.",
+            self.size()
+        ))
     }
 
     pub fn size(&self) -> String {

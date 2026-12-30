@@ -15,6 +15,7 @@ use crate::{
     },
 };
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
     path::PathBuf,
@@ -23,7 +24,8 @@ use std::{
 };
 
 /// What `--extendedDiagnostics` says
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Metrics {
     pub files: u64,
     pub types: u64,
@@ -343,6 +345,18 @@ async fn choose_reference(
         names.join("\n")
     );
     Ok((chosen, note))
+}
+
+/// Checks a project once, with a trace. Quicker than a benchmark, for when it's not about the time.
+pub async fn trace_once(
+    base: &AppData,
+    project: &Project,
+    outputs_dir: PathBuf,
+) -> Result<(Metrics, Vec<String>), String> {
+    let app = project.app_data(base, outputs_dir).await;
+    let controller = ProcessController::that_kills_descendants();
+    let traced = trace(&app, &controller).await?;
+    Ok((traced.metrics, traced.errors))
 }
 
 /// How long only checking takes, to compare projects with each other

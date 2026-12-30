@@ -1,7 +1,7 @@
 //! Opens a benchmark in the TypeSlayer app
 
 use super::{bench::Run, feedback::prepare};
-use crate::{analytics::event_app_started_success::OPENED_BY_MCP, app_data::AppData};
+use crate::app_data::AppData;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::{path::Path, process::Stdio, sync::Arc, time::Duration};
@@ -56,10 +56,31 @@ impl Page {
     }
 }
 
+/// Where in the app that is
+pub fn page_of(
+    run: &Run,
+    page: Option<Page>,
+    type_id: Option<usize>,
+) -> Result<Option<String>, String> {
+    if let Some(id) = type_id
+        && !(1..run.types.len()).contains(&id)
+    {
+        return Err(format!(
+            "There's no such type. Benchmark {} has ids from 1 to {}, and they're different in every benchmark.",
+            run.number,
+            run.types.len().saturating_sub(1)
+        ));
+    }
+    // the graph is the one that shows where a type is
+    let page = page.or(type_id.map(|_| Page::TypeGraph));
+    page.map(|page| page.path(type_id)).transpose()
+}
+
 /// The app gets a data directory of its own, so the user's own outputs stay what they are.
 ///
-/// `previous` is the app that was opened like this before. It's replaced, because there can only be one.
+/// `program` is the app itself. `previous` is the app that was opened like this before. It's replaced, because there can only be one.
 pub async fn open(
+    mut program: Command,
     base: &AppData,
     run: Arc<Run>,
     data_dir: &Path,
@@ -78,17 +99,14 @@ pub async fn open(
 
     prepare(base, Some(run.clone()), data_dir).await?;
 
-    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut command = Command::new(executable);
     if let Some(page) = page {
-        command.env(START_PAGE, page);
+        program.env(START_PAGE, page);
     }
-    let mut child = command
+    let mut child = program
         .current_dir(&run.project.root)
         .env("TYPESLAYER_DATA_DIR", data_dir)
         .env("TYPESLAYER_PROJECT_ROOT", &run.project.root)
         .env("TYPESLAYER_TSCONFIG", &run.project.tsconfig)
-        .env(OPENED_BY_MCP, "true")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

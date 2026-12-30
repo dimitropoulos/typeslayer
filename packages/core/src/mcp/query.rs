@@ -63,6 +63,14 @@ fn package(path: &str) -> Option<&str> {
     package_of(path)
 }
 
+pub fn query(run: &Run, sql: &str, paths: &Paths) -> Result<String, String> {
+    run.database
+        .get_or_init(|| Database::new(run, paths))
+        .as_ref()
+        .map_err(String::clone)?
+        .query(sql)
+}
+
 impl Database {
     pub fn new(run: &Run, paths: &Paths) -> Result<Self, String> {
         Self::fill(run, paths).map_err(|e| format!("Couldn't load the trace. {e}"))

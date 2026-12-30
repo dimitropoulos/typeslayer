@@ -1,14 +1,22 @@
 //! Finds out which `tsconfig.json` someone means
 
+use super::{
+    bench,
+    report::{Paths, count},
+};
 use crate::{
     app_data::{AppData, command::PackageManager, compiler::uses_yarn_pnp},
     process_controller::ProcessController,
     utils::{TSCONFIG_FILENAME, default_extra_tsc_flags},
 };
-use serde::Deserialize;
-use std::path::{Path, PathBuf};
+use serde::{Deserialize, Serialize};
+use std::{
+    fmt::Write,
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub struct Project {
     /// Where the compiler runs, which decides which version of it that is
     pub root: PathBuf,
@@ -90,6 +98,118 @@ fn list(paths: &[PathBuf]) -> String {
         lines.push(format!("- … and {} more", paths.len() - MAX));
     }
     lines.join("\n")
+}
+
+async fn find_all(directory: &Path) -> Result<Vec<PathBuf>, String> {
+    if !directory.is_dir() {
+        return Err(format!("{} isn't a directory.", directory.display()));
+    }
+    let tsconfigs = {
+        let directory = directory.to_path_buf();
+        tokio::task::spawn_blocking(move || find_tsconfigs(&directory))
+            .await
+            .map_err(|e| e.to_string())?
+    };
+    if tsconfigs.is_empty() {
+        return Err(format!("There's no tsconfig in {}.", directory.display()));
+    }
+    Ok(tsconfigs)
+}
+
+/// The projects in a directory
+pub async fn overview(directory: &Path, paths: &Paths) -> Result<String, String> {
+    let tsconfigs = find_all(directory).await?;
+    let mut out = format!(
+        "{} project{}:\n",
+        tsconfigs.len(),
+        if tsconfigs.len() == 1 { "" } else { "s" }
+    );
+    for tsconfig in &tsconfigs {
+        let _ = writeln!(out, "- {}", paths.show(&tsconfig.to_string_lossy()));
+    }
+    Ok(out)
+}
+
+/// Checks the projects in a directory, one by one, and sorts them by how long that takes
+pub async fn measure(
+    base: &AppData,
+    directory: &Path,
+    paths: &Paths,
+    deadline: Option<Instant>,
+    on_stage: &(dyn Fn(&str) + Send + Sync),
+) -> Result<String, String> {
+    let tsconfigs = find_all(directory).await?;
+    let show = |tsconfig: &Path| paths.show(&tsconfig.to_string_lossy());
+    let mut measured = Vec::new();
+    let mut empty = Vec::new();
+    let mut failed = Vec::new();
+    let mut skipped = Vec::new();
+    for tsconfig in tsconfigs {
+        let Some(root) = tsconfig.parent().map(Path::to_path_buf) else {
+            continue;
+        };
+        let project = Project { root, tsconfig };
+        on_stage(&format!("type checking {}", show(&project.tsconfig)));
+        let measuring = bench::measure(base, &project);
+        let result = match deadline {
+            Some(deadline) => tokio::time::timeout_at(deadline.into(), measuring).await,
+            None => Ok(measuring.await),
+        };
+        match result {
+            Ok(Ok((metrics, _))) if metrics.files == 0 => empty.push(project.tsconfig),
+            Ok(Ok((metrics, errors))) => measured.push((project.tsconfig, metrics, errors)),
+            Ok(Err(reason)) => failed.push((project.tsconfig, reason)),
+            Err(_) => skipped.push(project.tsconfig),
+        }
+    }
+    measured.sort_by(|a, b| b.1.check.total_cmp(&a.1.check));
+
+    let mut out = String::new();
+    if !measured.is_empty() {
+        out += "| project | check time | total time | types | instantiations | files | type errors |\n|---|---|---|---|---|---|---|\n";
+    }
+    for (tsconfig, metrics, errors) in &measured {
+        let _ = writeln!(
+            out,
+            "| {} | {:.2}s | {:.2}s | {} | {} | {} | {errors} |",
+            show(tsconfig),
+            metrics.check,
+            metrics.total,
+            count(metrics.types),
+            count(metrics.instantiations),
+            count(metrics.files),
+        );
+    }
+    for (title, tsconfigs) in [
+        (
+            "No files of their own (these only refer to other projects, or are meant to be extended)",
+            empty,
+        ),
+        (
+            "Not finished in time (the first one was being checked, so it may be the slow one)",
+            skipped,
+        ),
+    ] {
+        if !tsconfigs.is_empty() {
+            let _ = writeln!(out, "\n{title}:");
+            for tsconfig in tsconfigs {
+                let _ = writeln!(out, "- {}", show(&tsconfig));
+            }
+        }
+    }
+    if !failed.is_empty() {
+        let _ = writeln!(out, "\nCouldn't be checked:");
+        for (tsconfig, reason) in failed {
+            let _ = writeln!(
+                out,
+                "- {}: {}",
+                show(&tsconfig),
+                reason.lines().next().unwrap_or_default()
+            );
+        }
+    }
+    out += "\nCall `benchmark` with the slowest one as `project` to find out why.";
+    Ok(out)
 }
 
 /// `path` can be a directory, a tsconfig, a package.json, or a source file. Without one it's the directory that the server

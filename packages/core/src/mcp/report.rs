@@ -11,6 +11,7 @@ use crate::{
     validate::{trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME},
 };
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::Write,
@@ -27,7 +28,8 @@ const MAX_CODE_FILES: usize = 6;
 const MAX_ERRORS: usize = 10;
 
 /// What's kept of earlier benchmarks, to compare with
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub number: usize,
     pub metrics: Metrics,
@@ -140,7 +142,8 @@ fn source_line(sources: &mut SourceFiles, place: &Place) -> String {
     })
 }
 
-fn explain_limit(kind: DepthLimitKind) -> (&'static str, &'static str) {
+/// What it means when it was hit, and what to do about it
+pub fn explain_limit(kind: DepthLimitKind) -> (&'static str, &'static str) {
     match kind {
         DepthLimitKind::CheckCrossProductUnion => (
             "a template literal or intersection of unions would have more than 100,000 combinations",
