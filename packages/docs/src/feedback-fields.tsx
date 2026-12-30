@@ -5,7 +5,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 /** the same as in `packages/feedback/shared.ts` */
 const MAX_TEXT_LENGTH = 4_000;
@@ -88,20 +88,24 @@ export const FeedbackFields = ({
     </Stack>
 
     {FIELDS.map(({ key, label, rows }) => (
-      <TextField
-        key={key}
-        id={`feedback-${key}`}
-        fullWidth
-        multiline={rows > 1}
-        minRows={rows > 1 ? rows : undefined}
-        label={label}
-        value={texts[key]}
-        disabled={disabled}
-        onChange={event =>
-          setTexts(texts => ({ ...texts, [key]: event.target.value }))
-        }
-        slotProps={{ htmlInput: { maxLength: MAX_TEXT_LENGTH } }}
-      />
+      <Fragment key={key}>
+        <TextField
+          id={`feedback-${key}`}
+          fullWidth
+          multiline={rows > 1}
+          minRows={rows > 1 ? rows : undefined}
+          label={label}
+          value={texts[key]}
+          disabled={disabled}
+          onChange={event =>
+            setTexts(texts => ({ ...texts, [key]: event.target.value }))
+          }
+          slotProps={{ htmlInput: { maxLength: MAX_TEXT_LENGTH } }}
+        />
+        {key === "goal" && (
+          <Typography>and at least one of these three:</Typography>
+        )}
+      </Fragment>
     ))}
   </>
 );
