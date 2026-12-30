@@ -12,6 +12,7 @@ use typeslayer_core::{
 };
 
 const MAX_HITS: usize = 10;
+const MAX_CANDIDATES: usize = 8;
 const MAX_ORIGINS: usize = 5;
 const MAX_PROJECTS: usize = 50;
 /// GitHub doesn't accept a comment of more than 65,536 characters. These are together less than that.
@@ -80,7 +81,7 @@ fn shorten(text: &mut String, max: usize) {
 fn explain_metric(metric: Metric) -> (&'static str, &'static str) {
     match metric {
         Metric::Instantiations => (
-            "are how often the compiler filled in a generic type, so they're how much work it is",
+            "are how often the compiler filled in a generic type, so they're how much work it is. unlike the time, they're the same on every computer",
             "look for a generic type that gets something new to work with in many places, like a chain of `Omit`, `Pick` or intersections. give the result a name with an `interface`, or annotate the value, so that it's only worked out once.",
         ),
         Metric::Types => (
@@ -222,14 +223,37 @@ impl Report<'_> {
             facts.join(", ")
         );
         let place = match &hit.path {
-            Some(path) => self.place(path, hit.line),
+            Some(path) if hit.likely_line().is_none() && !hit.candidates.is_empty() => {
+                let lines = hit.candidates.iter().take(MAX_CANDIDATES);
+                let lines: Vec<String> = lines
+                    .map(
+                        |line| match self.links.file(&self.path(path), Some(*line)) {
+                            Some(url) => format!("[{line}]({url})"),
+                            None => line.to_string(),
+                        },
+                    )
+                    .collect();
+                let more = if hit.candidates.len() > MAX_CANDIDATES {
+                    ", …"
+                } else {
+                    ""
+                };
+                format!(
+                    "{}, most likely in one of these lines: {}{more}",
+                    self.place(path, None),
+                    lines.join(", ")
+                )
+            }
+            Some(path) => self.place(path, hit.likely_line()),
             None => "somewhere, the compiler doesn't say where".to_string(),
         };
         let _ = writeln!(out, "- **where:** {place}");
         let _ = writeln!(out, "- **how to fix it:** {}\n", lowercase(advice));
         // on a line of its own, GitHub shows the code
-        if let (Some(path), Some(line)) = (&hit.path, hit.line)
-            && let Some(url) = self.links.code(&self.path(path), line)
+        if let (Some(path), Some(line)) = (&hit.path, hit.likely_line())
+            // the first one can be the comment that hides it
+            && let last = if hit.line.is_some() { line } else { line + 1 }
+            && let Some(url) = self.links.code(&self.path(path), line, last)
         {
             let _ = writeln!(out, "{url}\n");
         }
@@ -334,7 +358,7 @@ impl Report<'_> {
             let tsconfig = plain(checked.tsconfig.as_deref().unwrap_or("tsconfig.json"));
             let _ = writeln!(out, "\nIn {}:", plain(&self.path(&tsconfig)));
             for hit in hits.iter().take(MAX_HITS) {
-                let place = match (&hit.path, hit.line) {
+                let place = match (&hit.path, hit.likely_line()) {
                     (Some(path), Some(line)) => format!("{}:{line}", self.path(path)),
                     (Some(path), None) => self.path(path),
                     _ => "unknown place".to_string(),
@@ -588,9 +612,15 @@ How to do it, in {place}:
         if !self.has_baseline {
             out.push_str("there's nothing to compare with yet. that starts once this has run on the main branch.\n\n");
         }
+        // the problems explain it themselves
+        let explanation = if self.is_fine() {
+            " instantiations are how often the compiler filled in a generic type, and unlike the time, that's the same on every computer."
+        } else {
+            ""
+        };
         let _ = writeln!(
             out,
-            "<sub>found by [TypeSlayer](https://typeslayer.dev). instantiations are how often the compiler filled in a generic type, and unlike the time, that's the same on every computer. what's fine is up to you: [`{CONFIG_FILENAME}`](https://typeslayer.dev/docs/ci#thresholds).</sub>"
+            "<sub>found by [TypeSlayer](https://typeslayer.dev).{explanation} what's fine is up to you: [`{CONFIG_FILENAME}`](https://typeslayer.dev/docs/ci#thresholds).</sub>"
         );
         out
     }
@@ -722,6 +752,23 @@ mod tests {
             resolved.contains("not hit anymore: `checkCrossProductUnion` in `src/a.ts`"),
             "{resolved}"
         );
+    }
+
+    #[test]
+    fn shows_where_it_can_be() {
+        let write = |candidates: Vec<usize>| {
+            let mut hidden = hit("removeSubtypes", "src/a.ts", 1);
+            hidden.line = None;
+            hidden.candidates = candidates;
+            let now = vec![checked(100_000, vec![hidden])];
+            report(now, Some(vec![checked(100_000, vec![])]), &[])
+        };
+        let one = write(vec![12]);
+        assert!(one.contains("- **where:** [`src/a.ts:12`]("), "{one}");
+        assert!(one.contains("src/a.ts#L12-L13\n\n"), "{one}");
+        let two = write(vec![12, 14]);
+        assert!(two.contains("in one of these lines: [12]("), "{two}");
+        assert!(!two.contains("#L12-L13"), "{two}");
     }
 
     #[test]

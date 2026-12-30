@@ -6,6 +6,7 @@ mod ci;
 mod comment;
 mod compare;
 mod markdown;
+mod place;
 mod results;
 mod thresholds;
 mod wording;

@@ -4,7 +4,7 @@ use crate::{
     comment::{Conversation, Outcome},
     compare::{Comparison, Max, MaxIncrease, compare},
     markdown::Report,
-    on_stage, open_session, print, print_json,
+    on_stage, open_session, place, print, print_json,
     results::{Checked, Hit, Results, kind_of, name_of, write_file},
     thresholds::{Configuration, Thresholds},
 };
@@ -125,7 +125,12 @@ fn is_normal(kind: DepthLimitKind) -> bool {
 }
 
 impl Checked {
-    fn new(result: AnalyzeTraceResult, thresholds: &Thresholds, paths: &Paths) -> Self {
+    fn new(
+        result: AnalyzeTraceResult,
+        thresholds: &Thresholds,
+        paths: &Paths,
+        errors: &[String],
+    ) -> Self {
         let mut limits: Vec<Hit> = Vec::new();
         for (kind, hits) in result.depth_limits {
             let limit = name_of(kind);
@@ -144,6 +149,11 @@ impl Checked {
                     continue;
                 }
                 let event = serde_json::to_value(&hit.event).unwrap_or_default();
+                let candidates = match (&hit.path, hit.start_line) {
+                    // there can be hundreds of the normal ones
+                    (Some(path), None) if !allowed => place::candidates(kind, path, errors),
+                    _ => Vec::new(),
+                };
                 let mut details = event["args"].as_object().cloned().unwrap_or_default();
                 details.remove("checkerId");
                 limits.push(Hit {
@@ -151,6 +161,7 @@ impl Checked {
                     path,
                     line: hit.start_line,
                     character: hit.start_char,
+                    candidates,
                     times: 1,
                     allowed,
                     new: None,
@@ -340,7 +351,7 @@ async fn check_projects(
                     .into_iter()
                     .map(|(origin, types)| (paths.show(&origin), types))
                     .collect(),
-                ..Checked::new(result, &thresholds, &paths)
+                ..Checked::new(result, &thresholds, &paths, &errors)
             };
             checked.push((found, thresholds));
         }
@@ -402,7 +413,7 @@ pub async fn run(arguments: CheckArguments) -> Result<ExitCode, String> {
             let thresholds = arguments.thresholds(&configuration, None)?;
             let result = analyze(directory, &options)?;
             vec![(
-                Checked::new(result, &thresholds, &session.paths()),
+                Checked::new(result, &thresholds, &session.paths(), &[]),
                 thresholds,
             )]
         }
