@@ -8,6 +8,7 @@ mod hotspots;
 pub mod node_module_paths;
 mod related_types;
 mod spans;
+mod type_origins;
 mod types;
 
 pub use depth_limits::DepthLimitKind;
@@ -26,7 +27,14 @@ use duplicate_node_modules::get_duplicate_node_modules;
 use hotspots::get_hotspots;
 use related_types::find_related_types;
 use spans::create_span_tree;
-use std::{collections::HashMap, fs, fs::File, io, path::Path};
+use std::{
+    collections::{BTreeMap, HashMap},
+    fs,
+    fs::File,
+    io,
+    path::Path,
+};
+use type_origins::count_types_by_origin;
 
 fn validate_options(options: &AnalyzeTraceOptions) -> Result<(), String> {
     if options.force_millis < options.skip_millis {
@@ -37,6 +45,24 @@ fn validate_options(options: &AnalyzeTraceOptions) -> Result<(), String> {
 
 /// Finds out what's slow, from the files that `--generateTrace` leaves in a directory. Doesn't change anything in it.
 pub fn analyze(dir: &Path, options: &AnalyzeTraceOptions) -> Result<AnalyzeTraceResult, String> {
+    analyze_files(dir, options).map(|(result, _)| result)
+}
+
+/// [`analyze`], and how many types there are from every file and package
+pub fn analyze_with_origins(
+    dir: &Path,
+    options: &AnalyzeTraceOptions,
+) -> Result<(AnalyzeTraceResult, BTreeMap<String, u64>), String> {
+    let (result, real_paths) = analyze_files(dir, options)?;
+    let origins = count_types_by_origin(dir, &real_paths)?;
+    Ok((result, origins))
+}
+
+/// With the paths of all files by how the compiler writes them for the types, which is in lowercase
+fn analyze_files(
+    dir: &Path,
+    options: &AnalyzeTraceOptions,
+) -> Result<(AnalyzeTraceResult, HashMap<String, String>), String> {
     validate_options(options)?;
     if !dir.is_dir() {
         return Err(format!("{} is not a directory", dir.display()));
@@ -87,12 +113,12 @@ pub fn analyze(dir: &Path, options: &AnalyzeTraceOptions) -> Result<AnalyzeTrace
         options.import_expression_threshold,
         &mut sources,
     );
+    let real_paths: HashMap<String, String> = collected
+        .file_durations
+        .keys()
+        .map(|path| (path.to_lowercase(), path.clone()))
+        .collect();
     let types = if options.expand_types {
-        let real_paths: HashMap<String, String> = collected
-            .file_durations
-            .keys()
-            .map(|path| (path.to_lowercase(), path.clone()))
-            .collect();
         find_related_types(dir, &hot_spots, &real_paths).unwrap_or_else(|e| {
             warnings.push(format!("The types of the hot spots are missing: {e}"));
             Vec::new()
@@ -102,7 +128,7 @@ pub fn analyze(dir: &Path, options: &AnalyzeTraceOptions) -> Result<AnalyzeTrace
     };
     let node_module_paths = collected.node_modules.build();
 
-    Ok(AnalyzeTraceResult {
+    let result = AnalyzeTraceResult {
         depth_limits: group_by_kind(collected.depth_limits),
         file_statistics: FileStatistics::new(&collected.file_durations),
         duplicate_packages: get_duplicate_node_modules(&node_module_paths),
@@ -112,7 +138,8 @@ pub fn analyze(dir: &Path, options: &AnalyzeTraceOptions) -> Result<AnalyzeTrace
         unmatched_end_events,
         warnings,
         node_module_paths,
-    })
+    };
+    Ok((result, real_paths))
 }
 
 /// `trace.1.json` and so on

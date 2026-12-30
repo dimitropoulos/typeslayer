@@ -1,6 +1,12 @@
 //! TypeSlayer for the command line and for CI. It can do everything that the MCP server can.
 
+mod annotations;
 mod check;
+mod ci;
+mod comment;
+mod compare;
+mod markdown;
+mod results;
 mod wording;
 
 use check::CheckArguments;
@@ -51,7 +57,10 @@ enum Command {
     /// The compiler has limits on how deep and how large types can be. When it hits one, it stops and assumes something. A
     /// `@ts-expect-error` can hide that, and for some limits there isn't an error at all.
     ///
-    /// The exit code is 1 if a limit was hit, and 2 if the project couldn't be checked. Type errors don't matter for it.
+    /// It can also compare with an earlier time, fail if type checking became a lot more work, and comment on a pull request.
+    ///
+    /// The exit code is 1 if a limit was hit or something increased too much, and 2 if the project couldn't be checked. Type
+    /// errors don't matter for it.
     Check(CheckArguments),
     /// Measure how long type checking takes, and what makes it slow
     ///

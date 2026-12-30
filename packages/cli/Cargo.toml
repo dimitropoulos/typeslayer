@@ -18,6 +18,13 @@ serde_json.workspace = true
 tokio.workspace = true
 clap = { version = "4", features = ["derive", "wrap_help"] }
 regex = "1"
+reqwest = { version = "0.13.5", features = ["json"] }
 
 [dev-dependencies]
 typeslayer_core = { workspace = true, features = ["test-utils"] }
+axum = { version = "0.8", default-features = false, features = [
+  "http1",
+  "json",
+  "query",
+  "tokio",
+] }

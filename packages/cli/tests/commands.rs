@@ -75,6 +75,9 @@ impl Project {
             .args(arguments)
             .current_dir(self.root())
             .env("TYPESLAYER_DATA_DIR", self.dir.path().join("data"))
+            // these tests run in a pull request too, and that's not what they're about
+            .env_remove("GITHUB_REPOSITORY")
+            .env_remove("GITHUB_SERVER_URL")
             .stdin(Stdio::null())
             .output()
             .unwrap()
@@ -146,6 +149,121 @@ fn check_finds_what_the_compiler_hides() {
         .flat_map(|session| std::fs::read_dir(session.path()).unwrap())
         .count();
     assert_eq!(left, 0);
+}
+
+/// Many different types from one generic one
+fn many_types(n: usize) -> String {
+    let mut code = String::from(
+        "type Deep<T, N extends number, A extends unknown[] = []> = A[\"length\"] extends N ? T : { value: Deep<T, N, [...A, T]> };\n",
+    );
+    for i in 0..n {
+        code += &format!(
+            "export const v{i} = null as unknown as Deep<{i}, 20>;\nexport const w{i}: Deep<{i}, 20> = v{i};\n"
+        );
+    }
+    code
+}
+
+#[test]
+fn check_compares_with_a_baseline() {
+    let Some(project) = Project::new(&[("src/many.ts", &many_types(20))]) else {
+        return;
+    };
+    let compared = [
+        "check",
+        "--baseline",
+        "results/base.json",
+        "--max-increase",
+        "10%",
+        "--markdown",
+        "report.md",
+    ];
+    // the first time there's nothing yet
+    let output = project.run(&[&compared[..], &["--save", "results/base.json"]].concat());
+    assert!(output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("There's no baseline yet"), "{stderr}");
+    let baseline = std::fs::read_to_string(project.root().join("results/base.json")).unwrap();
+    let baseline: Value = serde_json::from_str(&baseline).unwrap();
+    let results = &baseline["projects"][0];
+    // it has to work on another computer
+    assert_eq!(results["tsconfig"], "tsconfig.json");
+    assert!(results["typesByOrigin"]["src/many.ts"].as_u64().unwrap() > 0);
+
+    // it's exactly the same every time
+    let same = project.succeeds(&compared);
+    for metric in ["Instantiations", "Types"] {
+        let line = same.lines().find(|line| line.contains(metric)).unwrap();
+        assert!(line.ends_with("(the same)"), "{same}");
+    }
+
+    project.write("src/many.ts", &many_types(2_000));
+    let more = project.fails(1, &compared);
+    assert!(more.contains("That's too much, the most is +10%"), "{more}");
+    let report = std::fs::read_to_string(project.root().join("report.md")).unwrap();
+    assert!(
+        report.starts_with("### ❌ Type checking got too expensive"),
+        "{report}"
+    );
+    assert!(report.contains("- `src/many.ts`: +"), "{report}");
+}
+
+#[test]
+fn check_can_only_fail_for_what_is_new() {
+    let Some(project) = Project::new(&[("src/large.ts", TOO_LARGE)]) else {
+        return;
+    };
+    project.fails(1, &["check", "--save", "base.json"]);
+    let only_new = ["check", "--baseline", "base.json", "--only-new"];
+    let known = project.succeeds(&only_new);
+    assert!(known.contains("didn't give up on anything new"), "{known}");
+    assert!(
+        known.contains("in the baseline too: checkCrossProductUnion (1)"),
+        "{known}"
+    );
+
+    project.write("src/another.ts", TOO_LARGE);
+    let arguments = [&only_new[..], &["--annotate", "--code-quality", "q.json"]].concat();
+    let found = project.fails(1, &arguments);
+    assert!(found.contains("src/another.ts"), "{found}");
+    assert!(!found.contains("src/large.ts"), "{found}");
+    assert_eq!(found.matches("::error file=src/another.ts").count(), 1);
+    // GitLab finds out what's new by itself
+    let quality = std::fs::read_to_string(project.root().join("q.json")).unwrap();
+    let quality: Value = serde_json::from_str(&quality).unwrap();
+    assert_eq!(quality.as_array().unwrap().len(), 2);
+
+    // without a baseline there's no telling what's new
+    let missing = ["check", "--baseline", "nowhere.json", "--only-new"];
+    project.fails(1, &missing);
+    let error = project.fails(2, &["check", "--only-new"]);
+    assert!(error.contains("--baseline"), "{error}");
+}
+
+#[test]
+fn check_takes_several_projects() {
+    let Some(project) = Project::new(&[
+        (
+            "b/tsconfig.json",
+            r#"{ "compilerOptions": { "types": [] } }"#,
+        ),
+        ("b/fine.ts", "export const fine = 1;\n"),
+        (
+            "a/tsconfig.json",
+            r#"{ "compilerOptions": { "types": [] } }"#,
+        ),
+        ("a/fine.ts", "export const fine = 1;\n"),
+    ]) else {
+        return;
+    };
+    let results = project.json(&["check", "b", "a", "a/tsconfig.json", "--json"]);
+    let projects: Vec<&str> = results["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|project| project["tsconfig"].as_str().unwrap())
+        .collect();
+    assert_eq!(projects, ["a/tsconfig.json", "b/tsconfig.json"]);
 }
 
 #[test]
