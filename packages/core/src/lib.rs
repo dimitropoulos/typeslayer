@@ -8,6 +8,7 @@ pub mod layercake;
 pub mod log;
 pub mod mcp;
 pub mod process_controller;
+pub mod source_files;
 pub mod treemap;
 pub mod type_graph;
 pub mod utils;

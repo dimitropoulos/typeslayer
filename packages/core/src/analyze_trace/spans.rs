@@ -5,19 +5,20 @@ use std::collections::HashMap;
 /// Begin and end events only pair up within the same thread.
 /// Every checker has a thread of its own, and so does every file that's being parsed, bound, or emitted. Their events
 /// are interleaved.
-type ThreadKey = (u64, u64);
+pub type ThreadKey = (u64, u64);
 
 fn thread_key(event: &TraceEvent) -> ThreadKey {
     let common = event.common();
     (common.pid, common.tid)
 }
 
-pub fn create_spans(trace_file: &[TraceEvent]) -> Result<ParseResult, String> {
+pub fn create_spans(trace_file: &[TraceEvent]) -> ParseResult {
     let mut unclosed_stack: Vec<TraceEvent> = Vec::new();
     // per thread, the indices into `begin_events` that haven't ended yet
     let mut open_by_thread: HashMap<ThreadKey, Vec<usize>> = HashMap::new();
     let mut begin_events: Vec<Option<TraceEvent>> = Vec::new();
     let mut spans: Vec<EventSpan> = Vec::new();
+    let mut unmatched_end_events: Vec<TraceEvent> = Vec::new();
 
     for event in trace_file {
         match event.ph() {
@@ -33,9 +34,18 @@ pub fn create_spans(trace_file: &[TraceEvent]) -> Result<ParseResult, String> {
                 // End event
                 let begin_event = open_by_thread
                     .get_mut(&thread_key(event))
-                    .and_then(|open| open.pop())
-                    .and_then(|index| begin_events[index].take())
-                    .ok_or_else(|| "Unmatched end event".to_string())?;
+                    .and_then(|open| {
+                        open.pop_if(|index| {
+                            begin_events[*index]
+                                .as_ref()
+                                .is_some_and(|begin| begin.name() == event.name())
+                        })
+                    })
+                    .and_then(|index| begin_events[index].take());
+                let Some(begin_event) = begin_event else {
+                    unmatched_end_events.push(event.clone());
+                    continue;
+                };
                 let begin_ts = begin_event.common().ts;
                 let end_ts = event.common().ts;
                 spans.push(EventSpan {
@@ -75,12 +85,13 @@ pub fn create_spans(trace_file: &[TraceEvent]) -> Result<ParseResult, String> {
         .map(|s| s.end)
         .fold(f64::NEG_INFINITY, f64::max);
 
-    Ok(ParseResult {
+    ParseResult {
         first_span_start,
         last_span_end,
         spans,
         unclosed_stack,
-    })
+        unmatched_end_events,
+    }
 }
 
 pub fn create_span_tree(parse_result: ParseResult, options: &AnalyzeTraceOptions) -> EventSpan {
@@ -101,6 +112,9 @@ pub fn create_span_tree(parse_result: ParseResult, options: &AnalyzeTraceOptions
             children: Vec::new(),
         });
     }
+
+    let shortest = options.skip_millis * 1000.0;
+    spans.retain(|span| span.duration >= shortest);
 
     // The clock isn't very precise on Windows, so a span and its parent often have the same start. Parents go first, and
     // those are the ones that end later: in time, or else in the order of the events.
@@ -200,8 +214,7 @@ mod tests {
             check_file("B", 3, 10.0, "b.ts"),
             check_file("E", 2, 100.0, "a.ts"),
             check_file("E", 3, 500.0, "b.ts"),
-        ])))
-        .unwrap();
+        ])));
 
         let durations: Vec<_> = result
             .spans
@@ -219,21 +232,17 @@ mod tests {
     }
 
     #[test]
-    fn keeps_unclosed_events_and_rejects_unmatched_ends() {
+    fn keeps_events_without_a_begin_or_end() {
         let result = create_spans(&events(json!([
             check_file("B", 2, 0.0, "a.ts"),
             check_file("B", 2, 5.0, "b.ts"),
             check_file("E", 2, 9.0, "b.ts"),
-        ])))
-        .unwrap();
+            // from another thread
+            check_file("E", 3, 10.0, "a.ts"),
+        ])));
         assert_eq!(result.spans.len(), 1);
         assert_eq!(result.unclosed_stack.len(), 1);
-
-        let unmatched = create_spans(&events(json!([
-            check_file("B", 2, 0.0, "a.ts"),
-            check_file("E", 3, 5.0, "a.ts"),
-        ])));
-        assert_eq!(unmatched.unwrap_err(), "Unmatched end event");
+        assert_eq!(result.unmatched_end_events.len(), 1);
     }
 
     #[test]
@@ -247,8 +256,7 @@ mod tests {
             check_file("B", 2, 2.0 * second, "b.ts"),
             compare(2, 2.0 * second, second, 22),
             check_file("E", 2, 3.0 * second, "b.ts"),
-        ])))
-        .unwrap();
+        ])));
 
         let tree = create_span_tree(parse_result, &AnalyzeTraceOptions::default());
         assert_eq!(
@@ -275,8 +283,7 @@ mod tests {
             check_file("B", 2, 2.0 * second, "c.ts"),
             check_file("E", 3, 3.0 * second, "b.ts"),
             check_file("E", 2, 4.0 * second, "c.ts"),
-        ])))
-        .unwrap();
+        ])));
 
         let tree = create_span_tree(parse_result, &AnalyzeTraceOptions::default());
         assert_eq!(

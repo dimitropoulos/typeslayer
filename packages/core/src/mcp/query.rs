@@ -5,10 +5,10 @@
 use super::{
     awards::kind_of,
     bench::Run,
-    insights::SourceFiles,
     report::{Paths, count, is_standard_library, package_of},
     slices,
 };
+use crate::source_files::SourceFiles;
 use rusqlite::{
     Connection, ErrorCode,
     hooks::{AuthAction, AuthContext, Authorization},

@@ -1,9 +1,7 @@
 //! The events of a trace as a tree: what the compiler was doing, and what that was a part of
 
-use super::{
-    bench::Run,
-    insights::{Place, SourceFiles},
-};
+use super::bench::Run;
+use crate::source_files::{Place, SourceFiles};
 use crate::validate::trace_json::{EventPhase, TRACE_JSON_FILENAME, TraceEvent, parse_trace_json};
 use std::{collections::BTreeMap, fs::File, io::BufReader};
 
@@ -90,14 +88,13 @@ pub fn build(trace: &[TraceEvent]) -> Result<Vec<Slice>, String> {
         let open = threads
             .entry((common.pid, common.tid))
             .or_insert_with(|| vec![node(common.ts)]);
+        let open_count = open.len();
         match event.ph() {
             EventPhase::Metadata => {}
             EventPhase::Begin => open.push(node(common.ts)),
             EventPhase::End => {
-                if open.len() < 2 {
-                    return Err("Unmatched end event".to_string());
-                }
-                if let Some(mut ended) = open.pop() {
+                // the first one isn't an event, so without another there's nothing that can end
+                if let Some(mut ended) = open.pop_if(|_| open_count > 1) {
                     ended.end = common.ts;
                     add(open, ended);
                 }

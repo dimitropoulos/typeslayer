@@ -2,10 +2,11 @@
 
 use super::{
     bench::Run,
-    insights::{Place, SourceFiles, place_of},
+    insights::place_of,
     report::{Paths, count, describe_with_place, duration, percent, size},
     slices::{self, Slice},
 };
+use crate::source_files::{Place, SourceFiles};
 use crate::{
     analyze_trace::{AnalyzeTraceOptions, DepthLimitKind, HotSpot, find_hot_spots},
     type_graph::LinkKind,

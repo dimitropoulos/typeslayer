@@ -1,7 +1,8 @@
 use crate::analyze_trace::types::NodeModulePaths;
 use crate::validate::trace_json::TraceEvent;
+use indexmap::IndexMap;
 use regex::Regex;
-use std::sync::OnceLock;
+use std::{collections::BTreeSet, sync::OnceLock};
 
 fn package_name_regex() -> &'static Regex {
     static REGEX: OnceLock<Regex> = OnceLock::new();
@@ -11,37 +12,46 @@ fn package_name_regex() -> &'static Regex {
     })
 }
 
-pub fn get_node_module_paths(trace_json: &[TraceEvent]) -> NodeModulePaths {
-    let mut node_module_paths: NodeModulePaths = NodeModulePaths::new();
-    let regex = package_name_regex();
+/// Collects where the packages are, from the paths of the files in them
+#[derive(Default)]
+pub struct NodeModulePathsBuilder(IndexMap<String, BTreeSet<String>>);
 
-    for event in trace_json {
-        // `findSourceFile` is only there for the files that took a while, `createSourceFile` is there for all of them
-        let path = match event {
-            TraceEvent::FindSourceFile { args, .. } => Some(&args.file_name),
-            TraceEvent::CreateSourceFile { args, .. } => Some(&args.path),
-            _ => None,
-        };
-        if let Some(path) = path {
-            for captures in regex.captures_iter(path) {
-                if let Some(package_name_match) = captures.get(1) {
-                    let package_name = package_name_match.as_str().to_string();
-                    let package_path = &path[..captures.get(0).unwrap().end()];
-
-                    node_module_paths
-                        .entry(package_name)
-                        .or_default()
-                        .push(package_path.to_string());
+impl NodeModulePathsBuilder {
+    pub fn add(&mut self, path: &str) {
+        for captures in package_name_regex().captures_iter(path) {
+            let (Some(whole), Some(name)) = (captures.get(0), captures.get(1)) else {
+                continue;
+            };
+            let package_path = &path[..whole.end()];
+            if let Some(paths) = self.0.get_mut(name.as_str()) {
+                // a package has a lot of files, so it's usually there already
+                if !paths.contains(package_path) {
+                    paths.insert(package_path.to_string());
                 }
+            } else {
+                let paths = BTreeSet::from([package_path.to_string()]);
+                self.0.insert(name.as_str().to_string(), paths);
             }
         }
     }
 
-    // Deduplicate paths for each package
-    for paths in node_module_paths.values_mut() {
-        paths.sort();
-        paths.dedup();
+    pub fn build(self) -> NodeModulePaths {
+        self.0
+            .into_iter()
+            .map(|(name, paths)| (name, paths.into_iter().collect()))
+            .collect()
     }
+}
 
-    node_module_paths
+pub fn get_node_module_paths(trace_json: &[TraceEvent]) -> NodeModulePaths {
+    let mut paths = NodeModulePathsBuilder::default();
+    for event in trace_json {
+        // `findSourceFile` is only there for the files that took a while, `createSourceFile` is there for all of them
+        match event {
+            TraceEvent::FindSourceFile { args, .. } => paths.add(&args.file_name),
+            TraceEvent::CreateSourceFile { args, .. } => paths.add(&args.path),
+            _ => {}
+        }
+    }
+    paths.build()
 }

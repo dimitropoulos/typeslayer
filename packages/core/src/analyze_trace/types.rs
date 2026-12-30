@@ -1,5 +1,8 @@
 use crate::analyze_trace::file_statistics::FileStatistics;
-use crate::{analyze_trace::depth_limits::DepthLimitKind, validate::trace_json::TraceEvent};
+use crate::{
+    analyze_trace::depth_limits::DepthLimitKind,
+    validate::{trace_json::TraceEvent, types_json::ResolvedType},
+};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -7,11 +10,16 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalyzeTraceOptions {
+    /// Always show what takes at least this long
     pub force_millis: f64,
+    /// Never show what takes less than this
     pub skip_millis: f64,
+    /// Include the types that are in the hot spots, along with what they're made of
     pub expand_types: bool,
+    /// What's in between is shown if it's at least this part of what it's in, from 0 to 1
     pub min_span_parent_percentage: f64,
-    pub import_expression_threshold: u32,
+    /// Show a module if a declaration file imports it at least this many times
+    pub import_expression_threshold: usize,
 }
 
 impl Default for AnalyzeTraceOptions {
@@ -50,6 +58,40 @@ pub struct ParseResult {
     pub last_span_end: f64,
     pub spans: Vec<EventSpan>,
     pub unclosed_stack: Vec<TraceEvent>,
+    pub unmatched_end_events: Vec<TraceEvent>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EmittedImport {
+    pub name: String,
+    pub count: usize,
+}
+
+/// A type of a hot spot, or one that such a type is made of
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelatedType {
+    /// Every checker has types of its own, so an id only means something along with this
+    pub checker_id: u64,
+    #[serde(flatten)]
+    pub resolved_type: ResolvedType,
+}
+
+/// The compiler gave up on something
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DepthLimitHit {
+    #[serde(flatten)]
+    pub event: TraceEvent,
+    /// The file that was being checked
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Where the smallest piece of code starts that the trace has around it. Quick ones aren't in there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_line: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_char: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,18 +105,25 @@ pub struct HotSpot {
     pub path: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub types: Option<Vec<i64>>,
+    /// The checker that the ids of the types are from
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checker_id: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub start_line: Option<i64>,
+    pub start_line: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub start_char: Option<i64>,
+    pub start_char: Option<usize>,
+    /// Only there if the file can't be read, because then there's no telling what the line is
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub start_offset: Option<i64>,
+    pub start_offset: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub end_line: Option<i64>,
+    pub end_line: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub end_char: Option<i64>,
+    pub end_char: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub end_offset: Option<i64>,
+    pub end_offset: Option<usize>,
+    /// What to import at the top of the source file instead, if this is about a declaration file
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub emitted_imports: Vec<EmittedImport>,
     pub children: Vec<HotSpot>,
 }
 
@@ -97,11 +146,18 @@ pub type NodeModulePaths = IndexMap<String, Vec<String>>;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalyzeTraceResult {
-    pub depth_limits: IndexMap<DepthLimitKind, Vec<TraceEvent>>,
+    pub depth_limits: IndexMap<DepthLimitKind, Vec<DepthLimitHit>>,
     pub file_statistics: FileStatistics,
     pub duplicate_packages: Vec<DuplicatedPackage>,
     pub hot_spots: Vec<HotSpot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub types: Vec<RelatedType>,
     pub unterminated_events: Vec<TraceEvent>,
+    #[serde(default)]
+    pub unmatched_end_events: Vec<TraceEvent>,
+    /// Why this may not be the whole story
+    #[serde(default)]
+    pub warnings: Vec<String>,
     pub node_module_paths: NodeModulePaths,
 }
 

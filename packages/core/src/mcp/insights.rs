@@ -9,6 +9,7 @@ use crate::{
         DepthLimitKind, DuplicatedPackage, duplicate_node_modules::get_duplicate_node_modules,
         node_module_paths::get_node_module_paths,
     },
+    source_files::{Place, SourceFiles},
     treemap::build_treemap_from_trace,
     validate::{
         trace_json::{EventPhase, TraceEvent},
@@ -27,13 +28,6 @@ const LARGE_UNION: usize = 500;
 const LARGE_INTERSECTION: usize = 10;
 /// Nobody writes a type of this many bytes by hand
 const HUGE_LITERAL: usize = 10_000;
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Place {
-    pub path: String,
-    /// starts at 1
-    pub line: usize,
-}
 
 #[derive(Debug, Clone)]
 pub struct FileCost {
@@ -124,7 +118,7 @@ impl Insights {
                 ms: node.value / 1000.0,
             })
             .collect();
-        let duplicate_packages = get_duplicate_node_modules(&get_node_module_paths(trace))?;
+        let duplicate_packages = get_duplicate_node_modules(&get_node_module_paths(trace));
 
         let (declarations, names) = find_declarations(types);
 
@@ -143,86 +137,6 @@ impl Insights {
             // there's an empty one in front, because the ids start at 1
             type_count: types.len().saturating_sub(1),
         })
-    }
-}
-
-struct SourceFile {
-    text: String,
-    /// where every line but the first one starts
-    line_starts: Vec<usize>,
-}
-
-/// The text of source files, to go from the positions in a trace to lines
-#[derive(Default)]
-pub struct SourceFiles(HashMap<String, Option<SourceFile>>);
-
-impl SourceFiles {
-    fn file(&mut self, path: &str) -> Option<&SourceFile> {
-        if !self.0.contains_key(path) {
-            let file = std::fs::read(path).ok().map(|bytes| {
-                let text = String::from_utf8_lossy(&bytes).into_owned();
-                let line_starts = text.match_indices('\n').map(|(i, _)| i + 1).collect();
-                SourceFile { text, line_starts }
-            });
-            self.0.insert(path.to_string(), file);
-        }
-        self.0.get(path)?.as_ref()
-    }
-
-    fn get(&mut self, path: &str) -> Option<&str> {
-        self.file(path).map(|file| file.text.as_str())
-    }
-
-    /// `position` is a number of UTF-8 bytes. It's where the previous token ended, so there can be comments first.
-    pub fn line_at(&mut self, path: &str, position: usize) -> Option<usize> {
-        let text = self.get(path)?;
-        let start = skip_trivia(text, position)?;
-        self.line_of(path, start)
-    }
-
-    pub fn line_of(&mut self, path: &str, position: usize) -> Option<usize> {
-        let file = self.file(path)?;
-        if position > file.text.len() {
-            return None;
-        }
-        Some(file.line_starts.partition_point(|start| *start <= position) + 1)
-    }
-
-    /// The code on a line, shortened to something that's nice to read
-    pub fn line(&mut self, place: &Place) -> Option<String> {
-        const MAX: usize = 140;
-        let line = self
-            .get(&place.path)?
-            .lines()
-            .nth(place.line.checked_sub(1)?)?;
-        let line = line.trim();
-        if line.is_empty() {
-            return None;
-        }
-        Some(match line.char_indices().nth(MAX) {
-            Some((end, _)) => format!("{}…", &line[..end]),
-            None => line.to_string(),
-        })
-    }
-}
-
-fn skip_trivia(text: &str, position: usize) -> Option<usize> {
-    let mut position = position;
-    loop {
-        let rest = text.get(position..)?;
-        let trimmed = rest.trim_start();
-        position += rest.len() - trimmed.len();
-        let comment = if trimmed.starts_with("//") {
-            trimmed.find('\n')
-        } else if trimmed.starts_with("/*") {
-            trimmed.find("*/").map(|end| end + 2)
-        } else {
-            None
-        };
-        match comment {
-            Some(length) => position += length,
-            None => return Some(position),
-        }
     }
 }
 

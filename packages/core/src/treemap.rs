@@ -17,7 +17,7 @@ pub struct TreemapNode {
 /// `checkSourceFile` durations derived from span reconstruction. This mirrors
 /// Perfetto's per-file timings and avoids double-counting nested work.
 pub fn build_treemap_from_trace(events: &[TraceEvent]) -> Result<Vec<TreemapNode>, String> {
-    let parse_result = create_spans(events)?;
+    let parse_result = create_spans(events);
     let last_span_end = if parse_result.last_span_end.is_finite() {
         parse_result.last_span_end
     } else if let Some(last_event) = events.last() {

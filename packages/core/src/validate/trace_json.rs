@@ -1,7 +1,7 @@
-use std::{io::BufReader, path::PathBuf};
+use super::json_array::{Item, JsonArray};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 pub const TRACE_JSON_FILENAME: &str = "trace.json";
 
@@ -826,26 +826,32 @@ pub fn parse_trace_json(
     path_label: PathBuf,
     reader: impl std::io::Read,
 ) -> Result<Vec<TraceEvent>, String> {
-    let raw: Value = serde_json::from_reader(reader)
-        .map_err(|e| format!("Failed to parse {path_label:?}: {e}"))?;
-    let arr = match raw {
-        Value::Array(a) => a,
-        _ => return Err("trace.json root is not an array".to_string()),
-    };
-    let mut events: Vec<TraceEvent> = Vec::with_capacity(arr.len());
-    for (i, v) in arr.into_iter().enumerate() {
-        let ev: TraceEvent =
-            serde_json::from_value(v).map_err(|e| format!("trace.json event[{i}] error: {e}"))?;
-        events.push(ev);
+    let mut events = Vec::new();
+    let mut array = JsonArray::new(reader);
+    loop {
+        let item = array
+            .next_item()
+            .map_err(|e| format!("Failed to parse {path_label:?}: it {e}"))?;
+        match item {
+            Item::Object(_, event) => events.push(
+                serde_json::from_slice(event)
+                    .map_err(|e| format!("trace.json event[{}] error: {e}", events.len()))?,
+            ),
+            Item::End => return Ok(events),
+            Item::CutOff => {
+                return Err(format!(
+                    "Failed to parse {path_label:?}: it isn't complete, so the compiler probably crashed or was stopped"
+                ));
+            }
+        }
     }
-    Ok(events)
 }
 
 pub async fn load_trace_json(path: PathBuf) -> Result<Vec<TraceEvent>, String> {
     tokio::task::spawn_blocking(move || {
         let file = std::fs::File::open(&path)
             .map_err(|e| format!("Failed to open trace.json at {path:?}: {e}"))?;
-        parse_trace_json(path, BufReader::new(file))
+        parse_trace_json(path, file)
     })
     .await
     .map_err(|e| e.to_string())?

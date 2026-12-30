@@ -2,9 +2,10 @@
 
 use super::{
     bench::{Metrics, Run},
-    insights::{Declaration, HotCode, Place, SourceFiles, describe, place_of},
+    insights::{Declaration, HotCode, describe, place_of},
     setup,
 };
+use crate::source_files::{Place, SourceFiles};
 use crate::{
     analyze_trace::DepthLimitKind,
     validate::{trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME},

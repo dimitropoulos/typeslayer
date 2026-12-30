@@ -23,3 +23,10 @@ tokio = { version = "1", features = [
   "time",
 ] }
 tracing = "0.1"
+
+# For what people download. It takes longer to build, but it's a lot smaller.
+[profile.cli]
+inherits = "release"
+codegen-units = 1
+lto = true
+strip = true
