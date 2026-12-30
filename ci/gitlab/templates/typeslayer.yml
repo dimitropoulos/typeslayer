@@ -14,7 +14,7 @@ spec:
       description: The directories or tsconfigs to check, separated by spaces. The root of the repository by default
     options:
       default: ""
-      description: More options of `typeslayer-cli check`, like `--only-new --max-increase 10%`
+      description: More options of `typeslayer-cli check`, like `--max-increase 20%`. `typeslayer.toml` can have them too
     version:
       default: "0"
       description: The version of `@typeslayer/cli`

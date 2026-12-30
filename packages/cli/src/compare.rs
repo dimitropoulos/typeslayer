@@ -1,10 +1,13 @@
 //! What's different from the baseline
 
-use crate::results::{Checked, Hit, Results};
+use crate::{
+    results::{Checked, Hit, Results},
+    thresholds::Thresholds,
+};
 use std::{collections::BTreeMap, str::FromStr};
 use typeslayer_core::mcp::{bench::Metrics, report::count};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Metric {
     Instantiations,
     Types,
@@ -20,8 +23,8 @@ impl Metric {
         Self::CheckTime,
     ];
 
-    /// How it's called on the command line
-    fn argument(self) -> &'static str {
+    /// How it's called on the command line and in `typeslayer.toml`
+    pub fn argument(self) -> &'static str {
         match self {
             Self::Instantiations => "instantiations",
             Self::Types => "types",
@@ -48,6 +51,15 @@ impl Metric {
         }
     }
 
+    /// For [`Max`], in a sentence
+    pub fn unit(self) -> &'static str {
+        match self {
+            Self::Instantiations | Self::Types => "",
+            Self::Memory => " of MB",
+            Self::CheckTime => " of seconds",
+        }
+    }
+
     pub fn show(self, value: f64) -> String {
         match self {
             Self::Instantiations | Self::Types => count(value as u64),
@@ -65,6 +77,70 @@ impl Metric {
         }
     }
 }
+
+impl FromStr for Metric {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        Self::ALL
+            .into_iter()
+            .find(|metric| metric.argument() == text)
+            .ok_or_else(|| {
+                let names = Self::ALL.map(Self::argument).join(", ");
+                format!("There's no `{text}`, only {names}")
+            })
+    }
+}
+
+/// The most that something can be, no matter what it was before
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Max {
+    pub metric: Metric,
+    /// In the unit that people use: MB, or seconds
+    pub amount: f64,
+}
+
+impl Max {
+    /// In the same unit as [`Metric::of`]
+    pub fn value(self) -> f64 {
+        match self.metric {
+            Metric::Memory => self.amount * 1024.0,
+            _ => self.amount,
+        }
+    }
+}
+
+impl FromStr for Max {
+    type Err = String;
+
+    /// Like `instantiations=5000000`
+    fn from_str(text: &str) -> Result<Self, String> {
+        let (metric, amount) = text
+            .split_once('=')
+            .ok_or_else(|| format!("`{text}` isn't like `instantiations=5000000`"))?;
+        let metric: Metric = metric.parse()?;
+        let amount = amount
+            .replace('_', "")
+            .parse::<f64>()
+            .ok()
+            .filter(|amount| amount.is_finite() && *amount >= 0.0)
+            .ok_or_else(|| format!("`{amount}` isn't a number{}", metric.unit()))?;
+        Ok(Self { metric, amount })
+    }
+}
+
+/// What's fine if nobody said anything else. These two are always the same for the same code. The others depend on the
+/// computer.
+pub const MAX_INCREASE: [MaxIncrease; 2] = [
+    MaxIncrease {
+        metric: Metric::Instantiations,
+        percent: 10.0,
+    },
+    MaxIncrease {
+        metric: Metric::Types,
+        percent: 10.0,
+    },
+];
 
 /// How much more is still fine, in percent
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -89,13 +165,7 @@ impl FromStr for MaxIncrease {
         let (metric, percent) = text
             .split_once('=')
             .unwrap_or((Metric::Instantiations.argument(), text));
-        let metric = Metric::ALL
-            .into_iter()
-            .find(|candidate| candidate.argument() == metric)
-            .ok_or_else(|| {
-                let names = Metric::ALL.map(Metric::argument).join(", ");
-                format!("There's no `{metric}`, only {names}")
-            })?;
+        let metric = metric.parse()?;
         Ok(Self {
             metric,
             percent: parse_percent(percent)?,
@@ -118,6 +188,11 @@ impl Change {
         (self.before > 0.0).then(|| (self.after / self.before - 1.0) * 100.0)
     }
 
+    /// So much that somebody would notice
+    fn is_more(&self) -> bool {
+        self.after > self.before && !self.is_negligible()
+    }
+
     fn is_negligible(&self) -> bool {
         (self.after - self.before).abs() < self.metric.negligible()
     }
@@ -134,6 +209,13 @@ impl Change {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct TooMuch {
+    pub metric: Metric,
+    pub value: f64,
+    pub max: f64,
+}
+
 /// A project, and what it was in the baseline
 #[derive(Debug, Default)]
 pub struct Comparison {
@@ -143,6 +225,8 @@ pub struct Comparison {
     pub changes: Vec<Change>,
     /// The limits that aren't hit anymore
     pub resolved: Vec<Hit>,
+    /// What's more than it can ever be
+    pub too_much: Vec<TooMuch>,
     /// Where there are more or fewer types from than before, with the largest differences first
     pub origins: Vec<(String, i64)>,
 }
@@ -153,7 +237,7 @@ impl Comparison {
     }
 
     pub fn exceeds(&self) -> bool {
-        self.changes.iter().any(|change| change.exceeded.is_some())
+        !self.too_much.is_empty() || self.changes.iter().any(|change| change.exceeded.is_some())
     }
 
     /// Whether the numbers that don't vary by themselves changed by at least this much
@@ -192,14 +276,50 @@ fn mark_new(now: &mut [Hit], before: &[Hit]) -> Vec<Hit> {
     left.into_values().flatten().cloned().collect()
 }
 
-/// Also finds out which of the limits are new
-pub fn compare(now: &mut Checked, baseline: &Results, max: &[MaxIncrease]) -> Comparison {
-    let Some(before) = baseline.of(now.tsconfig.as_deref()) else {
-        for hit in &mut now.limits {
-            hit.new = Some(true);
+/// Also finds out which of the limits are new, and which of them fail
+pub fn compare(
+    now: &mut Checked,
+    baseline: Option<&Results>,
+    thresholds: &Thresholds,
+) -> Comparison {
+    let before = baseline.and_then(|baseline| baseline.of(now.tsconfig.as_deref()));
+    let mut comparison = match (baseline, before) {
+        (None, _) => Comparison::default(),
+        (_, None) => {
+            for hit in &mut now.limits {
+                hit.new = Some(true);
+            }
+            Comparison::default()
         }
-        return Comparison::default();
+        (_, Some(before)) => compare_with(now, before, thresholds),
     };
+    if thresholds.only_new {
+        for hit in &mut now.limits {
+            hit.fails &= hit.new == Some(true);
+        }
+    }
+    for max in &thresholds.max {
+        let Some(metrics) = &now.metrics else {
+            continue;
+        };
+        let (metric, value) = (max.metric, max.metric.of(metrics));
+        // it was too much already
+        let is_old = thresholds.only_new
+            && comparison
+                .change(metric)
+                .is_some_and(|change| change.before > max.value() && !change.is_more());
+        if value > max.value() && !is_old {
+            comparison.too_much.push(TooMuch {
+                metric,
+                value,
+                max: max.value(),
+            });
+        }
+    }
+    comparison
+}
+
+fn compare_with(now: &mut Checked, before: &Checked, thresholds: &Thresholds) -> Comparison {
     let resolved = mark_new(&mut now.limits, &before.limits)
         .into_iter()
         .filter(|hit| !hit.allowed)
@@ -214,9 +334,10 @@ pub fn compare(now: &mut Checked, baseline: &Results, max: &[MaxIncrease]) -> Co
                 after: metric.of(now),
                 exceeded: None,
             };
-            // if it's there twice, then the last one counts
-            let max = max.iter().rfind(|max| max.metric == metric);
+            let max = &thresholds.max_increase;
             change.exceeded = max
+                .iter()
+                .find(|max| max.metric == metric)
                 .map(|max| max.percent)
                 .filter(|max| !change.is_negligible() && change.percent().is_none_or(|p| p > *max));
             changes.push(change);
@@ -243,6 +364,7 @@ pub fn compare(now: &mut Checked, baseline: &Results, max: &[MaxIncrease]) -> Co
         is_known: true,
         changes,
         resolved,
+        too_much: Vec::new(),
         origins,
     }
 }
@@ -331,10 +453,16 @@ pub mod tests {
 
     #[test]
     fn finds_what_increased_too_much() {
-        let max: Vec<MaxIncrease> = vec!["10%".parse().unwrap(), "types=0".parse().unwrap()];
+        let mut thresholds = Thresholds::default();
+        thresholds.set_max_increase("types=0".parse().unwrap());
         let baseline = Results::new(vec![checked(100_000, vec![])]);
-        let compared =
-            |instantiations| compare(&mut checked(instantiations, vec![]), &baseline, &max);
+        let compared = |instantiations| {
+            compare(
+                &mut checked(instantiations, vec![]),
+                Some(&baseline),
+                &thresholds,
+            )
+        };
         let more = compared(120_000);
         assert!(more.exceeds());
         assert_eq!(
@@ -350,13 +478,43 @@ pub mod tests {
         assert!(!compared(50_000).exceeds());
         // that's 90%, but nobody would notice
         let tiny = Results::new(vec![checked(1_000, vec![])]);
-        assert!(!compare(&mut checked(1_900, vec![]), &tiny, &max).exceeds());
+        assert!(!compare(&mut checked(1_900, vec![]), Some(&tiny), &thresholds).exceeds());
+    }
+
+    #[test]
+    fn finds_what_is_too_much() {
+        let baseline = Results::new(vec![checked(200_000, vec![])]);
+        let mut thresholds = Thresholds::default();
+        thresholds.set_max("instantiations=150_000".parse().unwrap());
+        thresholds.set_max("memory=100".parse().unwrap());
+        let too_much = |instantiations, baseline, thresholds: &Thresholds| {
+            let comparison = compare(&mut checked(instantiations, vec![]), baseline, thresholds);
+            let metrics = comparison.too_much.iter();
+            metrics.map(|too_much| too_much.metric).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            too_much(151_000, None, &thresholds),
+            [Metric::Instantiations]
+        );
+        assert!(too_much(150_000, None, &thresholds).is_empty());
+        // it was before, and this didn't make it worse
+        assert!(too_much(200_100, Some(&baseline), &thresholds).is_empty());
+        assert!(!too_much(202_000, Some(&baseline), &thresholds).is_empty());
+        thresholds.only_new = false;
+        assert!(!too_much(200_000, Some(&baseline), &thresholds).is_empty());
+        for wrong in ["5", "types", "types=many", "files=1"] {
+            assert!(wrong.parse::<Max>().is_err(), "{wrong}");
+        }
     }
 
     #[test]
     fn everything_is_new_in_a_new_project() {
         let mut now = checked(1, vec![hit("a", "src/a.ts", 1)]);
-        let comparison = compare(&mut now, &Results::new(vec![]), &[]);
+        let comparison = compare(
+            &mut now,
+            Some(&Results::new(vec![])),
+            &Thresholds::default(),
+        );
         assert!(!comparison.is_known);
         assert_eq!(now.limits[0].new, Some(true));
     }

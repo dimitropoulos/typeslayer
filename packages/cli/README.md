@@ -75,7 +75,7 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write # to comment
+  pull-requests: write # to comment, or to give it a thumbs-up
 
 jobs:
   types:
@@ -87,22 +87,18 @@ jobs:
           node-version: 24
       - run: npm ci
       - uses: dimitropoulos/typeslayer@v0
-        with:
-          max-increase: 10% # optional: fail if type checking is more than 10% more work than on main
 ```
 
-It shows the limits next to the code, and comments on the pull request if type checking became a lot more or less work, with where the types are from. [action.yml](https://github.com/dimitropoulos/typeslayer/blob/main/action.yml) has all of the options. It keeps what it finds on the main branch in the cache of GitHub Actions, so the first pull request has nothing to compare with. One from a fork can't get a comment, but the same report is in the summary of the job.
+If everything is within the thresholds, then the pull request gets a 👍 and that's it. If something isn't, then the 👍 goes away, and there's a comment that says what's wrong, where it is, and how to fix it, with a prompt for an agent. Once it's fixed, the comment goes away again. The limits are next to the code too, and all of the numbers are in the summary of the job. [action.yml](https://github.com/dimitropoulos/typeslayer/blob/main/action.yml) has all of the options. It keeps what it finds on the main branch in the cache of GitHub Actions, so the first pull request has nothing to compare with. One from a fork can't get a comment or a 👍, because GitHub doesn't allow that, but the same report is in the summary of the job.
 
 ### On GitLab
 
 ```yaml
 include:
   - remote: https://raw.githubusercontent.com/dimitropoulos/typeslayer/v0/ci/gitlab/templates/typeslayer.yml
-    inputs:
-      options: "--max-increase 10%" # optional
 ```
 
-What it finds is in the merge request, as Code Quality. To get comments too, make an access token with the scope `api`, and save it as the CI/CD variable `TYPESLAYER_GITLAB_TOKEN`. [The template](https://github.com/dimitropoulos/typeslayer/blob/main/ci/gitlab/templates/typeslayer.yml) has the other inputs, for example to install the dependencies with something else than `npm ci`.
+What it finds is in the merge request, as Code Quality. To get the 👍 and the comments too, make an access token with the scope `api`, and save it as the CI/CD variable `TYPESLAYER_GITLAB_TOKEN`. [The template](https://github.com/dimitropoulos/typeslayer/blob/main/ci/gitlab/templates/typeslayer.yml) has the other inputs, for example to install the dependencies with something else than `npm ci`.
 
 ### Everywhere else
 
@@ -110,16 +106,49 @@ Save the results once, and compare with them later:
 
 ```bash
 typeslayer-cli check --save typeslayer-baseline.json
-typeslayer-cli check --baseline typeslayer-baseline.json --only-new --max-increase 10%
+typeslayer-cli check --baseline typeslayer-baseline.json
 ```
 
-- `--only-new` doesn't fail for the limits that are in the baseline too. That's for a project that has some already.
-- `--max-increase 10%` fails if there are more than 10% more instantiations, which are how often the compiler filled in a generic type. They're the best measure of how much work it is, and always the same for the same code, so a busy computer can't make it fail. `types=10%`, `memory=10%` and `check-time=30%` work too, also together. An increase that nobody would notice doesn't count: 1,000 instantiations or types, 10 MB, or 0.1 seconds.
+That only fails for what's new, or too much more than before.
+
 - `--markdown <file>` writes a report for people
-- `--comment` puts it on the pull request, on GitHub (with `GITHUB_TOKEN`) and GitLab (with `TYPESLAYER_GITLAB_TOKEN`), and updates it the next time
+- `--comment` gives the pull request a 👍 or a comment, on GitHub (with `GITHUB_TOKEN`) and GitLab (with `TYPESLAYER_GITLAB_TOKEN`)
 - `--annotate` shows the problems next to the code on GitHub, and `--code-quality <file>` does that for GitLab
 
 The baseline doesn't depend on the computer, so it can be in the repository too. Save it again after upgrading TypeScript, because that changes the numbers.
+
+### Thresholds
+
+You don't need any settings. Without them, it's fine if a pull request adds up to 10% to the instantiations and the types, and if the compiler gave up on something before already. To change that, put a `typeslayer.toml` in your repository. It works in every CI, and on your own computer:
+
+```toml
+[check]
+allow = ["removeSubtypes"] # limits that are fine
+only-new = true # false: also fail for what was wrong before
+strict = false # true: also fail for the last two limits in the table below
+
+# how much more than on the main branch is fine
+[check.max-increase]
+instantiations = "10%"
+types = "10%"
+memory = false # not checked by default, and neither is the next one
+check-time = "50%"
+
+# and how much is fine at all
+[check.max]
+instantiations = 5_000_000
+memory = 2_000 # MB
+check-time = 20 # seconds
+
+# one project can be different, by its directory or its tsconfig
+[check.projects."packages/legacy"]
+max-increase.instantiations = "25%"
+```
+
+- **Instantiations** are how often the compiler filled in a generic type. They're the best measure of how much work it is, and always the same for the same code, so a busy computer can't make it fail. It's almost the same for the types. The memory and the time depend on the computer, so give those some room.
+- An increase that nobody would notice doesn't count: 1,000 instantiations or types, 10 MB, or 0.1 seconds.
+- If `max` was too low before already, then it only fails if it gets worse.
+- The options of `check` do the same, like `--max-increase types=20%`, `--max check-time=20`, `--allow` and `--only-new=false`. They count more than the file.
 
 ### The limits
 
@@ -131,8 +160,8 @@ The baseline doesn't depend on the computer, so it can be in the repository too.
 | `getTypeAtFlowNode`                  | TS2563, "too large for control flow analysis"                          | yes             |
 | `instantiateType`                    | TS2589, "excessively deep and possibly infinite", or TS5114 and TS5115 | yes             |
 | `typeRelatedToDiscriminatedType`     | nothing: it assumes that the types don't match                         | yes             |
-| `recursiveTypeRelatedTo`             | nothing: it assumes that the types match                               | with `--strict` |
-| `traceUnionsOrIntersectionsTooLarge` | nothing: it carries on, but this is slow                               | with `--strict` |
+| `recursiveTypeRelatedTo`             | nothing: it assumes that the types match                               | with `strict`   |
+| `traceUnionsOrIntersectionsTooLarge` | nothing: it carries on, but this is slow                               | with `strict`   |
 
 The last two are a normal part of comparing types. Every project that uses something like Zod has a lot of the first one.
 

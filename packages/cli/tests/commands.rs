@@ -173,8 +173,6 @@ fn check_compares_with_a_baseline() {
         "check",
         "--baseline",
         "results/base.json",
-        "--max-increase",
-        "10%",
         "--markdown",
         "report.md",
     ];
@@ -205,10 +203,29 @@ fn check_compares_with_a_baseline() {
     assert!(more.contains("That's too much, the most is +10%"), "{more}");
     let report = std::fs::read_to_string(project.root().join("report.md")).unwrap();
     assert!(
-        report.starts_with("### ❌ Type checking got too expensive"),
+        report.starts_with("### 🔴 type checking got too expensive"),
         "{report}"
     );
     assert!(report.contains("- `src/many.ts`: +"), "{report}");
+
+    // somebody decided that it's worth it
+    project.write(
+        "typeslayer.toml",
+        "[check.max-increase]\ninstantiations = false\ntypes = false\n",
+    );
+    project.succeeds(&compared);
+    // an option counts more
+    project.fails(1, &[&compared[..], &["--max-increase", "10%"]].concat());
+    project.write("typeslayer.toml", "[check.max]\ntypes = 1_000\n");
+    let more = project.fails(1, &["check"]);
+    assert!(
+        more.contains("That's too much, the most is 1,000"),
+        "{more}"
+    );
+    project.write("typeslayer.toml", "[check]\nmaximum = 1\n");
+    let error = project.fails(2, &["check"]);
+    assert!(error.contains("typeslayer.toml"), "{error}");
+    assert!(error.contains("maximum"), "{error}");
 }
 
 #[test]
@@ -217,7 +234,8 @@ fn check_can_only_fail_for_what_is_new() {
         return;
     };
     project.fails(1, &["check", "--save", "base.json"]);
-    let only_new = ["check", "--baseline", "base.json", "--only-new"];
+    let only_new = ["check", "--baseline", "base.json"];
+    project.fails(1, &[&only_new[..], &["--only-new=false"]].concat());
     let known = project.succeeds(&only_new);
     assert!(known.contains("didn't give up on anything new"), "{known}");
     assert!(
@@ -241,7 +259,6 @@ fn check_can_only_fail_for_what_is_new() {
         "check",
         "--baseline",
         "nowhere.json",
-        "--only-new",
         "--markdown",
         "first.md",
     ];
@@ -249,7 +266,7 @@ fn check_can_only_fail_for_what_is_new() {
     assert!(first.contains("because there's no baseline yet"), "{first}");
     let report = std::fs::read_to_string(project.root().join("first.md")).unwrap();
     assert!(
-        report.starts_with("### ⚠️ The compiler gave up twice"),
+        report.starts_with("### 🟡 the compiler gave up twice"),
         "{report}"
     );
     let error = project.fails(2, &["check", "--only-new"]);

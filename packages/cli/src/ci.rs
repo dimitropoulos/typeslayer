@@ -31,19 +31,30 @@ pub fn github_event() -> Option<Value> {
 pub struct Links {
     /// Everything up to the path of a file. Empty if there's nowhere to link to
     prefix: String,
+    /// Whether a link on a line of its own turns into the code
+    shows_code: bool,
 }
 
 impl Links {
     pub fn from_environment() -> Self {
-        let prefix = github_files().or_else(gitlab_files).unwrap_or_default();
-        Self { prefix }
+        let github = github_files();
+        Self {
+            shows_code: github.is_some(),
+            prefix: github.or_else(gitlab_files).unwrap_or_default(),
+        }
     }
 
     #[cfg(test)]
     pub fn to(prefix: &str) -> Self {
         Self {
             prefix: prefix.to_string(),
+            shows_code: true,
         }
+    }
+
+    /// Like [`Self::file`], if it's worth to put it on a line of its own
+    pub fn code(&self, path: &str, line: usize) -> Option<String> {
+        self.file(path, Some(line)).filter(|_| self.shows_code)
     }
 
     /// `path` is relative to the root of the repository

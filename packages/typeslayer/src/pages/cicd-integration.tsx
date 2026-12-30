@@ -65,7 +65,7 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write # to comment
+  pull-requests: write # to comment, or to give it a thumbs-up
 
 jobs:
   types:
@@ -82,12 +82,38 @@ const workflowOptions = `      - uses: dimitropoulos/typeslayer@v0
         with:
           # several projects, in a monorepo
           projects: packages/api packages/web
-          # fail if type checking is more than 10% more work than on main
-          max-increase: 10%
-          # don't fail for what's on main already
-          only-new: true
-          # comment on every pull request, and not only if something changed
-          comment: always`;
+          # comment with the numbers too if everything is fine
+          comment: always
+          # only comment, and never fail
+          fail: false`;
+
+const thresholds = `# how much more than on the main branch is fine
+[check.max-increase]
+instantiations = "10%"
+types = "10%"
+check-time = "50%"
+
+# and how much is fine at all
+[check.max]
+instantiations = 5_000_000`;
+
+const Thresholds = () => (
+  <>
+    <Typography variant="h4">Thresholds</Typography>
+    <Typography>
+      Without any settings, up to 10% more is fine. To change that, put this
+      file in your repository. Instantiations are how often the compiler filled
+      in a generic type. They're always the same for the same code, so a busy CI
+      machine can't make it fail.
+    </Typography>
+    <Code
+      lang="toml"
+      fileName="typeslayer.toml"
+      hideFileNameIcon
+      value={thresholds}
+    />
+  </>
+);
 
 const GitHub = () => (
   <Stack sx={{ gap: 2 }}>
@@ -101,17 +127,19 @@ const GitHub = () => (
       value={workflow}
     />
     <Typography>
-      It fails if the compiler gave up on something, and shows where in the pull
-      request. If type checking became a lot more or less work, then it comments
-      with what changed and which files and packages the types are from.
+      If everything is fine, then the pull request gets a 👍. If the compiler
+      gave up on something new, or if type checking became too much more work,
+      then it fails, and there's a comment instead: what's wrong, where it is,
+      how to fix it, and a prompt for your agent.
     </Typography>
+    <Thresholds />
     <Typography variant="h4">More options</Typography>
     <Code lang="yaml" value={workflowOptions} />
     <Typography>
       The first pull request has nothing to compare with. That starts once the
       workflow has run on the main branch. A pull request from a fork gets no
-      comment, because GitHub doesn't allow that, but the same report is in the
-      summary of the job.
+      comment and no 👍, because GitHub doesn't allow that, but the same report
+      is in the summary of the job.
     </Typography>
   </Stack>
 );
@@ -119,8 +147,7 @@ const GitHub = () => (
 const gitlab = `include:
   - remote: https://raw.githubusercontent.com/dimitropoulos/typeslayer/v0/ci/gitlab/templates/typeslayer.yml
     inputs:
-      install: npm ci
-      options: "--only-new --max-increase 10%"`;
+      install: npm ci`;
 
 const GitLab = () => (
   <Stack sx={{ gap: 2 }}>
@@ -137,11 +164,13 @@ const GitLab = () => (
       Quality.
     </Typography>
     <Typography>
-      It can comment too. GitLab doesn't let a job do that by itself, so make an
-      access token with the scope <InlineCode>api</InlineCode>, and save it as
-      the CI/CD variable <InlineCode>TYPESLAYER_GITLAB_TOKEN</InlineCode>. Mask
-      it, but don't protect it, or merge requests can't use it.
+      It can give a 👍 or comment too. GitLab doesn't let a job do that by
+      itself, so make an access token with the scope{" "}
+      <InlineCode>api</InlineCode>, and save it as the CI/CD variable{" "}
+      <InlineCode>TYPESLAYER_GITLAB_TOKEN</InlineCode>. Mask it, but don't
+      protect it, or merge requests can't use it.
     </Typography>
+    <Thresholds />
   </Stack>
 );
 
@@ -183,15 +212,12 @@ const PackageJson = () => {
       <Code
         disableSyntaxHighlighting
         value={`typeslayer-cli check --save typeslayer-baseline.json
-typeslayer-cli check --baseline typeslayer-baseline.json --only-new --max-increase 10%`}
+typeslayer-cli check --baseline typeslayer-baseline.json`}
       />
       <Typography>
-        The increase is about instantiations, which are how often the compiler
-        filled in a generic type. They're always the same for the same code, so
-        a busy CI machine can't make it fail. <InlineCode>types=10%</InlineCode>
-        , <InlineCode>memory=10%</InlineCode> and{" "}
-        <InlineCode>check-time=30%</InlineCode> work too.
+        It only fails for what's new, or too much more than before.
       </Typography>
+      <Thresholds />
       <Typography>
         <InlineCode>typeslayer-cli check --help</InlineCode> has everything, and
         so does{" "}

@@ -23,20 +23,25 @@ fn explain(hit: &Hit) -> String {
 }
 
 fn too_expensive(comparison: &Comparison) -> Vec<String> {
-    comparison
-        .changes
-        .iter()
-        .filter_map(|change| {
-            let max = change.exceeded?;
-            Some(format!(
-                "{} went from {} to {} ({}), and the most is +{max}%.",
-                change.metric.title(),
-                change.metric.show(change.before),
-                change.metric.show(change.after),
-                change.describe()
-            ))
-        })
-        .collect()
+    let increased = comparison.changes.iter().filter_map(|change| {
+        let max = change.exceeded?;
+        Some(format!(
+            "{} went from {} to {} ({}), and the most is +{max}%.",
+            change.metric.title(),
+            change.metric.show(change.before),
+            change.metric.show(change.after),
+            change.describe()
+        ))
+    });
+    let too_much = comparison.too_much.iter().map(|too_much| {
+        format!(
+            "{}: {}, and the most is {}.",
+            too_much.metric.title(),
+            too_much.metric.show(too_much.value),
+            too_much.metric.show(too_much.max)
+        )
+    });
+    increased.chain(too_much).collect()
 }
 
 /// What GitHub looks for in the output of a step. `directory` is where the working directory is in the repository.
@@ -98,7 +103,7 @@ pub fn for_gitlab(projects: &[(Checked, Comparison)], directory: &Path) -> Value
         for message in too_expensive(comparison) {
             issues.push(json!({
                 "description": message,
-                "check_name": "typeslayer/max-increase",
+                "check_name": "typeslayer/thresholds",
                 "fingerprint": fingerprint(&format!("{tsconfig} {message}")),
                 "severity": "major",
                 "location": { "path": in_repository(directory, tsconfig), "lines": { "begin": 1 } },
