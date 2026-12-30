@@ -16,7 +16,7 @@
     "dev": "pnpm tauri dev",
     "dev:vite": "vite",
     "build": "tsc && vite build",
-    "gen:rust-types": "cargo test --manifest-path src-tauri/Cargo.toml export_types && node ../rust-types/scripts/generate-index.mjs",
+    "gen:rust-types": "cargo test --package typeslayer_core export_types && node ../rust-types/scripts/generate-index.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit"
@@ -49,7 +49,6 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@typeslayer/analytics": "workspace:*",
-    "@typeslayer/analyze-trace": "workspace:*",
     "@typeslayer/common": "workspace:*",
     "@typeslayer/rust-types": "workspace:*",
     "@typeslayer/validate": "workspace:*",

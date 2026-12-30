@@ -36,7 +36,7 @@ import {
   type LeaderboardNumber,
   type LeaderboardNumberFormat,
 } from "@typeslayer/analytics";
-import { analyzeTraceInfo } from "@typeslayer/analyze-trace/browser";
+import { analyzeTraceInfo } from "../types/analyze-trace";
 import { InlineCode, panelBackground } from "@typeslayer/common";
 import { depthLimitInfo, typeRelationInfo } from "@typeslayer/validate";
 import { useCallback, useState } from "react";

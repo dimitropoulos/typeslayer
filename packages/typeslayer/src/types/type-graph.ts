@@ -1,4 +1,3 @@
-import type { AbsolutePath } from "@typeslayer/analyze-trace/browser";
 import type { TypeId } from "@typeslayer/validate";
 
 export const TYPE_GRAPH_FILENAME = "type-graph.json";
@@ -52,7 +51,7 @@ export type GraphStatNode = {
   id: TypeId;
   name: string;
   value: number;
-  path?: AbsolutePath;
+  path?: string;
 };
 
 export type NodeStatKindData = {
