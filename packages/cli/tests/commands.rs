@@ -233,9 +233,22 @@ fn check_can_only_fail_for_what_is_new() {
     let quality: Value = serde_json::from_str(&quality).unwrap();
     assert_eq!(quality.as_array().unwrap().len(), 2);
 
-    // without a baseline there's no telling what's new
-    let missing = ["check", "--baseline", "nowhere.json", "--only-new"];
-    project.fails(1, &missing);
+    // Otherwise a CI could never start with it: GitLab only keeps what a job made if the job was fine.
+    let missing = [
+        "check",
+        "--baseline",
+        "nowhere.json",
+        "--only-new",
+        "--markdown",
+        "first.md",
+    ];
+    let first = project.succeeds(&missing);
+    assert!(first.contains("because there's no baseline yet"), "{first}");
+    let report = std::fs::read_to_string(project.root().join("first.md")).unwrap();
+    assert!(
+        report.starts_with("### ⚠️ The compiler gave up twice"),
+        "{report}"
+    );
     let error = project.fails(2, &["check", "--only-new"]);
     assert!(error.contains("--baseline"), "{error}");
 }

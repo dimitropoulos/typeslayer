@@ -50,6 +50,8 @@ pub struct CheckArguments {
     #[arg(long, value_name = "FILE", help_heading = "Compare")]
     baseline: Option<PathBuf>,
     /// Only fail for limits that aren't in the baseline
+    ///
+    /// If there's no baseline yet then nothing is new, so the first time it only says what's there.
     #[arg(long, requires = "baseline", help_heading = "Compare")]
     only_new: bool,
     /// Fail if type checking needs this much more than in the baseline, like `10%` or `types=10%`
@@ -198,7 +200,13 @@ impl Checked {
             }
         }
 
-        for (title, is_allowed) in [("in the baseline too", false), ("allowed", true)] {
+        let is_first = self.limits.iter().any(|hit| hit.new.is_none());
+        let known = if is_first {
+            "accepted, because there's no baseline yet"
+        } else {
+            "in the baseline too"
+        };
+        for (title, is_allowed) in [(known, false), ("allowed", true)] {
             let mut limits: BTreeMap<&str, usize> = BTreeMap::new();
             for hit in &self.limits {
                 if !hit.fails && hit.allowed == is_allowed {
@@ -337,6 +345,11 @@ pub async fn run(arguments: CheckArguments) -> Result<ExitCode, String> {
         .into_iter()
         .map(|mut checked| {
             let Some(baseline) = &baseline else {
+                if arguments.only_new {
+                    for hit in &mut checked.limits {
+                        hit.fails = false;
+                    }
+                }
                 return (checked, Comparison::default());
             };
             let comparison = compare(&mut checked, baseline, &arguments.max_increase);

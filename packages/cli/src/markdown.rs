@@ -51,17 +51,31 @@ impl Report<'_> {
         }
     }
 
+    /// Everything that fails. The first time also what's only accepted because nothing is known yet
+    fn shown<'b>(&self, checked: &'b Checked) -> Vec<&'b Hit> {
+        checked
+            .limits
+            .iter()
+            .filter(|hit| hit.fails || (!hit.allowed && !self.has_baseline))
+            .collect()
+    }
+
     fn title(&self) -> String {
         let hits: Vec<&Hit> = self
             .projects
             .iter()
-            .flat_map(|(checked, _)| checked.failures())
+            .flat_map(|(checked, _)| self.shown(checked))
             .collect();
         if !hits.is_empty() {
             let gave_up = times(hits.iter().map(|hit| hit.times).sum());
             let is_new = self.has_baseline && hits.iter().all(|hit| hit.new == Some(true));
             let new = if is_new { ", and that's new" } else { "" };
-            return format!("❌ The compiler gave up {gave_up}{new}");
+            let icon = if hits.iter().any(|hit| hit.fails) {
+                "❌"
+            } else {
+                "⚠️"
+            };
+            return format!("{icon} The compiler gave up {gave_up}{new}");
         }
         if self.projects.iter().any(|(_, change)| change.exceeds()) {
             return "❌ Type checking got too expensive".to_string();
@@ -86,7 +100,7 @@ impl Report<'_> {
     }
 
     fn hits(&self, out: &mut String, checked: &Checked) {
-        let hits: Vec<&Hit> = checked.failures().collect();
+        let hits = self.shown(checked);
         if hits.is_empty() {
             return;
         }
@@ -184,6 +198,15 @@ impl Report<'_> {
 
     fn project(&self, out: &mut String, checked: &Checked, comparison: &Comparison) {
         self.hits(out, checked);
+        let known = checked.limits.iter().filter(|hit| !hit.allowed).count();
+        let known = known - self.shown(checked).len();
+        if known > 0 {
+            let places = if known == 1 { "place" } else { "places" };
+            let _ = writeln!(
+                out,
+                "It also gives up in {known} {places} where it did before.\n"
+            );
+        }
         if !comparison.resolved.is_empty() {
             let resolved: Vec<String> = comparison
                 .resolved
@@ -241,7 +264,7 @@ impl Report<'_> {
                 out.push('\n');
                 // the others are in the table
                 for (checked, comparison) in projects.iter().filter(|(checked, comparison)| {
-                    checked.failures().next().is_some()
+                    !self.shown(checked).is_empty()
                         || comparison.exceeds()
                         || !comparison.resolved.is_empty()
                         || comparison.changed_by(1.0)
