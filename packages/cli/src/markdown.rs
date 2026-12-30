@@ -80,30 +80,36 @@ fn shorten(text: &mut String, max: usize) {
 fn explain_metric(metric: Metric) -> (&'static str, &'static str) {
     match metric {
         Metric::Instantiations => (
-            "that's how often the compiler filled in a generic type, so it's how much work the types are",
+            "are how often the compiler filled in a generic type, so they're how much work it is",
             "look for a generic type that gets something new to work with in many places, like a chain of `Omit`, `Pick` or intersections. give the result a name with an `interface`, or annotate the value, so that it's only worked out once.",
         ),
         Metric::Types => (
-            "that's how many different types the compiler had to make",
+            "are how many different ones the compiler had to make",
             "look for a large union, a mapped type over one, or a new dependency with large types. annotate what a function returns, and import only what's needed.",
         ),
         Metric::Memory => (
-            "that's how much memory the compiler needed. it's mostly the types, and everything that was imported",
+            "is what the compiler needed for all of the types, and for everything that was imported",
             "look for large unions, and for a new dependency with large types. import only what's needed.",
         ),
         Metric::CheckTime => (
-            "that's how long type checking took. it depends on the computer, so run it again if you doubt it",
+            "depends on the computer, so run it again if you doubt it",
             "run `npx @typeslayer/cli benchmark`. it says which files and types take the longest.",
         ),
     }
 }
 
-/// How it would have to be in the settings to be fine, as a part of a list
-fn setting(name: &str, metric: Metric, value: &str) -> String {
-    format!(
-        "\n  ```toml\n  [check.{name}]\n  {} = {value}\n  ```",
-        metric.argument()
-    )
+/// How it would have to be to be fine
+fn add_setting(
+    settings: &mut Vec<(&'static str, Vec<String>)>,
+    section: &'static str,
+    metric: Metric,
+    value: &str,
+) {
+    let line = format!("{} = {value}", metric.argument());
+    match settings.iter_mut().find(|(name, _)| *name == section) {
+        Some((_, lines)) => lines.push(line),
+        None => settings.push((section, vec![line])),
+    }
 }
 
 impl Report<'_> {
@@ -229,32 +235,78 @@ impl Report<'_> {
         }
     }
 
-    fn metric_problem(
-        &self,
-        out: &mut String,
-        comparison: &Comparison,
-        metric: Metric,
-        (title, numbers, accept): (String, String, String),
-    ) {
-        let (meaning, advice) = explain_metric(metric);
-        let _ = writeln!(out, "#### 🔴 {title}\n");
-        let _ = writeln!(out, "- **what's wrong:** {numbers}. {meaning}.");
-        let origins: Vec<String> = self
-            .origins(comparison)
-            .filter(|(_, difference)| *difference > 0)
-            .map(|(origin, difference)| {
-                format!("{} (+{})", self.origin(origin), count(difference as u64))
-            })
-            .collect();
+    /// The numbers have the same cause most of the time, so they're one problem
+    fn too_expensive(&self, out: &mut String, comparison: &Comparison) {
+        let mut numbers = Vec::new();
+        let mut settings: Vec<(&str, Vec<String>)> = Vec::new();
+        let mut worst: Option<Metric> = None;
+        for change in &comparison.changes {
+            let Some(max) = change.exceeded else {
+                continue;
+            };
+            let metric = change.metric;
+            worst.get_or_insert(metric);
+            numbers.push(format!(
+                "{} went from {} to {} ({}), and the most is +{max}%",
+                metric.title().to_lowercase(),
+                metric.show(change.before),
+                metric.show(change.after),
+                change.describe()
+            ));
+            // rounded up, so that it's enough
+            let enough = change.percent().map_or("false".to_string(), |percent| {
+                format!("\"{}%\"", percent.ceil())
+            });
+            add_setting(&mut settings, "max-increase", metric, &enough);
+        }
+        for too_much in &comparison.too_much {
+            let metric = too_much.metric;
+            worst.get_or_insert(metric);
+            numbers.push(format!(
+                "{}: {}, and the most is {}",
+                metric.title().to_lowercase(),
+                metric.show(too_much.value),
+                metric.show(too_much.max)
+            ));
+            add_setting(&mut settings, "max", metric, &too_much.enough());
+        }
+        let Some(worst) = worst else {
+            return;
+        };
+
+        let (meaning, advice) = explain_metric(worst);
+        let _ = writeln!(out, "#### 🔴 type checking is too much more work\n");
+        let _ = writeln!(out, "- **what's wrong:**");
+        for number in numbers {
+            let _ = writeln!(out, "  - {number}");
+        }
+        let origins = self.new_types(comparison, |origin| self.origin(origin));
         if !origins.is_empty() {
             let _ = writeln!(
                 out,
-                "- **where:** most of the new types are from {}",
+                "- **where:** the new types are mostly for {}",
                 origins.join(", ")
             );
         }
         let _ = writeln!(out, "- **how to fix it:** {advice}");
-        let _ = writeln!(out, "- **if it's worth it:** {accept}\n");
+        let _ = writeln!(
+            out,
+            "- **if it's worth it:** put this in `{CONFIG_FILENAME}`, in this pull request:"
+        );
+        out.push_str("  ```toml\n");
+        for (name, lines) in settings {
+            let _ = writeln!(out, "  [check.{name}]\n  {}", lines.join("\n  "));
+        }
+        out.push_str("  ```\n\n");
+        let _ = writeln!(out, "{} {meaning}.\n", worst.title().to_lowercase());
+    }
+
+    /// The ones that there are more of, with how many
+    fn new_types(&self, comparison: &Comparison, show: impl Fn(&str) -> String) -> Vec<String> {
+        self.origins(comparison)
+            .filter(|(_, difference)| *difference > 0)
+            .map(|(origin, difference)| format!("{} (+{})", show(origin), count(difference as u64)))
+            .collect()
     }
 
     fn problems(&self, out: &mut String, checked: &Checked, comparison: &Comparison) {
@@ -265,47 +317,7 @@ impl Report<'_> {
         if hits.len() > MAX_HITS {
             let _ = writeln!(out, "… and {} more like these\n", hits.len() - MAX_HITS);
         }
-        for change in &comparison.changes {
-            let Some(max) = change.exceeded else {
-                continue;
-            };
-            let metric = change.metric;
-            let name = metric.title().to_lowercase();
-            // rounded up, so that it's enough
-            let enough = change.percent().map_or("false".to_string(), |percent| {
-                format!("\"{}%\"", percent.ceil())
-            });
-            let texts = (
-                format!("{name}: {}, and the most is +{max}%", change.describe()),
-                format!(
-                    "it was {}, and now it's {}",
-                    metric.show(change.before),
-                    metric.show(change.after)
-                ),
-                format!(
-                    "put this in `{CONFIG_FILENAME}`, in this pull request. the next one is compared with what's on the main branch then, so you can take it out again after that.{}",
-                    setting("max-increase", metric, &enough)
-                ),
-            );
-            self.metric_problem(out, comparison, metric, texts);
-        }
-        for too_much in &comparison.too_much {
-            let metric = too_much.metric;
-            let texts = (
-                format!(
-                    "{}: {}, and the most is {}",
-                    metric.title().to_lowercase(),
-                    metric.show(too_much.value),
-                    metric.show(too_much.max)
-                ),
-                "it's more than this project ever wants to have".to_string(),
-                format!(
-                    "raise `{}` in `{CONFIG_FILENAME}`, under `[check.max]`.",
-                    metric.argument()
-                ),
-            );
-            self.metric_problem(out, comparison, metric, texts);
-        }
+        self.too_expensive(out, comparison);
     }
 
     /// For somebody who lets an agent do it
@@ -359,15 +371,13 @@ impl Report<'_> {
                 );
             }
             if comparison.exceeds() {
-                let origins: Vec<String> = self
-                    .origins(comparison)
-                    .filter(|(_, difference)| *difference > 0)
-                    .map(|(origin, difference)| {
-                        format!("{} (+{})", plain(origin), count(difference as u64))
-                    })
-                    .collect();
+                let origins = self.new_types(comparison, plain);
                 if !origins.is_empty() {
-                    let _ = writeln!(out, "- New types are from: {}", origins.join(", "));
+                    let _ = writeln!(
+                        out,
+                        "- The new types are mostly for: {}",
+                        origins.join(", ")
+                    );
                 }
             }
             checks.push(tsconfig);
@@ -663,8 +673,9 @@ mod tests {
             "{too_much}"
         );
         for expected in [
-            "#### 🔴 instantiations: +35%, and the most is +10%",
-            "- **where:** most of the new types are from [`src/a.ts`](https://example.com/packages/a/src/a.ts) (+350)",
+            "#### 🔴 type checking is too much more work",
+            "  - instantiations went from 100,000 to 135,000 (+35%), and the most is +10%",
+            "- **where:** the new types are mostly for [`src/a.ts`](https://example.com/packages/a/src/a.ts) (+350)",
             "  [check.max-increase]\n  instantiations = \"36%\"\n",
             "In packages/a/tsconfig.json:\n- Instantiations went from 100,000 to 135,000. Get it down to 110,000 or less.",
             "check tsconfig.json`",

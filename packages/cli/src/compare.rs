@@ -216,6 +216,16 @@ pub struct TooMuch {
     pub max: f64,
 }
 
+impl TooMuch {
+    /// What the setting has to be so that this is fine, in the unit that people use
+    pub fn enough(&self) -> String {
+        match self.metric {
+            Metric::Memory => format!("{}", (self.value / 1024.0).ceil()),
+            _ => format!("{}", self.value.ceil()),
+        }
+    }
+}
+
 /// A project, and what it was in the baseline
 #[derive(Debug, Default)]
 pub struct Comparison {
