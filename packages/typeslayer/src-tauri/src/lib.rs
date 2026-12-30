@@ -24,12 +24,30 @@ pub use mcp::run_mcp_server;
 
 use crate::utils::compute_window_title;
 
+/// The page that the app opens with, like `type-graph/123`. Without it that's the start.
+pub const START_PAGE: &str = "TYPESLAYER_START_PAGE";
+
+/// It can't lead out of the app
+fn is_page(page: &str) -> bool {
+    !page.starts_with('/')
+        && page
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '/')
+}
+
 pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
     let app = app_data.lock().await;
     let project_root = app.project_root.clone();
     drop(app);
 
     let title = compute_window_title(project_root).await;
+
+    let mut context = tauri::generate_context!();
+    if let Some(page) = std::env::var(START_PAGE).ok().filter(|page| is_page(page)) {
+        for window in &mut context.config_mut().app.windows {
+            window.url = tauri::WebviewUrl::App(page.clone().into());
+        }
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
@@ -122,6 +140,6 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::validate::validate_type_graph,
             commands::validate::validate_types_json,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

@@ -207,7 +207,7 @@ then ask for what you want, in your own words. for example:
 - "did my last change make the types slower? check it with typeslayer"
 - "what's weird about the types in this project? ask typeslayer"
 - "use typeslayer to find out which types are instantiated the most, and where they're used"
-- "show me the type graph"
+- "show me the type graph" (it opens the app right there)
 - "open that in the typeslayer app, I wanna see it"
 
 good to know:
@@ -215,7 +215,7 @@ good to know:
 - it needs TypeScript 7.1 or later in your project. if you have tools that aren't ready for that (like typescript-eslint), you can [install it next to 6](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) as `@typescript/native` and TypeSlayer finds it there. if something else about your project is in the way, your agent gets told what it is and how to fix it.
 - it doesn't matter if your project has type errors. the agent also gets to see it when a "fix" adds new ones.
 - it can see what the app shows: every category of the award winners, the treemap, and the types themselves. it can also query the trace in SQL, like [Perfetto](https://perfetto.dev/docs/analysis/trace-processor) does.
-- it can draw the type graph, after 10 seconds of settling, like you'd see it in the app. most agents don't show you the images that they get from a tool, so ask it to show it to you: then it opens in your image viewer.
+- it can draw the type graph, after 10 seconds of settling, like you'd see it in the app. most agents don't show you the images that they get from a tool, but they can open it in your image viewer, or open the app at the graph so you can zoom in and click around.
 - the app doesn't have to be open, and it doesn't touch what you have in there.
 - on Linux it needs the same system libraries as the app (WebKitGTK), because it's the same program. it doesn't need a screen.
 - the first `npx` has to download TypeSlayer. if your agent gives up on that, run `npx -y typeslayer mcp` once yourself.

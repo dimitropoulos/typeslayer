@@ -25,6 +25,7 @@ use crate::{
     },
     app_data::{AppData, init::generate_session_id},
 };
+use app::Page;
 use awards::Awards;
 use base64::Engine;
 use bench::{Benchmark, Run};
@@ -60,6 +61,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 use tokio::{
+    process::Child,
     sync::{Mutex, watch},
     task::AbortHandle,
 };
@@ -72,7 +74,7 @@ TypeSlayer finds out why TypeScript type checking is slow (in `tsc`, CI, or the 
 
 How to fix a slow project:
 1. Call `benchmark`. It runs the project's own TypeScript (7.1 or later) and turns on tracing by itself. If something about the project is in the way, the result says what it is and how to fix it: do that, and call it again. The first one is the baseline. The report says where the time goes and what the likely causes are.
-2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `awards` has the largest and most used types of every kind, `treemap` has the time of every directory and file, and `query` answers anything else about the trace and the types in SQL. `type_graph` draws an image of all the types, for the user to look at.
+2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `awards` has the largest and most used types of every kind, `treemap` has the time of every directory and file, and `query` answers anything else about the trace and the types in SQL. `type_graph` draws an image of all the types. When the user wants to see something themselves, `open_in_app` opens the app at the right page, like the type graph.
 3. Make one change at a time, and call `benchmark` again. It compares with the baseline: time, the number of types and instantiations, and new type errors. Undo what doesn't help. Never change files while a benchmark is going on, because that makes it useless.
 4. Stop when it's fast enough or when what's left is evenly spread out. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
 
@@ -180,7 +182,6 @@ struct State {
     /// by tsconfig
     history: HashMap<PathBuf, History>,
     latest: Option<Arc<Run>>,
-    opened_app: bool,
 }
 
 struct Shared {
@@ -192,6 +193,8 @@ struct Shared {
     max_wait: Duration,
     max_wait_before_task: Duration,
     state: Mutex<State>,
+    /// the last one that was opened, also if the user has closed it
+    app: Mutex<Option<Child>>,
 }
 
 #[derive(Clone)]
@@ -245,10 +248,18 @@ struct TreemapParameters {
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+struct OpenParameters {
+    /// What to show. Leave it out for the start page.
+    page: Option<Page>,
+    /// The id of a type, for `type_graph` or `search`.
+    type_id: Option<usize>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 struct TypeGraphParameters {
     /// The id of a type, to only highlight that one and everything that it's connected to. Leave it out for all of them.
     type_id: Option<usize>,
-    /// Open the image on the user's screen as well. Do this when the user wants to see it, because most agents don't show the images of tools to their users.
+    /// Open the image on the user's screen as well, because most agents don't show the images of tools to their users. If they want to explore the graph, use `open_in_app` instead.
     show_user: Option<bool>,
     /// How long to let the graph settle, in seconds of the app. It's simulated, so it doesn't take that long. The default is 10, and 60 is the most.
     settle_seconds: Option<u32>,
@@ -547,26 +558,45 @@ impl TypeSlayerMcpServer {
 
     #[tool(
         title = "Open in the TypeSlayer app",
-        description = "Opens the last benchmark in the TypeSlayer app on the user's screen, with a treemap, flame graph and type graph. Only use it when the user wants to look at it themselves.",
+        description = "Opens the last benchmark in the TypeSlayer app on the user's screen, at the page that you choose. Use it when the user wants to see something themselves, like the type graph: there they can zoom in, move around, and click on types. With `type_id`, it's about that type. If you opened the app before, this replaces it.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
             open_world_hint = false
         )
     )]
-    async fn open_in_app(&self) -> Outcome {
+    async fn open_in_app(
+        &self,
+        Parameters(OpenParameters { page, type_id }): Parameters<OpenParameters>,
+    ) -> Outcome {
         let run = self.latest().await?;
         let number = run.number;
-        app::open(&self.shared.base, run, &self.shared.directory.join("app")).await?;
-        self.shared.state.lock().await.opened_app = true;
+        if let Some(id) = type_id
+            && !(1..run.types.len()).contains(&id)
+        {
+            return Err(format!(
+                "There's no such type. Benchmark {number} has ids from 1 to {}, and they're different in every benchmark.",
+                run.types.len().saturating_sub(1)
+            ));
+        }
+        // the graph is the one that shows where a type is
+        let page = page.or(type_id.map(|_| Page::TypeGraph));
+        let path = page.map(|page| page.path(type_id)).transpose()?;
+        let is_at = match &path {
+            Some(path) => format!(" at `{path}`"),
+            None => String::new(),
+        };
+        let mut app = self.shared.app.lock().await;
+        let directory = self.shared.directory.join("app");
+        app::open(&self.shared.base, run, &directory, path, &mut app).await?;
         Ok(format!(
-            "Benchmark {number} is open in the TypeSlayer app. The Treemap, Award Winners and Type Graph in the menu on the left show it."
+            "Benchmark {number} is open in the TypeSlayer app{is_at}. The menu on the left has the other pages, like the Treemap, Award Winners and Type Graph."
         ))
     }
 
     #[tool(
         title = "Draw the type graph",
-        description = "Draws the type graph of the last benchmark as an image: every type is a dot, every reference from one type to another is a line, and types that have to do with each other end up close together. The most connected types have their name in it. Use it when the user wants to see their types, or to see if there are big clusters. To show it to the user, set `show_user` to true: that opens it on their screen. It's also saved as a file. With `type_id` it's about one type and what that's connected to.",
+        description = "Draws the type graph of the last benchmark as an image: every type is a dot, every reference from one type to another is a line, and types that have to do with each other end up close together. The most connected types have their name in it. Use it when the user wants to see their types, or to see if there are big clusters. It's also saved as a file. When the user wants to see the graph, `open_in_app` with the page `type_graph` is better: there it moves, and they can zoom in and click on types. If they want an image, set `show_user` to true to open it on their screen. With `type_id` it's about one type and what that's connected to.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -631,7 +661,7 @@ impl TypeSlayerMcpServer {
                 ),
             }
         } else {
-            "The user probably can't see this image, only you can. If they want to, call this again with `show_user: true`, or give them the path of the file.".to_string()
+            "The user probably can't see this image, only you can. If they want to see the graph, call `open_in_app` with the page `type_graph`. If they want this image, call this again with `show_user: true`, or give them the path of the file.".to_string()
         };
         let text = format!(
             "{description}\n{shown}\nThe file, at twice the size: {}\nIt's removed after two days, so copy it if it has to stay.",
@@ -820,6 +850,7 @@ impl Shared {
             max_wait: MAX_WAIT,
             max_wait_before_task: MAX_WAIT_BEFORE_TASK,
             state: Mutex::default(),
+            app: Mutex::default(),
         }
     }
 
@@ -917,7 +948,9 @@ impl Shared {
         if let Some(job) = state.job.take() {
             job.task.abort();
         }
-        if !state.opened_app {
+        // if it can't be locked, then it's being opened right now
+        let never_opened = self.app.try_lock().is_ok_and(|app| app.is_none());
+        if never_opened {
             let _ = tokio::fs::remove_dir_all(&self.directory).await;
         }
     }
@@ -1445,6 +1478,14 @@ mod tests {
             .await
             .unwrap_err();
         assert!(error.contains("There's no such type"), "{error}");
+
+        for (arguments, message) in [
+            (json!({ "type_id": 0 }), "There's no such type"),
+            (json!({ "page": "treemap", "type_id": 1 }), "Only the pages"),
+        ] {
+            let error = agent.call("open_in_app", arguments).await.unwrap_err();
+            assert!(error.contains(message), "{error}");
+        }
 
         let query = async |sql: &str| agent.call("query", json!({ "sql": sql })).await;
         let rows = query("SELECT COUNT(*) AS n FROM type WHERE name = 'Boxes' AND path = 'slow.ts' AND package IS NULL AND line = 3").await.unwrap();
