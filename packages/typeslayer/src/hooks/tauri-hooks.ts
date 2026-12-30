@@ -771,6 +771,25 @@ export const useCreateBugReport = () => {
   };
 };
 
+export type FeedbackOutcome = "solved" | "partly" | "not_solved";
+
+export const useSendFeedback = () => {
+  const mutation = useMutation({
+    mutationFn: async (params: {
+      feedback: { outcome: FeedbackOutcome } & Record<string, string>;
+      attachBugReport: boolean;
+      stdout?: string;
+      stderr?: string;
+    }) => invoke<{ id: string; hasReport: boolean }>("send_feedback", params),
+  });
+
+  return {
+    submit: mutation.mutateAsync,
+    isSubmitting: mutation.isPending,
+    error: mutation.error,
+  };
+};
+
 export const useDataDir = () => {
   return useQuery({
     queryKey: ["data_dir"],

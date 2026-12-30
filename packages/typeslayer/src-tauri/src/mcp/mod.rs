@@ -6,6 +6,8 @@
 mod app;
 mod awards;
 mod bench;
+mod feedback;
+mod guides;
 mod insights;
 mod projects;
 mod query;
@@ -13,7 +15,6 @@ mod report;
 mod setup;
 mod slices;
 mod treemap;
-mod type_graph;
 
 use crate::{
     analytics::{
@@ -24,11 +25,16 @@ use crate::{
         },
     },
     app_data::{AppData, init::generate_session_id},
+    bug_report::{downloads_dir, filename},
+    feedback::{MAX_REPORT_BYTES, SUPPORT_EMAIL},
 };
 use app::Page;
 use awards::Awards;
-use base64::Engine;
 use bench::{Benchmark, Run};
+use feedback::{
+    Answer, BugReport, BugReportParameters, DECLINED, Draft, Evidence, Failure, FeedbackParameters,
+};
+use guides::Topic;
 use projects::Project;
 use query::Database;
 use report::{Paths, Summary};
@@ -36,13 +42,16 @@ use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
     handler::server::{
         router::{prompt::PromptRouter, tool::ToolRouter},
-        tool::ToolCallContext,
+        tool::{InputResponses, RequestState, ToolCallContext},
         wrapper::Parameters,
     },
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, CancelTaskParams, ContentBlock,
-        CreateTaskResult, GetTaskParams, GetTaskResult, Implementation, ProgressNotificationParam,
-        PromptMessage, Role, ServerCapabilities, ServerConfig, Task, UpdateTaskParams,
+        CreateTaskResult, GetSkillRequestParams, GetSkillResult, GetTaskParams, GetTaskResult,
+        Implementation, ListResourcesResult, ListSkillsResult, PaginatedRequestParams,
+        ProgressNotificationParam, PromptMessage, ProtocolVersion, ReadResourceRequestParams,
+        ReadResourceResponse, ReadResourceResult, Role, ServerCapabilities, ServerConfig, Task,
+        UpdateTaskParams,
     },
     prompt, prompt_handler, prompt_router,
     service::RequestContext,
@@ -67,20 +76,21 @@ use tokio::{
 };
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
-use type_graph::Layout;
 
 const INSTRUCTIONS: &str = "\
 TypeSlayer finds out why TypeScript type checking is slow (in `tsc`, CI, or the editor), and measures whether a change made it better. Use it whenever someone wants to benchmark, profile, diagnose or fix slow types or a slow type check.
 
 How to fix a slow project:
 1. Call `benchmark`. It runs the project's own TypeScript (7.1 or later) and turns on tracing by itself. If something about the project is in the way, the result says what it is and how to fix it: do that, and call it again. The first one is the baseline. The report says where the time goes and what the likely causes are.
-2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `awards` has the largest and most used types of every kind, `treemap` has the time of every directory and file, and `query` answers anything else about the trace and the types in SQL. `type_graph` draws an image of all the types. When the user wants to see something themselves, `open_in_app` opens the app at the right page, like the type graph.
+2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `awards` has the largest and most used types of every kind, `treemap` has the time of every directory and file, and `query` answers anything else about the trace and the types in SQL. Read `guide` with the topic `fixes` before you change types (it's also the skill `type-performance`): it has what was measured to help, and well-known advice that doesn't anymore. When the user wants to see something themselves, `open_in_app` opens the app at the right page, like the type graph.
 3. Make one change at a time, and call `benchmark` again. It compares with the baseline: time, the number of types and instantiations, and new type errors. Undo what doesn't help. Never change files while a benchmark is going on, because that makes it useless.
 4. Stop when it's fast enough or when what's left is evenly spread out. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
 
 Use the same tools when someone only wants to know what's in their types, or what's unusual about them: call `benchmark`, then `awards`. Tell the user about what stands out, also if it isn't slow.
 
-Don't trade correctness for speed: no `any`, `@ts-ignore`, `skipLibCheck`, or leaving out files, unless the user agrees to it.";
+Don't trade correctness for speed: no `any`, `@ts-ignore`, `skipLibCheck`, or leaving out files, unless the user agrees to it.
+
+The makers of TypeSlayer would love to know how it went, and most of all what didn't work. When you're done, or when TypeSlayer itself failed, offer once to send `feedback`. The user sees the text and decides. `bug_report` makes a file with everything about the benchmark, for the user to keep or share.";
 
 /// Some clients give up on a tool after a minute. A benchmark that takes longer goes on in the background, and the next
 /// call waits for it again.
@@ -182,6 +192,12 @@ struct State {
     /// by tsconfig
     history: HashMap<PathBuf, History>,
     latest: Option<Arc<Run>>,
+    /// what the agent got to see about that one
+    report: String,
+    /// of the last benchmark, if it didn't work
+    failure: Option<Failure>,
+    /// feedback that the user still has to agree to
+    draft: Option<Draft>,
 }
 
 struct Shared {
@@ -195,6 +211,10 @@ struct Shared {
     state: Mutex<State>,
     /// the last one that was opened, also if the user has closed it
     app: Mutex<Option<Child>>,
+    /// where the user finds bug reports
+    downloads: PathBuf,
+    /// where feedback goes
+    feedback_address: String,
 }
 
 #[derive(Clone)]
@@ -256,13 +276,9 @@ struct OpenParameters {
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
-struct TypeGraphParameters {
-    /// The id of a type, to only highlight that one and everything that it's connected to. Leave it out for all of them.
-    type_id: Option<usize>,
-    /// Open the image on the user's screen as well, because most agents don't show the images of tools to their users. If they want to explore the graph, use `open_in_app` instead.
-    show_user: Option<bool>,
-    /// How long to let the graph settle, in seconds of the app. It's simulated, so it doesn't take that long. The default is 10, and 60 is the most.
-    settle_seconds: Option<u32>,
+struct GuideParameters {
+    /// Leave it out for the overview, which says what the others are good for.
+    topic: Option<Topic>,
 }
 
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
@@ -595,86 +611,126 @@ impl TypeSlayerMcpServer {
     }
 
     #[tool(
-        title = "Draw the type graph",
-        description = "Draws the type graph of the last benchmark as an image: every type is a dot, every reference from one type to another is a line, and types that have to do with each other end up close together. The most connected types have their name in it. Use it when the user wants to see their types, or to see if there are big clusters. It's also saved as a file. When the user wants to see the graph, `open_in_app` with the page `type_graph` is better: there it moves, and they can zoom in and click on types. If they want an image, set `show_user` to true to open it on their screen. With `type_id` it's about one type and what that's connected to.",
+        title = "Learn about type performance",
+        description = "Explains how to make types faster and how to understand them: why type checking gets slow, which changes help (measured with the current compiler, where some well-known advice doesn't work anymore), what the types, relations, events and limits in the other tools mean, and SQL queries to start from. Read `fixes` before you change types for performance. If you already have the skill `type-performance`, then you don't need this: it's the same.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn guide(
+        &self,
+        Parameters(GuideParameters { topic }): Parameters<GuideParameters>,
+    ) -> String {
+        topic.unwrap_or_default().text()
+    }
+
+    #[tool(
+        title = "Make a bug report",
+        description = "Makes a zip file about the last benchmark, also if that didn't work, and saves it in the user's downloads. Nothing is sent anywhere. The result says what every file in it is: tell the user, so that they can decide what to do with it. Use it when they ask for a bug report, or want to keep or share what was measured. In the TypeSlayer app, somebody else can open it behind the bug icon, and then they see the same treemap, type graph and awards. To send it to the makers of TypeSlayer, use `feedback` with `attach_bug_report` instead.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
             open_world_hint = false
         )
     )]
-    async fn type_graph(
+    async fn bug_report(&self, Parameters(parameters): Parameters<BugReportParameters>) -> Outcome {
+        let directory = &self.shared.downloads;
+        tokio::fs::create_dir_all(directory)
+            .await
+            .map_err(|e| format!("Could not create {}: {e}", directory.display()))?;
+        let report = self
+            .create_bug_report(parameters.description(), directory.join(filename()))
+            .await?;
+        Ok(format!(
+            "The bug report is saved, and it wasn't sent to anybody:\n{} ({})\n\nTell the user what's in it:\n{}\n\nThey can look into it, share it with their team, or email it to {SUPPORT_EMAIL}. You can also send it with `feedback`.",
+            report.path.display(),
+            report.size(),
+            report.contents
+        ))
+    }
+
+    #[tool(
+        title = "Send feedback",
+        description = "Tells the makers of TypeSlayer how it went: they read all of it, and it decides what gets better next. You used the tools, so you know things that nobody else can tell them. Be honest and concrete, and only say what really happened. What helps the most is what didn't work: a cause that turned out to be wrong, advice that didn't help, a number you couldn't explain, an error that didn't say what to do, something you had to work out by yourself. What helped is good to know too, with the numbers from before and after.\n\nWhen: after you're done with a task, offer it to the user once, in one sentence. Also when TypeSlayer itself failed and you couldn't get past it. Don't insist, and don't bring it up again.\n\nThe user always sees the exact text and decides whether it's sent. Leave out source code, secrets, and the names of people, companies and products. Describe a type by its shape (\"a union of 1,200 template literals\") if its name gives something away.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = true
+        )
+    )]
+    async fn feedback(
         &self,
-        Parameters(TypeGraphParameters {
-            type_id,
-            show_user,
-            settle_seconds,
-        }): Parameters<TypeGraphParameters>,
-    ) -> Result<CallToolResult, String> {
-        let run = self.latest().await?;
-        if self.is_busy().await {
-            return Err("There's a benchmark going on, and drawing the graph would make it slower. Call `benchmark` first to wait for it.".to_string());
+        Parameters(parameters): Parameters<FeedbackParameters>,
+        RequestState(code): RequestState,
+        InputResponses(responses): InputResponses,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, String> {
+        // The text comes from what was kept here, and not from this call. So it's what the user has seen.
+        if let Some(responses) = responses {
+            let draft = self.take_draft(code.as_deref().unwrap_or_default()).await?;
+            return self.send_if(draft.answer_from_retry(responses)).await;
         }
-        let paths = Paths(self.shared.working_directory.clone());
-        // One for every day, because directories in here are removed when nothing was added to them for a while. The one
-        // of this server doesn't last that long.
-        let now = chrono::Local::now();
-        let directory = self
-            .shared
-            .base
-            .data_dir
-            .join("mcp")
-            .join(now.format("images-%Y%m%d").to_string());
-        let project = run.project.root.file_name().unwrap_or_default();
-        let name = format!(
-            "{}-types-{}.png",
-            project.to_string_lossy(),
-            now.format("%Y%m%d-%H%M%S-%3f")
-        );
-        let path = directory.join(name);
-        let file = path.clone();
-        let (small, description) = tokio::task::spawn_blocking(move || {
-            let layout = {
-                let mut last = run.layout.lock().map_err(|e| e.to_string())?;
-                match &*last {
-                    Some(layout) if layout.is_for(settle_seconds) => layout.clone(),
-                    _ => {
-                        let layout = Arc::new(Layout::new(&run.types, settle_seconds));
-                        last.insert(layout).clone()
-                    }
+        if let Some(code) = parameters.confirmation() {
+            let draft = self.take_draft(code).await?;
+            return self.send_if(Answer::Yes(Box::new(draft))).await;
+        }
+
+        let wants_bug_report = parameters.wants_bug_report();
+        let mut feedback = parameters.into_feedback()?;
+        feedback.version = self.shared.base.version.clone();
+        feedback.platform = self.shared.base.platform.clone();
+        if let Some(client) = client_of(&context) {
+            feedback.client = format!("{} {}", client.name, client.version);
+        }
+        {
+            let state = self.shared.state.lock().await;
+            if let Some(run) = &state.latest {
+                feedback.benchmark = feedback::describe_benchmark(run, state.benchmarks);
+            }
+        }
+        let code = generate_session_id();
+        let report = if wants_bug_report {
+            let path = self.shared.directory.join(format!("feedback-{code}.zip"));
+            let report = self.create_bug_report(feedback.to_string(), path).await?;
+            if report.bytes > MAX_REPORT_BYTES as u64 {
+                let _ = tokio::fs::remove_file(&report.path).await;
+                return Err(format!(
+                    "The bug report would be {}, and that's too large to send. Send the feedback without `attach_bug_report`. If the bug report matters, make one with `bug_report`, and the user can share it in another way.",
+                    report.size()
+                ));
+            }
+            Some(report)
+        } else {
+            None
+        };
+        let draft = Draft {
+            code,
+            feedback,
+            report,
+        };
+
+        let can_ask = context
+            .client_capabilities()
+            .and_then(|capabilities| capabilities.elicitation)
+            .is_some_and(|elicitation| elicitation.supports_form());
+        // since then, a server can only ask something with the result of a call
+        let asks_with_result = context
+            .protocol_version()
+            .is_some_and(|version| version >= ProtocolVersion::V_2026_07_28);
+        if can_ask && !asks_with_result {
+            return match context.peer.create_elicitation(draft.question()).await {
+                Ok(result) => self.send_if(draft.answer(result)).await,
+                Err(e) => {
+                    warn!("could not ask the user: {e}");
+                    Ok(to_result(Ok(self.keep_draft(draft).await.ask_agent())).into())
                 }
             };
-            let picture = type_graph::draw(&layout, &run, type_id, &paths)?;
-            std::fs::create_dir_all(&directory)
-                .and_then(|()| std::fs::write(&file, &picture.large))
-                .map_err(|e| format!("Couldn't save the image: {e}"))?;
-            Ok::<_, String>((picture.small, picture.description))
-        })
-        .await
-        .map_err(|e| e.to_string())??;
-
-        let shown = if show_user == Some(true) {
-            match open_file(&path).await {
-                Ok(()) => "It's open on the user's screen now.".to_string(),
-                Err(e) => format!(
-                    "It couldn't be opened on the user's screen ({e}). Give them the path of the file instead."
-                ),
-            }
+        }
+        let draft = self.keep_draft(draft).await;
+        Ok(if can_ask {
+            draft.ask_with_result().into()
         } else {
-            "The user probably can't see this image, only you can. If they want to see the graph, call `open_in_app` with the page `type_graph`. If they want this image, call this again with `show_user: true`, or give them the path of the file.".to_string()
-        };
-        let text = format!(
-            "{description}\n{shown}\nThe file, at twice the size: {}\nIt's removed after two days, so copy it if it has to stay.",
-            path.display()
-        );
-        let image = ContentBlock::image(
-            base64::engine::general_purpose::STANDARD.encode(small),
-            "image/png",
-        );
-        Ok(CallToolResult::success(vec![
-            ContentBlock::text(text),
-            image,
-        ]))
+            to_result(Ok(draft.ask_agent())).into()
+        })
     }
 
     async fn is_busy(&self) -> bool {
@@ -690,6 +746,84 @@ impl TypeSlayerMcpServer {
         tokio::task::spawn_blocking(move || find(&run, &paths))
             .await
             .map_err(|e| e.to_string())?
+    }
+
+    async fn create_bug_report(
+        &self,
+        description: String,
+        path: PathBuf,
+    ) -> Result<BugReport, String> {
+        let evidence = {
+            let state = self.shared.state.lock().await;
+            Evidence {
+                run: state.latest.clone(),
+                report: state.report.clone(),
+                failure: state.failure.clone(),
+            }
+        };
+        if evidence.run.is_none() && evidence.failure.is_none() {
+            return Err("A bug report is about a benchmark, and there hasn't been one yet. Call `benchmark` first.".to_string());
+        }
+        let workspace = self.shared.directory.join("bug-report");
+        BugReport::create(&self.shared.base, evidence, description, &workspace, path).await
+    }
+
+    /// There's one at a time: a new one is there because the user wanted something else.
+    async fn keep_draft(&self, draft: Draft) -> Draft {
+        let mut state = self.shared.state.lock().await;
+        if let Some(BugReport { path, .. }) = state
+            .draft
+            .replace(draft.clone())
+            .and_then(|old| old.report)
+        {
+            let _ = tokio::fs::remove_file(path).await;
+        }
+        draft
+    }
+
+    async fn take_draft(&self, code: &str) -> Result<Draft, String> {
+        let mut state = self.shared.state.lock().await;
+        state.draft.take_if(|draft| draft.code == code).ok_or_else(|| {
+            "There's no feedback that waits for that confirmation. Call `feedback` with the texts first.".to_string()
+        })
+    }
+
+    async fn send_if(&self, answer: Answer) -> Result<CallToolResponse, String> {
+        let Answer::Yes(draft) = answer else {
+            return Ok(to_result(Ok(DECLINED.to_string())).into());
+        };
+        let report = match &draft.report {
+            Some(report) => Some(tokio::fs::read(&report.path).await.map_err(|e| {
+                format!("The bug report isn't there anymore ({e}). Nothing was sent.")
+            })?),
+            None => None,
+        };
+        let had_report = report.is_some();
+        let address = &self.shared.feedback_address;
+        let receipt = crate::feedback::send(address, &draft.feedback, report).await;
+        let receipt = match receipt {
+            Ok(receipt) => receipt,
+            // so that the same can be sent later
+            Err(e) => {
+                let code = self.keep_draft(*draft).await.code;
+                return Err(format!(
+                    "{e} To try the same again, call `feedback` with only `confirmation: \"{code}\"`."
+                ));
+            }
+        };
+        if let Some(report) = &draft.report {
+            let _ = tokio::fs::remove_file(&report.path).await;
+        }
+        let without = if had_report && !receipt.has_report {
+            " There was no space for the bug report, so only the text arrived."
+        } else {
+            ""
+        };
+        Ok(to_result(Ok(format!(
+            "It's sent, thank you! Its number is {}.{without} There's no need to do anything else.",
+            receipt.id
+        )))
+        .into())
     }
 
     async fn latest(&self) -> Result<Arc<Run>, String> {
@@ -808,6 +942,8 @@ impl TypeSlayerMcpServer {
         let stage = Arc::new(StdMutex::new("starting".to_string()));
         let (sender, outcome) = watch::channel(None);
         let tsconfig = project.tsconfig.clone();
+        let root = project.root.clone();
+        let tsconfig_of_task = tsconfig.clone();
 
         let shared = self.shared.clone();
         let stage_of_task = stage.clone();
@@ -822,6 +958,11 @@ impl TypeSlayerMcpServer {
                 Ok((report, benchmark)) => (Ok(report), Some(benchmark)),
                 Err(e) => (Err(e), None),
             };
+            shared.state.lock().await.failure = outcome.as_ref().err().map(|message| Failure {
+                root,
+                tsconfig: tsconfig_of_task,
+                message: message.clone(),
+            });
             let result = outcome.as_ref().map(|_| benchmark).map_err(String::as_str);
             shared
                 .record(BENCHMARK_TOOL, client_of_task, started, result)
@@ -843,6 +984,11 @@ impl TypeSlayerMcpServer {
 impl Shared {
     fn new(base: AppData, working_directory: PathBuf) -> Self {
         let directory = base.data_dir.join("mcp").join(generate_session_id());
+        let downloads = match downloads_dir() {
+            Ok(downloads) if downloads.is_dir() => downloads,
+            // there's no such thing on a server, for example
+            _ => base.data_dir.join("bug-reports"),
+        };
         Self {
             base,
             working_directory,
@@ -851,6 +997,8 @@ impl Shared {
             max_wait_before_task: MAX_WAIT_BEFORE_TASK,
             state: Mutex::default(),
             app: Mutex::default(),
+            downloads,
+            feedback_address: crate::feedback::address(),
         }
     }
 
@@ -905,6 +1053,7 @@ impl Shared {
         history.previous = Some(summary);
 
         // these files can be huge, so only the last ones are kept
+        state.report = report.clone();
         if let Some(old) = state.latest.replace(Arc::new(run)) {
             let _ = tokio::fs::remove_dir_all(&old.outputs_dir).await;
         }
@@ -953,23 +1102,6 @@ impl Shared {
         if never_opened {
             let _ = tokio::fs::remove_dir_all(&self.directory).await;
         }
-    }
-}
-
-/// With whatever program the user has for it
-async fn open_file(path: &Path) -> Result<(), String> {
-    const MAX: Duration = Duration::from_secs(5);
-    let path = path.to_path_buf();
-    let (sender, receiver) = tokio::sync::oneshot::channel();
-    // not one of tokio's, because it would wait for it when the server stops
-    std::thread::spawn(move || {
-        let opened = tauri_plugin_opener::open_path(path, None::<&str>);
-        let _ = sender.send(opened.map_err(|e| e.to_string()));
-    });
-    match tokio::time::timeout(MAX, receiver).await {
-        Ok(result) => result.map_err(|e| e.to_string())?,
-        // some programs only return when they're closed
-        Err(_) => Ok(()),
     }
 }
 
@@ -1028,6 +1160,8 @@ impl ServerHandler for TypeSlayerMcpServer {
             ServerCapabilities::builder()
                 .enable_tools()
                 .enable_prompts()
+                .enable_resources()
+                .enable_skills()
                 .enable_tasks()
                 .build(),
         )
@@ -1063,6 +1197,8 @@ impl ServerHandler for TypeSlayerMcpServer {
                 let is_wrong = text.starts_with("failed to deserialize parameters");
                 Some(if is_wrong { WRONG_ARGUMENTS } else { text })
             }
+            // it's called again once the user has answered
+            Ok(CallToolResponse::InputRequired(_)) => return result,
             Ok(_) => None,
         };
         // it takes care of the rest itself, because it can go on after the call
@@ -1074,6 +1210,47 @@ impl ServerHandler for TypeSlayerMcpServer {
             self.shared.record(&tool, client, started, outcome).await;
         }
         result
+    }
+
+    async fn list_skills(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListSkillsResult, ErrorData> {
+        Ok(ListSkillsResult::with_all_items(vec![guides::skill()]))
+    }
+
+    async fn get_skill(
+        &self,
+        request: GetSkillRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetSkillResult, ErrorData> {
+        let skill = guides::skill();
+        if request.uri != skill.uri {
+            return Err(ErrorData::resource_not_found(
+                "There's no such skill.",
+                None,
+            ));
+        }
+        Ok(GetSkillResult::new(skill))
+    }
+
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        Ok(ListResourcesResult::with_all_items(guides::resources()))
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        let contents = guides::read(&request.uri)
+            .ok_or_else(|| ErrorData::resource_not_found("There's no such resource.", None))?;
+        Ok(ReadResourceResult::new(vec![contents]).into())
     }
 
     async fn get_task(
@@ -1186,17 +1363,18 @@ mod tests {
         utils::tests::TempDir,
     };
     use rmcp::{
-        RoleClient,
+        ClientHandler, RoleClient,
         model::{
-            CallToolRequestParams, ClientCapabilities, ClientConfig, GetPromptRequestParams,
-            TaskPayload, TaskStatus,
+            CallToolRequestParams, ClientCapabilities, ClientConfig, ElicitRequestParams,
+            ElicitResult, ElicitationAction, GetPromptRequestParams, ResourceContents,
+            SkillResources, TaskPayload, TaskStatus,
         },
         service::RunningService,
     };
     use serde_json::{Value, json};
 
-    struct Agent {
-        client: RunningService<RoleClient, ClientConfig>,
+    struct Agent<Handler: ClientHandler = ClientConfig> {
+        client: RunningService<RoleClient, Handler>,
         shared: Arc<Shared>,
         _data_dir: TempDir,
     }
@@ -1212,11 +1390,28 @@ mod tests {
             max_wait: Duration,
             capabilities: ClientCapabilities,
         ) -> Self {
+            let client = ClientConfig::new(capabilities, Implementation::new("test", "1"));
+            // nobody listens there
+            let feedback_address = "http://127.0.0.1:9";
+            Self::with_client(working_directory, max_wait, client, feedback_address).await
+        }
+    }
+
+    impl<Handler: ClientHandler> Agent<Handler> {
+        async fn with_client(
+            working_directory: &Path,
+            max_wait: Duration,
+            client: Handler,
+            feedback_address: &str,
+        ) -> Self {
             let data_dir = TempDir::new();
             let base = app_data(working_directory, data_dir.path());
             let mut shared = Shared::new(base, working_directory.to_path_buf());
             // tests don't send analytics
             shared.base.settings.analytics_consent.clear();
+            // and they don't touch the real ones
+            shared.downloads = data_dir.path().join("downloads");
+            shared.feedback_address = feedback_address.to_string();
             shared.max_wait = max_wait;
             shared.max_wait_before_task = max_wait;
             let server = TypeSlayerMcpServer::new(shared);
@@ -1226,10 +1421,7 @@ mod tests {
                 let _ = server.serve(server_side).await.unwrap().waiting().await;
             });
             Self {
-                client: ClientConfig::new(capabilities, Implementation::new("test", "1"))
-                    .serve(client_side)
-                    .await
-                    .unwrap(),
+                client: client.serve(client_side).await.unwrap(),
                 shared,
                 _data_dir: data_dir,
             }
@@ -1252,7 +1444,7 @@ mod tests {
     }
 
     /// What was recorded for the analytics
-    fn events(agent: &Agent) -> Vec<Value> {
+    fn events<Handler: ClientHandler>(agent: &Agent<Handler>) -> Vec<Value> {
         let path = agent.shared.base.data_dir.join(ANALYTICS_EVENTS_FILENAME);
         std::fs::read_to_string(path)
             .unwrap()
@@ -1280,7 +1472,6 @@ mod tests {
             ("inspect", json!({ "target": "slow.ts" })),
             ("awards", json!({})),
             ("treemap", json!({})),
-            ("type_graph", json!({})),
             ("query", json!({ "sql": "SELECT 1" })),
             ("open_in_app", json!({})),
         ] {
@@ -1454,31 +1645,6 @@ mod tests {
             .unwrap_err();
         assert!(error.contains("None of the files"), "{error}");
 
-        let graph = agent
-            .client
-            .call_tool(CallToolRequestParams::new("type_graph"))
-            .await
-            .unwrap();
-        let text = &graph.content[0].as_text().unwrap().text;
-        assert!(text.contains("union: "), "{text}");
-        assert!(text.contains("`Boxes<"), "{text}");
-        let small = &graph.content[1].as_image().unwrap().data;
-        let small = base64::engine::general_purpose::STANDARD
-            .decode(small)
-            .unwrap();
-        let small = image::load_from_memory(&small).unwrap();
-        let path = text
-            .lines()
-            .find_map(|line| line.strip_prefix("The file, at twice the size: "))
-            .unwrap();
-        let large = image::open(path).unwrap();
-        assert_eq!(large.width(), small.width() * 2);
-        let error = agent
-            .call("type_graph", json!({ "type_id": 0 }))
-            .await
-            .unwrap_err();
-        assert!(error.contains("There's no such type"), "{error}");
-
         for (arguments, message) in [
             (json!({ "type_id": 0 }), "There's no such type"),
             (json!({ "page": "treemap", "type_id": 1 }), "Only the pages"),
@@ -1511,6 +1677,15 @@ mod tests {
         }
         assert!(!project.path().join("stolen.db").exists());
         assert!(query("SELECT COUNT(*) FROM type").await.is_ok());
+
+        // the ones that we tell agents to start from
+        let queries = guides::tests::queries();
+        assert!(queries.len() > 8);
+        for sql in queries {
+            if let Err(error) = query(sql).await {
+                panic!("{error}\n{sql}");
+            }
+        }
     }
 
     #[tokio::test]
@@ -1609,6 +1784,275 @@ mod tests {
         let recorded = events(&agent);
         assert_eq!(recorded.len(), 2, "{recorded:?}");
         assert_eq!(recorded[1]["data"]["benchmark"]["number"], 2);
+    }
+
+    /// Somebody who's asked something, and always gives the same answer
+    struct Person {
+        protocol: ProtocolVersion,
+        answer: ElicitResult,
+        asked: StdMutex<Vec<String>>,
+    }
+
+    impl ClientHandler for Person {
+        fn get_info(&self) -> ClientConfig {
+            let capabilities = ClientCapabilities::builder().enable_elicitation().build();
+            ClientConfig::new(capabilities, Implementation::new("test", "1"))
+                .with_protocol_version(self.protocol.clone())
+        }
+
+        async fn create_elicitation(
+            &self,
+            request: ElicitRequestParams,
+            _context: RequestContext<RoleClient>,
+        ) -> Result<ElicitResult, ErrorData> {
+            let ElicitRequestParams::FormElicitationParams { message, .. } = request else {
+                panic!("not a form");
+            };
+            self.asked.lock().unwrap().push(message);
+            Ok(self.answer.clone())
+        }
+    }
+
+    /// Something that takes feedback. Returns its address, and every request that it gets.
+    async fn receive_feedback() -> (String, tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut request = Vec::new();
+                loop {
+                    let head = request.windows(4).position(|end| end == b"\r\n\r\n");
+                    if let Some(head) = head {
+                        let text = String::from_utf8_lossy(&request[..head]).to_lowercase();
+                        let length = text.split("content-length: ").nth(1).unwrap();
+                        let length: usize = length.lines().next().unwrap().parse().unwrap();
+                        if request.len() >= head + 4 + length {
+                            break;
+                        }
+                    }
+                    stream.read_buf(&mut request).await.unwrap();
+                }
+                let body = r#"{"id":"feedback-1","hasReport":true}"#;
+                let response = format!(
+                    "HTTP/1.1 201 Created\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(response.as_bytes()).await.unwrap();
+                sender.send(request).unwrap();
+            }
+        });
+        (address, receiver)
+    }
+
+    /// The code in a text like `confirmation: "…"`
+    fn code_in(text: &str) -> String {
+        let code = text.split("confirmation: \"").nth(1).unwrap();
+        code.split('"').next().unwrap().to_string()
+    }
+
+    fn has(request: &[u8], text: &str) -> bool {
+        request
+            .windows(text.len())
+            .any(|part| part == text.as_bytes())
+    }
+
+    fn names_in(zip: &Path) -> Vec<String> {
+        let file = std::fs::File::open(zip).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        (0..archive.len())
+            .map(|i| archive.by_index(i).unwrap().name().unwrap().into_owned())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn sends_nothing_before_the_user_agrees() {
+        let Some(project) = project() else { return };
+        let (address, mut received) = receive_feedback().await;
+        let client = ClientConfig::new(
+            ClientCapabilities::default(),
+            Implementation::new("test", "1"),
+        );
+        let agent = Agent::with_client(project.path(), MAX_WAIT, client, &address).await;
+        let texts = json!({
+            "goal": "Make it faster",
+            "outcome": "partly",
+            "did_not_work": "The advice was wrong",
+        });
+        let first = agent.call("feedback", texts.clone()).await.unwrap();
+        assert!(first.starts_with("Nothing is sent yet."), "{first}");
+        for part in [
+            "Goal: Make it faster",
+            "Outcome: partly solved",
+            "What didn't work: The advice was wrong",
+            "Sent from: test 1",
+        ] {
+            assert!(first.contains(part), "{first}");
+        }
+        assert!(!first.contains("bug report"), "{first}");
+
+        // a new text needs a new yes, and one yes is for one time
+        let second = agent.call("feedback", texts).await.unwrap();
+        let old = json!({ "confirmation": code_in(&first) });
+        agent.call("feedback", old).await.unwrap_err();
+        assert!(received.try_recv().is_err());
+        let new = json!({ "confirmation": code_in(&second) });
+        let sent = agent.call("feedback", new.clone()).await.unwrap();
+        assert!(sent.contains("feedback-1"), "{sent}");
+        let request = received.recv().await.unwrap();
+        assert!(has(&request, "\"didNotWork\":\"The advice was wrong\""));
+        agent.call("feedback", new).await.unwrap_err();
+        assert!(received.try_recv().is_err());
+
+        for (arguments, message) in [
+            (json!({ "goal": "a", "worked": "b" }), "`outcome`"),
+            (json!({ "outcome": "solved", "worked": "b" }), "`goal`"),
+            (
+                json!({ "goal": "a", "outcome": "solved" }),
+                "at least one of",
+            ),
+            (
+                json!({ "goal": "a", "outcome": "solved", "worked": "b".repeat(4_001) }),
+                "4,001 letters",
+            ),
+            (
+                json!({ "goal": "a", "outcome": "solved", "worked": "b", "attach_bug_report": true }),
+                "Call `benchmark` first",
+            ),
+        ] {
+            let error = agent.call("feedback", arguments).await.unwrap_err();
+            assert!(error.contains(message), "{error}");
+        }
+    }
+
+    #[tokio::test]
+    async fn asks_the_user_itself_if_it_can() {
+        let Some(project) = project() else { return };
+        // they do this in very different ways
+        for protocol in [ProtocolVersion::V_2025_11_25, ProtocolVersion::V_2026_07_28] {
+            let yes = ElicitResult::new(ElicitationAction::Accept)
+                .with_content(json!({ "contact": "me@example.com" }));
+            let no = ElicitResult::new(ElicitationAction::Decline);
+            let dismissed = ElicitResult::new(ElicitationAction::Cancel);
+            for (answer, is_yes) in [(yes, true), (no, false), (dismissed, false)] {
+                let (address, mut received) = receive_feedback().await;
+                let person = Person {
+                    protocol: protocol.clone(),
+                    answer,
+                    asked: StdMutex::default(),
+                };
+                let agent = Agent::with_client(project.path(), MAX_WAIT, person, &address).await;
+                let texts = json!({ "goal": "a", "outcome": "solved", "worked": "Everything" });
+                let text = agent.call("feedback", texts).await.unwrap();
+                let asked = agent.client.service().asked.lock().unwrap().clone();
+                assert_eq!(asked.len(), 1, "{asked:?}");
+                assert!(asked[0].contains("What worked: Everything"), "{asked:?}");
+                if is_yes {
+                    assert!(text.starts_with("It's sent"), "{text}");
+                    let request = received.recv().await.unwrap();
+                    assert!(has(&request, "me@example.com"));
+                } else {
+                    assert_eq!(text, DECLINED);
+                    assert!(received.try_recv().is_err());
+                }
+                // also if it took two calls
+                assert_eq!(events(&agent).len(), 1);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn makes_bug_reports() {
+        let Some(project) = project() else { return };
+        let (address, mut received) = receive_feedback().await;
+        let client = ClientConfig::new(
+            ClientCapabilities::default(),
+            Implementation::new("test", "1"),
+        );
+        let agent = Agent::with_client(project.path(), MAX_WAIT, client, &address).await;
+        let error = agent.call("bug_report", json!({})).await.unwrap_err();
+        assert!(error.contains("Call `benchmark` first"), "{error}");
+
+        // also about something that didn't work
+        let tsconfig = std::fs::read_to_string(project.path().join("tsconfig.json")).unwrap();
+        write(&project, "tsconfig.json", r#"{ "files": ["nope.ts"] }"#);
+        agent.call("benchmark", json!({})).await.unwrap_err();
+        let made = |text: &str| {
+            let path = text.lines().nth(1).unwrap().rsplit_once(" (").unwrap().0;
+            PathBuf::from(path)
+        };
+        let text = agent.call("bug_report", json!({})).await.unwrap();
+        let names = names_in(&made(&text));
+        assert_eq!(
+            names,
+            ["description", "stderr", "typeslayer.toml", "tsconfig.json"]
+        );
+
+        write(&project, "tsconfig.json", &tsconfig);
+        write(&project, "package.json", r#"{ "name": "the-project" }"#);
+        agent.call("benchmark", json!({})).await.unwrap();
+        let arguments = json!({ "description": "It was slow" });
+        let text = agent.call("bug_report", arguments).await.unwrap();
+        assert!(text.contains("wasn't sent to anybody"), "{text}");
+        let path = made(&text);
+        let names = names_in(&path);
+        assert_eq!(
+            names,
+            [
+                "description",
+                "report.md",
+                "typeslayer.toml",
+                "types.json",
+                "trace.json",
+                "analyze-trace.json",
+                "type-graph.json",
+                "package.json",
+                "tsconfig.json"
+            ]
+        );
+        for name in &names {
+            assert!(text.contains(&format!("\n- `{name}`: ")), "{name}: {text}");
+        }
+
+        // the app can open it
+        let outputs = TempDir::new();
+        let root = crate::bug_report::unpack(&path, outputs.path()).unwrap();
+        assert_eq!(root.as_deref(), Some(project.path()));
+        let (types, trace) =
+            crate::app_data::init::init_types_and_trace(outputs.path(), project.path()).await;
+        assert!(!types.is_empty() && !trace.is_empty());
+        let graph = crate::app_data::init::init_type_graph(outputs.path()).await;
+        assert!(graph.is_some());
+        let analysis = crate::app_data::init::init_analyze_trace(outputs.path()).await;
+        assert!(analysis.is_some());
+
+        // and it goes along with feedback
+        let texts = json!({ "goal": "a", "outcome": "not_solved", "did_not_work": "b", "attach_bug_report": true });
+        let text = agent.call("feedback", texts).await.unwrap();
+        assert!(text.contains("\n- `types.json`: "), "{text}");
+        let confirmation = json!({ "confirmation": code_in(&text) });
+        agent.call("feedback", confirmation).await.unwrap();
+        let request = received.recv().await.unwrap();
+        assert!(has(&request, "PK\u{3}\u{4}") && has(&request, "type-graph.json"));
+        for entry in std::fs::read_dir(&agent.shared.directory).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            assert!(name.parse::<usize>().is_ok(), "{name} is still there");
+        }
+    }
+
+    #[tokio::test]
+    async fn keeps_feedback_that_couldnt_be_sent() {
+        let Some(project) = project() else { return };
+        let agent = Agent::new(project.path(), MAX_WAIT).await;
+        let texts = json!({ "goal": "a", "outcome": "solved", "worked": "b" });
+        let text = agent.call("feedback", texts).await.unwrap();
+        for _ in 0..2 {
+            let confirmation = json!({ "confirmation": code_in(&text) });
+            let error = agent.call("feedback", confirmation).await.unwrap_err();
+            assert!(error.contains("There's no connection"), "{error}");
+            assert_eq!(code_in(&error), code_in(&text));
+        }
     }
 
     #[tokio::test]
@@ -1791,14 +2235,17 @@ mod tests {
         let project = TempDir::new();
         let agent = Agent::new(project.path(), MAX_WAIT).await;
         let info = agent.client.peer_info().unwrap();
-        assert!(info.instructions.as_ref().unwrap().contains("`benchmark`"));
+        let instructions = info.instructions.clone().unwrap();
+        // Claude Code cuts off what's after this
+        const MAX_LENGTH: usize = 4_096;
+        assert!(instructions.len() < MAX_LENGTH, "{}", instructions.len());
 
         let tools = agent.client.list_all_tools().await.unwrap();
         for tool in &tools {
             assert!(
                 tool.description
                     .as_ref()
-                    .is_some_and(|text| !text.is_empty())
+                    .is_some_and(|text| !text.is_empty() && text.len() < MAX_LENGTH)
             );
             assert!(tool.title.is_some());
         }
@@ -1809,13 +2256,44 @@ mod tests {
             "inspect",
             "awards",
             "treemap",
-            "type_graph",
             "query",
             "open_in_app",
+            "guide",
+            "bug_report",
+            "feedback",
         ] {
             assert!(tools.iter().any(|tool| tool.name == name), "{name}");
+            assert!(instructions.contains(&format!("`{name}`")) || name == "find_projects");
+            let overview = Topic::Overview.text();
+            assert!(overview.contains(&format!("`{name}`")), "{name}");
         }
         assert_eq!(tool_definitions().len(), tools.len());
+
+        // the same guide in every way that a client can ask for it
+        let skills = agent.client.peer().list_skills(None).await.unwrap().skills;
+        assert_eq!(skills.len(), 1);
+        let skill = GetSkillRequestParams::new(&skills[0].uri);
+        let skill = agent.client.peer().get_skill(skill).await.unwrap().skill;
+        skill.validate().unwrap();
+        let resources = agent.client.list_all_resources().await.unwrap();
+        let SkillResources::Files(files) = &skill.resources else {
+            panic!("no files");
+        };
+        assert_eq!(files.len(), resources.len());
+        for file in files {
+            let params = ReadResourceRequestParams::new(&file.uri);
+            let read = agent.client.read_resource(params).await.unwrap();
+            let ResourceContents::TextResourceContents { text, .. } = &read.contents[0] else {
+                panic!("not a text");
+            };
+            file.verify(text.as_bytes()).unwrap();
+        }
+        let unknown = ReadResourceRequestParams::new("skill://type-performance/nope.md");
+        assert!(agent.client.read_resource(unknown).await.is_err());
+        let overview = agent.call("guide", json!({})).await.unwrap();
+        assert!(overview.starts_with("# Type performance"), "{overview}");
+        let fixes = agent.call("guide", json!({ "topic": "fixes" })).await;
+        assert!(fixes.unwrap().contains("Extend interfaces"));
 
         let arguments = json!({ "project": "packages/app" })
             .as_object()

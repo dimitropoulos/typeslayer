@@ -3,7 +3,7 @@
 use super::{
     bench::Run,
     insights::FileCost,
-    report::{Paths, count, duration, percent},
+    report::{Paths, count, duration, is_standard_library, percent},
 };
 use std::{
     collections::{BTreeMap, BinaryHeap},
@@ -12,25 +12,31 @@ use std::{
 
 const DEFAULT_LIMIT: usize = 60;
 const MAX_LIMIT: usize = 500;
-/// Of the whole. What's smaller than this is only shown when there's nothing else.
+/// What's smaller than this is only shown when there's nothing else. It's a share of everything, or of what isn't from
+/// TypeScript itself: `lib.dom.d.ts` can take so long that all of a small project would be left out.
 const MIN_SHARE: f64 = 0.005;
 
 #[derive(Default)]
 struct Node {
     ms: f64,
+    /// without the libraries that come with TypeScript
+    ms_outside_library: f64,
     files: usize,
     children: BTreeMap<String, Node>,
 }
 
 impl Node {
-    fn add(&mut self, parts: &[&str], ms: f64) {
+    fn add(&mut self, parts: &[&str], ms: f64, is_library: bool) {
         self.ms += ms;
+        if !is_library {
+            self.ms_outside_library += ms;
+        }
         self.files += 1;
         if let [first, rest @ ..] = parts {
             self.children
                 .entry(first.to_string())
                 .or_default()
-                .add(rest, ms);
+                .add(rest, ms, is_library);
         }
     }
 
@@ -47,6 +53,11 @@ impl Node {
             node.collapse();
             self.children.insert(name, node);
         }
+    }
+
+    fn is_small_part_of(&self, whole: &Node) -> bool {
+        self.ms < whole.ms * MIN_SHARE
+            && self.ms_outside_library <= whole.ms_outside_library * MIN_SHARE
     }
 
     fn sorted(&self) -> Vec<(&String, &Node)> {
@@ -94,7 +105,7 @@ pub fn treemap(
         if is_absolute && !parts.is_empty() {
             parts[0] = &first;
         }
-        root.add(&parts, file.ms);
+        root.add(&parts, file.ms, is_standard_library(&file.path));
     }
     if root.files == 0 {
         return Err(format!(
@@ -123,14 +134,16 @@ pub fn treemap(
             self.0.ms.total_cmp(&other.0.ms)
         }
     }
-    let smallest = root.ms * MIN_SHARE;
     let mut shown: std::collections::HashSet<*const Node> = std::collections::HashSet::new();
     let mut room = limit;
     let mut heap = BinaryHeap::from([Closed(&root)]);
     while let Some(Closed(node)) = heap.pop() {
         for (index, (_, child)) in node.sorted().into_iter().enumerate() {
-            if room == 0 || (index > 0 && child.ms < smallest) {
+            if room == 0 {
                 break;
+            }
+            if index > 0 && child.is_small_part_of(&root) {
+                continue;
             }
             room -= 1;
             shown.insert(child);
@@ -194,4 +207,23 @@ pub fn treemap(
     write(&mut out, &root, 0, &shown, everything);
     out += "\nUse `directory` to see more of one of these, and `inspect` to see what's slow in a file.\n";
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shows_the_project_next_to_a_slow_library() {
+        let mut root = Node::default();
+        root.add(&["lib.dom.d.ts"], 5_000.0, true);
+        root.add(&["lib.es5.d.ts"], 2.0, true);
+        root.add(&["slow.ts"], 2.0, false);
+        root.add(&["quick.ts"], 0.001, false);
+        let is_small = |name: &str| root.children[name].is_small_part_of(&root);
+        assert!(!is_small("lib.dom.d.ts"));
+        assert!(is_small("lib.es5.d.ts"));
+        assert!(!is_small("slow.ts"));
+        assert!(is_small("quick.ts"));
+    }
 }

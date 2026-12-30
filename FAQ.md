@@ -131,6 +131,25 @@ playing devil's advocate: the only even-potentially sensitive information in the
 
 so if you're submitting a bug report and worried about getting in trouble with your employer, please ask first. that'd be a mondo bummer if you lost your job over trying to improve type performance, of all things.
 
+## what's in a bug report?
+
+it's a zip file, and you can make one with the little bug icon guy in the bottom left of the app, or by asking your agent. the app and your agent both tell you which files are in there before anything happens with it. it has:
+
+- what you wrote about the problem
+- the outputs that you generated (`trace.json`, `types.json`, `analyze-trace.json`, `type-graph.json`, `tsc.cpuprofile`). that includes texts that are in your types, like the ones in string literal types.
+- the `package.json` and tsconfig of your project, as they are
+- TypeSlayer's settings and version, your operating system, and where the project is on your computer
+- from the app: its log, and what you did in it so far
+- from your agent: the report that it got from TypeSlayer, which quotes some of the lines that declare your types
+
+none of your source files are in there. making one only saves it on your computer. you decide if you want to send it to me: with the feedback form in the app, through your agent, or by email.
+
+## how do I send feedback?
+
+with the speech bubble icon in the bottom left of the app, or by telling your agent "send feedback about typeslayer". what didn't work is the most useful for me.
+
+I get what you wrote, your version of TypeSlayer, and your operating system. from your agent also which agent it is, and how large your project is and how long it took to check. a bug report is only sent along if you want that, and those get deleted after 180 days. I don't store your IP address. if you'd like an answer then leave me a way to reach you.
+
 ## does TypeSlayer track me?
 
 yep! but only super anonymous data (in fact, the same data used to power the leaderboard). if that bothers you then you can turn it off with `--disable-analytics` or `TYPESLAYER_DISABLE_ANALYTICS=true` or setting `settings.disableAnalytics=true` in your `typeslayer.toml`.
@@ -215,7 +234,9 @@ good to know:
 - it needs TypeScript 7.1 or later in your project. if you have tools that aren't ready for that (like typescript-eslint), you can [install it next to 6](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) as `@typescript/native` and TypeSlayer finds it there. if something else about your project is in the way, your agent gets told what it is and how to fix it.
 - it doesn't matter if your project has type errors. the agent also gets to see it when a "fix" adds new ones.
 - it can see what the app shows: every category of the award winners, the treemap, and the types themselves. it can also query the trace in SQL, like [Perfetto](https://perfetto.dev/docs/analysis/trace-processor) does.
-- it can draw the type graph, after 10 seconds of settling, like you'd see it in the app. most agents don't show you the images that they get from a tool, but they can open it in your image viewer, or open the app at the graph so you can zoom in and click around.
+- it can open the app for you, right at what you want to see. in the type graph you can zoom in and click around.
+- it teaches your agent how to do this well: how to read types and traces, and which fixes were measured to help. clients that support [skills over MCP](https://modelcontextprotocol.io/seps/2640-skills-extension) get it as the skill `type-performance`, and the others with the tool `guide`. it's also [in the repo](./skills/type-performance/SKILL.md), if you want to read it or install it yourself.
+- it can make a [bug report](#whats-in-a-bug-report), and it can send me feedback. it shows you what it wants to send, and only sends that if you say yes.
 - the app doesn't have to be open, and it doesn't touch what you have in there.
 - on Linux it needs the same system libraries as the app (WebKitGTK), because it's the same program. it doesn't need a screen.
 - the first `npx` has to download TypeSlayer. if your agent gives up on that, run `npx -y typeslayer mcp` once yourself.

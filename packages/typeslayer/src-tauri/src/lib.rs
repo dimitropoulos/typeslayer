@@ -1,7 +1,9 @@
 mod analytics;
 mod analyze_trace;
 pub mod app_data;
+mod bug_report;
 mod commands;
+mod feedback;
 mod http_server;
 mod layercake;
 pub mod log;
@@ -84,6 +86,7 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::app_data::set_selected_tsconfig,
             commands::bug_report::create_bug_report,
             commands::bug_report::get_bug_report_files,
+            commands::bug_report::send_feedback,
             commands::bug_report::upload_bug_report,
             commands::generate::cancel_generation,
             commands::generate::generate_all,

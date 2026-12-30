@@ -320,6 +320,52 @@ export const DocsPage = () => {
       ),
     },
     {
+      id: "bug-report-contents",
+      title: <span>what's in a bug report?</span>,
+      description: (
+        <Stack sx={{ gap: 1 }}>
+          <Typography>
+            it's a zip file, and you can make one with the little bug icon guy
+            in the bottom left of the app, or by asking your agent. both tell
+            you which files are in there before anything happens with it.
+          </Typography>
+          <Typography>
+            it has what you wrote about the problem, the outputs that you
+            generated (including texts that are in your types), your project's{" "}
+            <InlineCode>package.json</InlineCode> and tsconfig, and TypeSlayer's
+            settings. from the app also its log and what you did in it so far,
+            and from your agent the report that it got, which quotes some of the
+            lines that declare your types.
+          </Typography>
+          <Typography>
+            none of your source files are in there. making one only saves it on
+            your computer. you decide if you want to send it to me: with the
+            feedback form, through your agent, or by email.
+          </Typography>
+        </Stack>
+      ),
+    },
+    {
+      id: "feedback",
+      title: <span>how do I send feedback?</span>,
+      description: (
+        <Stack sx={{ gap: 1 }}>
+          <Typography>
+            with the speech bubble icon in the bottom left of the app, or by
+            telling your agent "send feedback about typeslayer". what didn't
+            work is the most useful for me.
+          </Typography>
+          <Typography>
+            I get what you wrote, your version of TypeSlayer, and your operating
+            system. from your agent also which agent it is, and how large your
+            project is and how long it took to check. a bug report is only sent
+            along if you want that, and those get deleted after 180 days. I
+            don't store your IP address.
+          </Typography>
+        </Stack>
+      ),
+    },
+    {
       id: "data-tracking",
       title: <span>does TypeSlayer track me?</span>,
       description: (

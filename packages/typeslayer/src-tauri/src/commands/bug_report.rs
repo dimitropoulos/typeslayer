@@ -1,97 +1,31 @@
 use crate::{
-    analytics::ANALYTICS_EVENTS_FILENAME,
-    analyze_trace::constants::ANALYZE_TRACE_FILENAME,
     app_data::{AppData, AppMode},
-    log::LOG_FILENAME,
-    type_graph::TYPE_GRAPH_FILENAME,
-    utils::{CONFIG_FILENAME, PACKAGE_JSON_FILENAME},
-    validate::{
-        trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME,
-        utils::CPU_PROFILE_FILENAME,
-    },
+    bug_report::{self, BugReportFile, DESCRIPTION, STDERR, STDOUT},
+    feedback::{self, Feedback, Receipt},
 };
-use serde::{Deserialize, Serialize};
-use std::path::Path;
-use std::{io::Write, path::PathBuf};
+use std::{fs::File, io::Cursor, path::PathBuf};
 use tauri::State;
 use tokio::sync::Mutex;
-use tracing::debug;
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BugReportFile {
-    pub name: String,
-    pub file_path: PathBuf,
-    pub description: String,
-}
 
 #[tauri::command]
 pub async fn get_bug_report_files(
     state: State<'_, &Mutex<AppData>>,
 ) -> Result<Vec<BugReportFile>, String> {
-    let app_data = state.lock().await;
-    let mut files = Vec::new();
+    Ok(bug_report::files(&*state.lock().await))
+}
 
-    let outputs_dir = app_data.outputs_dir();
-
-    let bug_report_files = [
-        (
-            &app_data.data_dir,
-            CONFIG_FILENAME,
-            "TypeSlayer config file",
-        ),
-        (&outputs_dir, TYPES_JSON_FILENAME, "Type definitions data"),
-        (
-            &outputs_dir,
-            TRACE_JSON_FILENAME,
-            "Compilation trace events",
-        ),
-        (
-            &outputs_dir,
-            ANALYZE_TRACE_FILENAME,
-            "Trace analysis results",
-        ),
-        (&outputs_dir, TYPE_GRAPH_FILENAME, "Type relationship graph"),
-        (&outputs_dir, CPU_PROFILE_FILENAME, "TypeScript CPU profile"),
-        (
-            &app_data.data_dir,
-            ANALYTICS_EVENTS_FILENAME,
-            "Local Events log",
-        ),
-        (
-            &app_data.project_root,
-            PACKAGE_JSON_FILENAME,
-            "Project package configuration",
-        ),
-        (&app_data.data_dir, LOG_FILENAME, "Application log file"),
-    ];
-
-    for (dir_path, filename, description) in bug_report_files {
-        let file_path = dir_path.join(filename);
-        if file_path.exists() {
-            files.push(BugReportFile {
-                file_path,
-                name: filename.to_string(),
-                description: description.to_string(),
-            });
+fn texts<'a>(
+    description: &'a str,
+    stdout: &'a Option<String>,
+    stderr: &'a Option<String>,
+) -> Vec<(&'static str, &'a str)> {
+    let mut texts = vec![(DESCRIPTION, description)];
+    for (name, text) in [(STDOUT, stdout), (STDERR, stderr)] {
+        if let Some(text) = text {
+            texts.push((name, text));
         }
     }
-
-    // Check if selected tsconfig exists
-    if let Some(tsconfig_path) = &app_data.selected_tsconfig
-        && tsconfig_path.exists()
-    {
-        files.push(BugReportFile {
-            file_path: tsconfig_path.clone(),
-            name: tsconfig_path
-                .file_name()
-                .map(|f| f.to_string_lossy().to_string())
-                .unwrap_or_else(|| "tsconfig.json".to_string()),
-            description: "TypeScript compiler configuration".to_string(),
-        });
-    }
-
-    Ok(files)
+    texts
 }
 
 #[tauri::command]
@@ -101,73 +35,44 @@ pub async fn create_bug_report(
     stdout: Option<String>,
     stderr: Option<String>,
 ) -> Result<String, String> {
-    let files_to_include = get_bug_report_files(state).await?;
-
-    // Create bug report zip file
-    let downloads_dir =
-        dirs::download_dir().ok_or_else(|| "Could not find downloads directory".to_string())?;
-
-    let timestamp = chrono::Utc::now().format("%Y%m%d_%H%M%S");
-    let zip_filename = format!("typeslayer_bug_report_{timestamp}.zip");
-    let zip_path = downloads_dir.join(&zip_filename);
-
-    let zip_path_inner = zip_path.clone();
+    let files = bug_report::files(&*state.lock().await);
+    let path = bug_report::downloads_dir()?.join(bug_report::filename());
     tauri::async_runtime::spawn_blocking(move || {
-        // Create the zip file
-        let file = std::fs::File::create(zip_path_inner)
-            .map_err(|e| format!("Failed to create zip file: {e}"))?;
-
-        let mut zip = zip::ZipWriter::new(file);
-        let options = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated);
-
-        // Add description as a text file
-        zip.start_file("description", options)
-            .map_err(|e| format!("Failed to add description file: {e}"))?;
-        zip.write_all(description.as_bytes())
-            .map_err(|e| format!("Failed to write description: {e}"))?;
-
-        // Add stdout if provided
-        if let Some(stdout_content) = stdout {
-            zip.start_file("stdout", options)
-                .map_err(|e| format!("Failed to add stdout file: {e}"))?;
-            zip.write_all(stdout_content.as_bytes())
-                .map_err(|e| format!("Failed to write stdout: {e}"))?;
-        }
-
-        // Add stderr if provided
-        if let Some(stderr_content) = stderr {
-            zip.start_file("stderr", options)
-                .map_err(|e| format!("Failed to add stderr file: {e}"))?;
-            zip.write_all(stderr_content.as_bytes())
-                .map_err(|e| format!("Failed to write stderr: {e}"))?;
-        }
-
-        // Add each file to the zip
-        for bug_report_file in files_to_include {
-            let mut file = std::fs::File::open(&bug_report_file.file_path)
-                .map_err(|e| format!("Failed to open {:?}: {e}", &bug_report_file.file_path))?;
-
-            zip.start_file(bug_report_file.name, options).map_err(|e| {
-                format!("Failed to add {:?} to zip: {e}", &bug_report_file.file_path)
-            })?;
-            std::io::copy(&mut file, &mut zip).map_err(|e| {
-                format!(
-                    "Failed to write {:?} to zip: {e}",
-                    &bug_report_file.file_path
-                )
-            })?;
-        }
-
-        zip.finish()
-            .map_err(|e| format!("Failed to finalize zip file: {e}"))?;
-
-        Ok::<(), String>(())
+        let file = File::create(&path).map_err(|e| format!("Failed to create zip file: {e}"))?;
+        bug_report::write_zip(file, &texts(&description, &stdout, &stderr), &files)?;
+        Ok(path.to_string_lossy().into_owned())
     })
     .await
-    .map_err(|e| e.to_string())??;
+    .map_err(|e| e.to_string())?
+}
 
-    Ok(zip_path.to_string_lossy().to_string())
+/// Sends what somebody wrote in the app. The bug report has what the form shows, and it's not stored on this computer.
+#[tauri::command]
+pub async fn send_feedback(
+    state: State<'_, &Mutex<AppData>>,
+    mut feedback: Feedback,
+    attach_bug_report: bool,
+    stdout: Option<String>,
+    stderr: Option<String>,
+) -> Result<Receipt, String> {
+    let files = {
+        let app = state.lock().await;
+        feedback.version = app.version.clone();
+        feedback.platform = app.platform.clone();
+        bug_report::files(&app)
+    };
+    feedback.client = feedback::FROM_THE_APP.to_string();
+    let report = if attach_bug_report {
+        let description = feedback.to_string();
+        let zip = tauri::async_runtime::spawn_blocking(move || {
+            let texts = texts(&description, &stdout, &stderr);
+            bug_report::write_zip(Cursor::new(Vec::new()), &texts, &files)
+        });
+        Some(zip.await.map_err(|e| e.to_string())??.into_inner())
+    } else {
+        None
+    };
+    feedback::send(&feedback::address(), &feedback, report).await
 }
 
 #[tauri::command]
@@ -175,75 +80,30 @@ pub async fn upload_bug_report(
     state: State<'_, &Mutex<AppData>>,
     zip_path: String,
 ) -> Result<(), String> {
-    let zip_path = Path::new(&zip_path);
+    let zip_path = PathBuf::from(zip_path);
     if !zip_path.exists() {
-        debug!("Zip file does not exist: {}", zip_path.display());
         return Err("Zip file does not exist".to_string());
     }
 
-    let (outputs_dir, data_dir) = {
-        let app_data = state.lock().await;
-        (app_data.outputs_dir().clone(), app_data.data_dir.clone())
-    };
+    let mut app = state.lock().await;
+    app.clear_outputs_dir().await?;
+    let outputs_dir = app.outputs_dir();
+    let project_root =
+        tauri::async_runtime::spawn_blocking(move || bug_report::unpack(&zip_path, &outputs_dir))
+            .await
+            .map_err(|e| e.to_string())??;
 
-    // Clone paths for the blocking unzip task so originals remain available
-    let outputs_dir_for_unzip = outputs_dir.clone();
-    let data_dir_for_unzip = data_dir.clone();
-
-    // Clear the outputs directory first
-    {
-        let mut app_data = state.lock().await;
-        app_data.clear_outputs_dir().await?;
-    }
-
-    // Unzip and process files in a blocking task
-    let zip_path = zip_path.to_path_buf();
-    tauri::async_runtime::spawn_blocking(move || {
-        let file =
-            std::fs::File::open(&zip_path).map_err(|e| format!("Failed to open zip file: {e}"))?;
-
-        let mut archive =
-            zip::ZipArchive::new(file).map_err(|e| format!("Failed to read zip archive: {e}"))?;
-
-        // Extract each file
-        for i in 0..archive.len() {
-            let mut file = archive
-                .by_index(i)
-                .map_err(|e| format!("Failed to read zip entry: {e}"))?;
-
-            let filename = file
-                .name()
-                .map_err(|e| format!("Failed to read zip entry name: {e}"))?
-                .into_owned();
-
-            // Determine destination path
-            let dest_path = if filename == CONFIG_FILENAME {
-                // typeslayer.toml goes to data directory
-                data_dir_for_unzip.join(&filename)
-            } else {
-                // All other files go to outputs directory
-                outputs_dir_for_unzip.join(&filename)
-            };
-
-            let mut dest = std::fs::File::create(dest_path)
-                .map_err(|e| format!("could not create file: {e}"))?;
-            std::io::copy(&mut file, &mut dest)
-                .map_err(|e| format!("Failed to extract {}: {}", &filename, &e))?;
-        }
-
-        Ok::<(), String>(())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-
-    let new_app_data = AppData::new(data_dir.clone(), AppMode::GUI)
+    // it has the version in it, and the outputs would be cleared if that's another one
+    app.update_typeslayer_config_toml().await;
+    *app = AppData::new(app.data_dir.clone(), AppMode::GUI)
         .await
         .map_err(|e| format!("Failed to reinitialize app data: {e}"))?;
 
-    {
-        let mut app_data = state.lock().await;
-        *app_data = new_app_data;
+    // Only for your own bug reports. Somebody else's project isn't here, and then it stays at the current one. It has to
+    // be after the rest, because that prefers the directory that the app was started in.
+    if let Some(project_root) = project_root {
+        app.set_project_root(project_root).await?;
+        app.update_typeslayer_config_toml().await;
     }
-
     Ok(())
 }

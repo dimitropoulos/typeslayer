@@ -1,15 +1,7 @@
 //! Opens a benchmark in the TypeSlayer app
 
-use super::bench::Run;
-use crate::{
-    START_PAGE,
-    analytics::event_app_started_success::OPENED_BY_MCP,
-    analyze_trace::analyze_trace,
-    app_data::AppData,
-    type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
-    utils::OUTPUTS_DIRECTORY,
-    validate::{trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME},
-};
+use super::{bench::Run, feedback::prepare};
+use crate::{START_PAGE, analytics::event_app_started_success::OPENED_BY_MCP, app_data::AppData};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::{path::Path, process::Stdio, sync::Arc, time::Duration};
@@ -73,30 +65,7 @@ pub async fn open(
         );
     }
 
-    let outputs_dir = data_dir.join(OUTPUTS_DIRECTORY);
-    let mut app = base.clone();
-    app.project_root = run.project.root.clone();
-    app.data_dir = data_dir.to_path_buf();
-    app.outputs_dir = outputs_dir.clone();
-
-    let award_limit = app.settings.award_limit;
-    let from = run.clone();
-    tokio::task::spawn_blocking(move || {
-        let fail = |e: std::io::Error| format!("Could not prepare the files for the app: {e}");
-        std::fs::create_dir_all(&outputs_dir).map_err(fail)?;
-        for filename in [TYPES_JSON_FILENAME, TRACE_JSON_FILENAME] {
-            std::fs::copy(from.outputs_dir.join(filename), outputs_dir.join(filename))
-                .map_err(fail)?;
-        }
-        analyze_trace(&outputs_dir.to_string_lossy(), None)?;
-        let graph = TypeGraph::from_types(&from.types, award_limit);
-        let graph = serde_json::to_vec(&graph).map_err(|e| e.to_string())?;
-        std::fs::write(outputs_dir.join(TYPE_GRAPH_FILENAME), graph).map_err(fail)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    // this has the version in it too, and without that the app would clear the outputs
-    app.update_typeslayer_config_toml().await;
+    prepare(base, Some(run.clone()), data_dir).await?;
 
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut command = Command::new(executable);
