@@ -419,3 +419,51 @@ fn sends_no_feedback_without_someone_who_agrees() {
     assert!(error.contains("no feedback in it yet"), "{error}");
     assert!(error.contains("`--did-not-work`"), "{error}");
 }
+
+/// Those are read with content mappers, see `contentMappers` in their tsconfigs
+#[test]
+fn checks_vue_and_svelte() {
+    for (name, line) in [("vue", 6), ("svelte", 2)] {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../testbed/{name}"));
+        if !root.join("node_modules/typescript").exists() {
+            // the dependencies aren't installed
+            continue;
+        }
+        let data = TempDir::new();
+        let run = |arguments: &[&str]| {
+            let output = Command::new(env!("CARGO_BIN_EXE_typeslayer-cli"))
+                .args(arguments)
+                .current_dir(&root)
+                .env("TYPESLAYER_DATA_DIR", data.path())
+                .env_remove("GITHUB_REPOSITORY")
+                .env_remove("GITHUB_SERVER_URL")
+                .stdin(Stdio::null())
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8(output.stdout).unwrap();
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            (output.status.code(), stdout, stderr)
+        };
+        let component = format!("src/Counter.{name}");
+
+        let (code, stdout, stderr) = run(&["check", "--json"]);
+        assert_eq!(code, Some(1), "{name}: {stdout}{stderr}");
+        let results: Value = serde_json::from_str(&stdout).unwrap();
+        let project = &results["projects"][0];
+        assert_eq!(project["typeErrors"], 0, "{name}: {stdout}");
+        let hit = &project["limits"][0];
+        assert_eq!(hit["limit"], "checkCrossProductUnion", "{name}: {stdout}");
+        assert_eq!(hit["path"], component, "{name}: {stdout}");
+        // the compiler only knows it for the code that the mapper made
+        assert_eq!(hit["line"], Value::Null, "{name}: {stdout}");
+
+        let (code, stdout, stderr) = run(&["benchmark"]);
+        assert_eq!(code, Some(0), "{name}: {stdout}{stderr}");
+        assert!(stdout.contains(&component), "{name}: {stdout}");
+
+        let (code, stdout, stderr) = run(&["inspect", "CounterProps"]);
+        assert_eq!(code, Some(0), "{name}: {stdout}{stderr}");
+        let declaration = format!("{component}:{line}");
+        assert!(stdout.contains(&declaration), "{name}: {stdout}");
+    }
+}

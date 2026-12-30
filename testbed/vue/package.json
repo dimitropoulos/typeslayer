@@ -1,0 +1,14 @@
+{
+  "name": "@typeslayer/testbed-vue",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --runExternalCode"
+  },
+  "devDependencies": {
+    "@vue/content-mapper": "4.0.0-alpha.20",
+    "typescript": "7.1.2",
+    "vue": "3.5.48"
+  }
+}

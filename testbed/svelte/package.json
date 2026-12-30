@@ -1,0 +1,14 @@
+{
+  "name": "@typeslayer/testbed-svelte",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --runExternalCode"
+  },
+  "devDependencies": {
+    "@sveltejs/ts-content-mapper": "0.2.2",
+    "svelte": "5.64.0",
+    "typescript": "7.1.2"
+  }
+}

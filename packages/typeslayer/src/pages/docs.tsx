@@ -231,28 +231,33 @@ export const DocsPage = () => {
           }}
         >
           <Typography>
-            TypeSlayer is built on top of the TypeScript compiler, which means
-            it works with any framework or library that uses{" "}
-            <InlineCode>tsc</InlineCode> to typecheck can use TypeSlayer.
+            yes, both. since 7.1 the TypeScript compiler can read other kinds of
+            files with something called a content mapper, and TypeSlayer runs
+            that same compiler. install the one for your framework (
+            <InlineCode>@sveltejs/ts-content-mapper</InlineCode> or{" "}
+            <InlineCode>@vue/content-mapper@alpha</InlineCode>), and tell your{" "}
+            <InlineCode>tsconfig.json</InlineCode> about it:
+          </Typography>
+          <Code
+            value={JSON.stringify(
+              {
+                contentMappers: [{ package: "@sveltejs/ts-content-mapper" }],
+              },
+              null,
+              2,
+            )}
+          />
+          <Typography>
+            then run TypeSlayer like you always would. the compiler only uses
+            content mappers with <InlineCode>--runExternalCode</InlineCode>, and
+            TypeSlayer adds that by itself if your project needs it.
           </Typography>
           <Typography>
-            that said it seems like it requires extra work to be able to
-            directly call <InlineCode>tsc</InlineCode> with the{" "}
-            <InlineCode>--generateTrace</InlineCode> flag. that's a
-            prerequisites.
-          </Typography>
-          <Typography>
-            for the case of Vue, there used to be an option to use{" "}
-            <InlineCode>vue-tsc</InlineCode> instead of regular{" "}
-            <InlineCode>tsc</InlineCode>. <InlineCode>vue-tsc</InlineCode> works
-            by patching the JavaScript that TypeScript used to be made of
-            though, so it can't run on top of TypeScript 7 (yet). if you need
-            it, use an older version of TypeSlayer:{" "}
-            <InlineCode>npx typeslayer@0.1.32</InlineCode>.
-          </Typography>
-          <Typography>
-            as for Svelte, I don't know much about it so how about you tell me
-            what it needs?
+            one thing to know: for the code in a <InlineCode>.vue</InlineCode>{" "}
+            or <InlineCode>.svelte</InlineCode> file, the compiler only says
+            which file is slow, and not always which line. it looks at the
+            TypeScript that the content mapper made of it, and the lines in
+            there aren't yours.
           </Typography>
         </Stack>
       ),
