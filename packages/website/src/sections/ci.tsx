@@ -188,7 +188,7 @@ export const Ci = () => (
     only-new: true`}
         />
         <Stack direction="row" sx={{ gap: 2, flexWrap: "wrap" }}>
-          <Button component="a" href="/docs/ci-github">
+          <Button component="a" href="/docs/ci-github" variant="contained">
             Set it up on GitHub
           </Button>
           <Button component="a" href="/docs/ci-gitlab" variant="outlined">

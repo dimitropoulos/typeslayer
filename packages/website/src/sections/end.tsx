@@ -39,7 +39,7 @@ export const End = () => (
           },
         }}
       />
-      <Typography sx={{ textShadow: "0 1px 6px black" }}>
+      <Typography sx={{ px: 1.5, py: 0.5, backgroundColor: "#000000b0" }}>
         It needs TypeScript 7.1 or later, and it's open source.
       </Typography>
     </Stack>
