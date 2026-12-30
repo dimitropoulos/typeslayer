@@ -294,6 +294,9 @@ importers:
       '@typeslayer/common':
         specifier: workspace:*
         version: link:../common
+      '@typeslayer/feedback':
+        specifier: workspace:*
+        version: link:../feedback
       '@typeslayer/rust-types':
         specifier: workspace:*
         version: link:../rust-types
@@ -411,6 +414,30 @@ importers:
       typescript:
         specifier: 7.1.2
         version: 7.1.2
+
+  packages/feedback:
+    devDependencies:
+      '@cloudflare/vite-plugin':
+        specifier: 2.2.3
+        version: 2.2.3(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2))(workerd@1.20261217.1)
+      '@cloudflare/workers-types':
+        specifier: 5.20261223.1
+        version: 5.20261223.1
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      cf:
+        specifier: 1.4.0
+        version: 1.4.0(@types/node@26.6.12)
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2))
 
   packages/rust-types: {}
 

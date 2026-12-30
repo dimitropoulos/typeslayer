@@ -22,6 +22,7 @@ import { ExploreAppStartedPage } from "./pages/explore-app-started";
 import { ExploreGenerateTracePage } from "./pages/explore-generate-trace";
 import { ExploreMcpPage } from "./pages/explore-mcp";
 import { ExploreTypeGraphPage } from "./pages/explore-type-graph";
+import { FeedbackPage } from "./pages/feedback";
 import { NotFoundPage } from "./pages/not-found";
 import { OverviewPage } from "./pages/overview";
 import { PeoplePage } from "./pages/people";
@@ -76,6 +77,7 @@ const routeTree = rootRoute.addChildren([
     path: "/explore/mcp",
     component: ExploreMcpPage,
   }),
+  createRoute({ getParentRoute, path: "/feedback", component: FeedbackPage }),
   createRoute({ getParentRoute, path: "/people", component: PeoplePage }),
   createRoute({ getParentRoute, path: "/user", component: UserPage }),
   eventsRoute.addChildren([

@@ -1,0 +1,31 @@
+{
+  "name": "@typeslayer/feedback",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "packageManager": "pnpm@12.31.0",
+  "exports": {
+    ".": "./shared.ts"
+  },
+  "scripts": {
+    "deploy": "tsc && cf deploy",
+    "migrate": "cf d1 migrations apply d1e8e916-ee3f-45ba-9537-853a2a5c72ce",
+    "migrate:local": "pnpm migrate --local",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "worker:dev": "pnpm migrate:local && cf dev"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@cloudflare/workers-types": "5.20261223.1",
+    "@types/node": "26.6.12",
+    "cf": "1.4.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

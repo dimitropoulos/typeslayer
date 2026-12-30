@@ -1,9 +1,12 @@
 import AccountTree from "@mui/icons-material/AccountTree";
 import Bolt from "@mui/icons-material/Bolt";
+import BugReport from "@mui/icons-material/BugReport";
 import EmojiEvents from "@mui/icons-material/EmojiEvents";
+import Feedback from "@mui/icons-material/Feedback";
 import GeneratingTokens from "@mui/icons-material/GeneratingTokens";
 import Hub from "@mui/icons-material/Hub";
 import ManageSearch from "@mui/icons-material/ManageSearch";
+import MenuBook from "@mui/icons-material/MenuBook";
 import OpenInNew from "@mui/icons-material/OpenInNew";
 import PowerSettingsNew from "@mui/icons-material/PowerSettingsNew";
 import SmartToy from "@mui/icons-material/SmartToy";
@@ -71,10 +74,12 @@ export const TOOL_ICONS: Record<McpTool, SvgIconComponent> = {
   inspect: ManageSearch,
   awards: EmojiEvents,
   treemap: ViewQuilt,
-  type_graph: Hub,
   query: TableChart,
   find_projects: AccountTree,
   open_in_app: OpenInNew,
+  guide: MenuBook,
+  bug_report: BugReport,
+  feedback: Feedback,
   slay: Bolt,
 };
 

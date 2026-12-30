@@ -11,6 +11,9 @@ import type {
   EventDetail,
   EventName,
   EventsResponse,
+  FeedbackCounts,
+  FeedbackFilter,
+  FeedbackResponse,
   McpTool,
   Me,
   PeopleResponse,
@@ -89,6 +92,46 @@ export const useEvent = (name: EventName, id: number) =>
     // events never change
     staleTime: Number.POSITIVE_INFINITY,
   });
+
+export const useFeedbackCounts = () =>
+  useQuery({
+    queryKey: ["feedback", "counts"],
+    queryFn: () => api<FeedbackCounts>("feedback/counts"),
+  });
+
+export const useFeedback = (filter: FeedbackFilter) =>
+  useInfiniteQuery({
+    queryKey: ["feedback", "list", filter],
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({
+        filter,
+        ...(pageParam && { before: pageParam }),
+      });
+      return api<FeedbackResponse>(`feedback?${params}`);
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: page => page.next,
+  });
+
+export type FeedbackChange =
+  | { kind: "done"; id: string; isDone: boolean }
+  | { kind: "delete"; id: string };
+
+export const useChangeFeedback = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (change: FeedbackChange) => {
+      const path = `feedback/${encodeURIComponent(change.id)}`;
+      return change.kind === "delete"
+        ? api<FeedbackCounts>(path, { method: "DELETE" })
+        : api<FeedbackCounts>(path, {
+            method: "PUT",
+            body: { isDone: change.isDone },
+          });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["feedback"] }),
+  });
+};
 
 export const usePeople = () =>
   useQuery({

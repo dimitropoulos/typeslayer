@@ -51,6 +51,21 @@ export default defineConfig(({ isPreview }) => ({
             name: "typeslayer-admin",
             id: "a66088af-8f3c-4ce7-b1bd-c57096555f68",
           }),
+      // Where `packages/feedback` puts what it receives. The same goes for these two.
+      FEEDBACK: isPreview
+        ? bindings.d1({
+            name: "typeslayer-feedback-preview",
+            id: "5c293188-98f1-442e-a02e-bca818552c27",
+          })
+        : bindings.d1({
+            name: "typeslayer-feedback",
+            id: "d1e8e916-ee3f-45ba-9537-853a2a5c72ce",
+          }),
+      BUG_REPORTS: bindings.kv({
+        id: isPreview
+          ? "1f8efb32368f4ba784a94a0005984c46"
+          : "d51f01aef41243aab1a7d982fe1fa194",
+      }),
     },
     // Who you are in `cf dev`
     access: {

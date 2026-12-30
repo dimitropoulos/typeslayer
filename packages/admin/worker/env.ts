@@ -5,6 +5,10 @@ export interface Env {
   DB: D1Database;
   /** who may use this site */
   PEOPLE: D1Database;
+  /** what agents sent with the `feedback` tool */
+  FEEDBACK: D1Database;
+  /** the zip files that came with it, by the id of the feedback */
+  BUG_REPORTS: KVNamespace;
   /**
    * Optional: a Cloudflare API token that may edit Access policies. With it, the People page also
    * changes who Access lets through.

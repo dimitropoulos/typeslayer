@@ -1,5 +1,6 @@
 import CheckCircleOutlined from "@mui/icons-material/CheckCircleOutlined";
 import ErrorOutlineOutlined from "@mui/icons-material/ErrorOutlineOutlined";
+import Feedback from "@mui/icons-material/Feedback";
 import Group from "@mui/icons-material/Group";
 import Insights from "@mui/icons-material/Insights";
 import Menu from "@mui/icons-material/Menu";
@@ -29,7 +30,7 @@ import logo from "./assets/doom-nightmare-admin.png";
 import { PersonAvatar } from "./components/avatar";
 import { ListItemLink } from "./components/links";
 import { EVENT_KINDS, TOOL_ICONS } from "./event-kinds";
-import { useEventCounts, useMe, useTool } from "./hooks";
+import { useEventCounts, useFeedbackCounts, useMe, useTool } from "./hooks";
 import { HEADER_HEIGHT } from "./layout";
 import { EXPLORE_PAGES } from "./pages/explore-pages";
 import { SIGN_OUT_URL } from "./pages/user";
@@ -45,8 +46,9 @@ interface NavItem {
   title: string;
   icon: ReactNode;
   exact?: boolean;
+  count?: ReactNode;
   /** only for the ones that belong to the item above them */
-  child?: { label: string; count: ReactNode };
+  child?: { label: string };
 }
 
 const EventCount = ({ name }: { name: (typeof EVENT_NAMES)[number] }) => {
@@ -79,6 +81,14 @@ const ToolCount = ({ tool }: { tool: McpTool }) => {
   );
 };
 
+/** What nobody has looked at yet */
+const OpenFeedbackCount = () => {
+  const { data } = useFeedbackCounts();
+  return data && data.open > 0 ? (
+    <InlineCode>{data.open.toLocaleString("en-US")}</InlineCode>
+  ) : null;
+};
+
 /** The tools do very different things, so each has its own row. Both outcomes are in the list that it opens. */
 const TOOL_ITEMS = MCP_TOOLS.map((tool): NavItem => {
   const Icon = TOOL_ICONS[tool];
@@ -87,7 +97,8 @@ const TOOL_ITEMS = MCP_TOOLS.map((tool): NavItem => {
     tool,
     title: `MCP tool calls: ${tool}`,
     icon: <Icon />,
-    child: { label: tool, count: <ToolCount tool={tool} /> },
+    count: <ToolCount tool={tool} />,
+    child: { label: tool },
   };
 });
 
@@ -112,11 +123,23 @@ const NAVIGATION: { title: string; items: NavItem[] }[] = [
                   ) : (
                     <ErrorOutlineOutlined color="error" />
                   ),
-                  child: { label, count: <EventCount name={name} /> },
+                  count: <EventCount name={name} />,
+                  child: { label },
                 };
               },
             )),
       ]),
+    ],
+  },
+  {
+    title: "Feedback",
+    items: [
+      {
+        to: "/feedback",
+        title: "Feedback",
+        icon: <Feedback />,
+        count: <OpenFeedbackCount />,
+      },
     ],
   },
   {
@@ -155,7 +178,7 @@ const Navigation = ({
             </ListSubheader>
           )}
           {items.map(item => {
-            const { to, tool, title, icon, child, exact = false } = item;
+            const { to, tool, title, icon, count, child, exact = false } = item;
             const selected = isSelected(item);
             return (
               <Tooltip
@@ -187,7 +210,7 @@ const Navigation = ({
                   {!collapsed && (
                     <>
                       <ListItemText primary={child?.label ?? title} />
-                      {child?.count}
+                      {count}
                     </>
                   )}
                 </ListItemLink>

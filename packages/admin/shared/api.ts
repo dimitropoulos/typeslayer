@@ -1,3 +1,5 @@
+import type { StoredFeedback } from "@typeslayer/feedback";
+
 /** What the Worker and the site tell each other */
 
 export const EVENT_NAMES = [
@@ -23,10 +25,12 @@ export const MCP_TOOLS = [
   "inspect",
   "awards",
   "treemap",
-  "type_graph",
   "query",
   "find_projects",
   "open_in_app",
+  "guide",
+  "bug_report",
+  "feedback",
   "slay",
 ] as const;
 export type McpTool = (typeof MCP_TOOLS)[number];
@@ -47,7 +51,22 @@ export type Source = (typeof SOURCES)[number];
 export const isSource = (source: unknown): source is Source =>
   (SOURCES as readonly unknown[]).includes(source);
 
-/** Owners can also add and remove people */
+/** What still has to be looked at, or everything else */
+export const FEEDBACK_FILTERS = ["open", "done"] as const;
+export type FeedbackFilter = (typeof FEEDBACK_FILTERS)[number];
+
+export const isFeedbackFilter = (filter: unknown): filter is FeedbackFilter =>
+  (FEEDBACK_FILTERS as readonly unknown[]).includes(filter);
+
+export interface FeedbackResponse {
+  items: StoredFeedback[];
+  /** to load the ones after these, or null if there are no more */
+  next: string | null;
+}
+
+export type FeedbackCounts = Record<FeedbackFilter, number>;
+
+/** Owners can also change things: who has access, and what happens to feedback */
 export const ROLES = ["viewer", "owner"] as const;
 export type Role = (typeof ROLES)[number];
 

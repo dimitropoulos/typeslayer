@@ -1,7 +1,20 @@
-import { isEventName, isMcpTool, isRange, isSource } from "../shared/api";
+import {
+  isEventName,
+  isFeedbackFilter,
+  isMcpTool,
+  isRange,
+  isSource,
+} from "../shared/api";
 import { findMe, signedInEmail } from "./auth";
 import type { Env } from "./env";
 import { getCounts, getEvent, listEvents } from "./events";
+import {
+  changeFeedback,
+  countFeedback,
+  deleteFeedback,
+  getReport,
+  listFeedback,
+} from "./feedback";
 import { HttpError, json } from "./http";
 import {
   addPerson,
@@ -93,6 +106,35 @@ const handle = async (request: Request, env: Env, ctx: ExecutionContext) => {
     }
     if (/^\d+$/.test(second)) {
       return json(await getEvent(env, first, Number(second)));
+    }
+  }
+
+  if (area === "feedback") {
+    if (isRead && first === undefined) {
+      const filter = searchParams.get("filter") ?? "open";
+      if (!isFeedbackFilter(filter)) {
+        throw new HttpError(400, "That's not a filter.");
+      }
+      return json(await listFeedback(env, filter, searchParams.get("before")));
+    }
+    if (isRead && first === "counts" && second === undefined) {
+      return json(await countFeedback(env));
+    }
+    if (isRead && first !== undefined && second === "report") {
+      return await getReport(env, first);
+    }
+    if (!isRead && me.role !== "owner") {
+      throw new HttpError(403, "Only owners can change or delete feedback.");
+    }
+    if (first !== undefined && second === undefined) {
+      if (request.method === "PUT") {
+        await changeFeedback(env, me, first, await readBody(request));
+        return json(await countFeedback(env));
+      }
+      if (request.method === "DELETE") {
+        await deleteFeedback(env, first);
+        return json(await countFeedback(env));
+      }
     }
   }
 
