@@ -48,7 +48,10 @@ impl Links {
 
     /// `path` is relative to the root of the repository
     pub fn file(&self, path: &str, line: Option<usize>) -> Option<String> {
-        if self.prefix.is_empty() || Path::new(path).is_absolute() || path.starts_with("..") {
+        // on Windows, one that starts with a slash isn't absolute
+        let is_outside =
+            Path::new(path).is_absolute() || path.starts_with('/') || path.starts_with("..");
+        if self.prefix.is_empty() || is_outside {
             return None;
         }
         let mut url = self.prefix.clone();

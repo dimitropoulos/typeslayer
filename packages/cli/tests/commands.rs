@@ -188,7 +188,10 @@ fn check_compares_with_a_baseline() {
     let results = &baseline["projects"][0];
     // it has to work on another computer
     assert_eq!(results["tsconfig"], "tsconfig.json");
-    assert!(results["typesByOrigin"]["src/many.ts"].as_u64().unwrap() > 0);
+    assert!(
+        results["typesByOrigin"]["src/many.ts"].as_u64() > Some(0),
+        "{results}"
+    );
 
     // it's exactly the same every time
     let same = project.succeeds(&compared);
