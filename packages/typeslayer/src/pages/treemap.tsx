@@ -11,7 +11,11 @@ import type { EChartsOption } from "echarts";
 import ReactECharts from "echarts-for-react";
 import { useCallback, useState } from "react";
 import { StatPill } from "../components/stat-pill";
-import { detectPlatformSlash, friendlyPath } from "../components/utils";
+import {
+  detectPlatformSlash,
+  formatMicroseconds,
+  friendlyPath,
+} from "../components/utils";
 import { useToast } from "../contexts/toast-context";
 import {
   type TreemapNode,
@@ -31,7 +35,10 @@ export const Treemap = () => {
   const [popoverAnchorEl, setPopoverAnchorEl] =
     useState<HTMLButtonElement | null>(null);
 
-  const totalTime = analyzeTrace?.fileStatistics.totalDuration;
+  // the treemap only has the checking, so that's what a file is a part of
+  const checkingTime = data?.reduce((sum, { value }) => sum + value, 0);
+  const allWork = analyzeTrace?.fileStatistics.totalDuration;
+  const elapsed = analyzeTrace?.elapsed;
   const totalFiles = analyzeTrace?.fileStatistics.totalFiles;
 
   const formatPath = useCallback(
@@ -131,15 +138,15 @@ export const Treemap = () => {
             ? (info.value / 1000).toLocaleString()
             : "0";
 
-        const percentage = totalTime
-          ? (((info.value as number) / totalTime) * 100).toFixed(2)
+        const percentage = checkingTime
+          ? (((info.value as number) / checkingTime) * 100).toFixed(2)
           : "??";
         return `
           <div style="padding: 8px;">
             <strong>${info.name}</strong><br/>
             <span style="color: #000000;">${path}</span><br/>
             <span>${valueMs} ms</span><br/>
-            <span>${percentage}% of the total time</span>
+            <span>${percentage}% of the time to check these files</span>
           </div>
         `;
       },
@@ -232,6 +239,20 @@ export const Treemap = () => {
               click on a rectangle of interest to get the path. then take that
               path into perfetto and see if you can glean more information about
               what's below.
+              {allWork && checkingTime ? (
+                <>
+                  <br />
+                  <br />
+                  {elapsed ? (
+                    <>the compiler ran for {formatMicroseconds(elapsed)}. </>
+                  ) : null}
+                  checking the files in here adds up to{" "}
+                  {formatMicroseconds(checkingTime)}, and parsing, binding and
+                  checking all {totalFiles?.toLocaleString()} files adds up to{" "}
+                  {formatMicroseconds(allWork)}. it works on several files at
+                  once, so you don't wait that long.
+                </>
+              ) : null}
             </Box>
           </Popover>
           <IconButton
@@ -244,10 +265,16 @@ export const Treemap = () => {
             <Info />
           </IconButton>
           <span style={{ flexGrow: 1 }}></span>
-          {totalTime ? (
+          {elapsed ? (
             <StatPill
-              label="milliseconds"
-              value={Math.round(totalTime / 1000)}
+              label="ms from start to end"
+              value={Math.round(elapsed / 1000)}
+            />
+          ) : null}
+          {checkingTime ? (
+            <StatPill
+              label="ms of checking"
+              value={Math.round(checkingTime / 1000)}
             />
           ) : null}
           {totalFiles ? <StatPill label="files" value={totalFiles} /> : null}

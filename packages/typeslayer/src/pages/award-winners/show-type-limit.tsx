@@ -27,6 +27,7 @@ import { CenterLoader } from "../../components/center-loader";
 import { Code } from "../../components/code";
 import { DisplayRecursiveType } from "../../components/display-recursive-type";
 import { NoData } from "../../components/no-data";
+import { OpenablePath } from "../../components/openable-path";
 import { TabLabel } from "../../components/tab-label";
 import {
   getHumanReadableName,
@@ -39,6 +40,7 @@ import {
   useProjectRoot,
   useRelativePaths,
 } from "../../hooks/tauri-hooks";
+import type { Located } from "../../types/analyze-trace";
 import {
   AWARD_SELECTOR_COLUMN_WIDTH,
   awards,
@@ -92,8 +94,8 @@ export const ShowTypeLimit = <L extends LimitType>({
 
   const isLoading = relativePaths.isLoading || projectRoot.isLoading;
 
-  const data = (analyzeTrace?.depthLimits[awardId] || []) as L[];
-  const first: L | undefined = data[0];
+  const data = (analyzeTrace?.depthLimits[awardId] || []) as Located<L>[];
+  const first: Located<L> | undefined = data[0];
 
   const hasItems = data.length > 0;
 
@@ -125,7 +127,7 @@ export const ShowTypeLimit = <L extends LimitType>({
             {...props}
           />
         ) : (
-          <TypelessLimitListItem key={key} {...props} />
+          <TypelessLimitListItem key={key} location={current} {...props} />
         );
       })}
     </List>
@@ -190,6 +192,15 @@ export const ShowTypeLimit = <L extends LimitType>({
           }}
           ref={scrollContainerRef}
         >
+          {currentItem?.path ? (
+            <Stack sx={{ pt: 2 }}>
+              <Typography variant="h6">where it happened</Typography>
+              <OpenablePath
+                absolutePath={currentItem.path}
+                {...positionOf(currentItem)}
+              />
+            </Stack>
+          ) : null}
           <Tabs
             value={currentTab?.tabName ?? "json"}
             onChange={(_, value) => setSelectedTabName(value)}
@@ -222,6 +233,12 @@ export const ShowTypeLimit = <L extends LimitType>({
   );
 };
 
+/** the position is missing for code that's too quick to be in the trace */
+const positionOf = ({ startLine, startChar }: Located<unknown>) =>
+  startLine !== undefined && startChar !== undefined
+    ? { line: startLine, character: startChar }
+    : {};
+
 type LimitListItemProps = {
   inlineBarGraph: ReactNode;
   onClick: () => void;
@@ -229,15 +246,23 @@ type LimitListItemProps = {
 };
 
 const TypelessLimitListItem = ({
+  location: { path, startLine },
   inlineBarGraph,
   onClick,
   selected,
-}: LimitListItemProps) => (
+}: LimitListItemProps & { location: Located<unknown> }) => (
   <ListItemButton onClick={onClick} selected={selected}>
     <ListItemText>
-      <Typography color="textSecondary">
-        TypeScript doesn't say where this happened
-      </Typography>
+      {path ? (
+        <Typography sx={{ wordBreak: "break-all" }}>
+          {path.split(/[\\/]/).at(-1)}
+          {startLine === undefined ? "" : `, line ${startLine}`}
+        </Typography>
+      ) : (
+        <Typography color="textSecondary">
+          TypeScript doesn't say where this happened
+        </Typography>
+      )}
       {inlineBarGraph}
     </ListItemText>
   </ListItemButton>

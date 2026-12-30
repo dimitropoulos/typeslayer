@@ -16,7 +16,10 @@ import { useCallback, useState } from "react";
 import { CenterLoader } from "../../components/center-loader";
 import { NoData } from "../../components/no-data";
 import { OpenablePath } from "../../components/openable-path";
-import { detectPlatformSlash } from "../../components/utils";
+import {
+  detectPlatformSlash,
+  formatMicroseconds,
+} from "../../components/utils";
 import { useToast } from "../../contexts/toast-context";
 import {
   useAnalyzeTrace,
@@ -71,14 +74,10 @@ const ShowHotSpots = () => {
 
   const selectedNode: HotSpot | undefined = hotSpots[selectedIndex];
 
-  console.log(selectedNode);
-
   const items = (
     <List>
       {hotSpots.map(({ path, duration }, index) => {
         const relativeTime = duration / firstHotSpot.duration;
-        // it's in microseconds, like everything in a trace
-        const milliseconds = Math.round(duration / 1000);
         return (
           <ListItemButton
             key={path}
@@ -101,7 +100,7 @@ const ShowHotSpots = () => {
               >
                 <MaybePathCaption maybePath={path} />
                 <InlineBarGraph
-                  label={`${milliseconds.toLocaleString()}ms`}
+                  label={formatMicroseconds(duration)}
                   width={`${relativeTime * 100}%`}
                   rank={index + 1}
                 />
@@ -269,7 +268,7 @@ const HotSpotItem = ({ hotSpot: rootHotSpot }: { hotSpot: HotSpot }) => {
   );
 
   const displayedSpan = selectedSpan || (rootHotSpot as CircularHotSpot);
-  const { path, duration, types } = displayedSpan;
+  const { path, duration, types, startLine, startChar } = displayedSpan;
 
   const onCopyPath = useCallback(() => {
     if (path) {
@@ -306,7 +305,14 @@ const HotSpotItem = ({ hotSpot: rootHotSpot }: { hotSpot: HotSpot }) => {
           </Button>
         </Stack>
 
-        {path ? <OpenablePath absolutePath={path} /> : null}
+        {path ? (
+          <OpenablePath
+            absolutePath={path}
+            {...(startLine !== undefined && startChar !== undefined
+              ? { line: startLine, character: startChar }
+              : {})}
+          />
+        ) : null}
         {types && (
           <Typography
             variant="body2"
@@ -323,7 +329,7 @@ const HotSpotItem = ({ hotSpot: rootHotSpot }: { hotSpot: HotSpot }) => {
             color: "text.secondary",
           }}
         >
-          Time: {duration}ms
+          Time: {formatMicroseconds(duration)}
         </Typography>
       </Stack>
 

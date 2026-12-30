@@ -108,6 +108,7 @@ fn analyze_files(
         .cloned()
         .collect();
     let unmatched_end_events = collected.spans.unmatched_end_events.clone();
+    let elapsed = collected.spans.last_span_end - collected.spans.first_span_start;
     let hot_spots = get_hotspots(
         create_span_tree(collected.spans, options),
         options.import_expression_threshold,
@@ -131,6 +132,7 @@ fn analyze_files(
     let result = AnalyzeTraceResult {
         depth_limits: group_by_kind(collected.depth_limits),
         file_statistics: FileStatistics::new(&collected.file_durations),
+        elapsed: Some(elapsed.max(0.0)),
         duplicate_packages: get_duplicate_node_modules(&node_module_paths),
         hot_spots,
         types,
@@ -345,6 +347,8 @@ mod tests {
         let result = trace.analyze();
 
         assert_eq!(result.warnings, Vec::<String>::new());
+        let elapsed = result.elapsed.unwrap();
+        assert!((0.9 * SECOND..=SECOND).contains(&elapsed), "{elapsed}");
         let file = &result.hot_spots[0];
         assert_eq!(file.path.as_deref(), Some(Path::new(&trace.source)));
         let code = &file.children[0];

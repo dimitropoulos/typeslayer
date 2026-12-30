@@ -88,7 +88,7 @@ export const TypeLevelLimitAward = ({
           key={awardId}
           inlineBarGraph={(current, first) => (
             <InlineBarGraph
-              label={`${current.args.instantiationDepth.toLocaleString()} depth`}
+              label={`${current.args.instantiationDepth.toLocaleString()} depth, ${current.args.instantiationCount.toLocaleString()} instantiations`}
               width={getWidth(
                 current.args.instantiationDepth,
                 first.args.instantiationDepth,

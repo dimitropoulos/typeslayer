@@ -109,6 +109,10 @@ export const formatBytesSize = (
   return `${gib}${s}GiB`;
 };
 
+/** everything in a trace is in microseconds */
+export const formatMicroseconds = (microseconds: number) =>
+  `${Math.round(microseconds / 1000).toLocaleString()}ms`;
+
 export const extractPath = (resolvedType: ResolvedType) => {
   if (resolvedType.firstDeclaration?.path) {
     return resolvedType.firstDeclaration.path;

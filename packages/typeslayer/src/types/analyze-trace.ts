@@ -42,7 +42,7 @@ export interface DuplicatedPackage {
 }
 
 /** Where a limit was hit, as far as the trace has that */
-type Located<Event> = Event & {
+export type Located<Event> = Event & {
   path?: string;
   startLine?: number;
   startChar?: number;
@@ -56,6 +56,11 @@ export interface AnalyzeTraceResult {
     maxDuration: number;
     minDuration: number;
   };
+  /**
+   * from the first to the last event, in microseconds. the compiler works on
+   * several files at once, so that's much less than what the files add up to
+   */
+  elapsed?: number;
   hotSpots: HotSpot[];
   duplicatePackages: DuplicatedPackage[];
   /** By the name of a package: everywhere that it is */
