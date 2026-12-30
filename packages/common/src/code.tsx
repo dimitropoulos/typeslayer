@@ -37,18 +37,62 @@ const errorStyles = {
 /** The same as in the theme, and a bit more for the browsers that have their own */
 const SCROLLBAR = 12;
 
+/** From the edge: the button is 30 wide, and there's a bit of space on both sides */
+const BUTTON = 42;
+const FADE = 32;
+
 /**
- * Lets the code fade out at the right side, so that it's clear that there's more, and so that it's never below the button. The
- * scrollbars are at the edges, and those stay.
+ * Lets the code fade out before the button in the corner, so that it's never below it. That's only about the first line, and
+ * everything below that has all of the space.
  */
-const fadeOut = (from: number, to: number, hasVerticalScrollbar: boolean) =>
-  [
-    `linear-gradient(to left, transparent ${to}px, #000 ${from}px)`,
-    `linear-gradient(#000 0 0) bottom / 100% ${SCROLLBAR}px no-repeat`,
-    ...(hasVerticalScrollbar
-      ? [`linear-gradient(#000 0 0) right / ${SCROLLBAR}px 100% no-repeat`]
+const fadeCorner = (scrollbar: number) => {
+  const firstLine = "calc(16px + 1lh)";
+  const end = BUTTON + scrollbar;
+  return [
+    `linear-gradient(to left, transparent ${end}px, #000 ${end + FADE}px) top / 100% ${firstLine} no-repeat`,
+    `linear-gradient(#000 0 0) 0 ${firstLine} / 100% 100% no-repeat`,
+    ...(scrollbar > 0
+      ? [`linear-gradient(#000 0 0) right / ${scrollbar}px 100% no-repeat`]
       : []),
   ].join(", ");
+};
+
+/** Whether the longest line ends at the button, so that it has to be possible to scroll it out from there */
+const isFirstLongest = (value: string) => {
+  const [first, ...others] = value.split("\n").map(line => line.length);
+  // the button and the space around it are about this many characters
+  return first + 9 > Math.max(0, ...others);
+};
+
+export const CopyButton = ({
+  value,
+  label = "copy code",
+}: {
+  value: string;
+  label?: string;
+}) => {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Tooltip title={copied ? "Copied" : "Copy"} placement="left">
+      <IconButton
+        size="small"
+        aria-label={label}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1200);
+          } catch (error) {
+            setCopied(false);
+            console.error(error);
+          }
+        }}
+      >
+        {copied ? <Done fontSize="small" /> : <ContentCopy fontSize="small" />}
+      </IconButton>
+    </Tooltip>
+  );
+};
 
 /** What `highlight` makes of it, for before the colors are there */
 const withErrors = (value: string, errors: CodeError[]) =>
@@ -98,7 +142,6 @@ export const Code = ({
   errors?: CodeError[];
 } & Omit<BoxProps, "title">) => {
   const [html, setHtml] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -133,9 +176,6 @@ export const Code = ({
   const { sx: boxPropsSx, ...boxPropsRest } = boxProps;
   const isOneLine = !value.trimEnd().includes("\n") && !footer;
   const edge = maxHeight === undefined ? 0 : SCROLLBAR;
-  // the button is 30 wide, and there's a bit of space on both sides
-  const fadeEnd = edge + (hideCopyButton ? 0 : 42);
-  const fadeStart = fadeEnd + 32;
 
   return (
     <Box
@@ -188,41 +228,19 @@ export const Code = ({
                 : { top: 8 }),
             }}
           >
-            <Tooltip title={copied ? "Copied" : "Copy"} placement="left">
-              <IconButton
-                size="small"
-                aria-label="copy code"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(
-                      copyThisInstead ?? value,
-                    );
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1200);
-                  } catch (error) {
-                    setCopied(false);
-                    console.error(error);
-                  }
-                }}
-              >
-                {copied ? (
-                  <Done fontSize="small" />
-                ) : (
-                  <ContentCopy fontSize="small" />
-                )}
-              </IconButton>
-            </Tooltip>
+            <CopyButton value={copyThisInstead ?? value} />
           </Box>
         )}
 
         <Box
           sx={{
             p: 2,
-            // the end of the longest line can be scrolled out of where it fades
-            pr: `${fadeStart}px`,
             overflow: "auto",
             maxHeight,
-            mask: fadeOut(fadeStart, fadeEnd, maxHeight !== undefined),
+            ...(!hideCopyButton && {
+              mask: fadeCorner(edge),
+              pr: isFirstLongest(value) ? `${BUTTON + FADE + edge}px` : 2,
+            }),
             // without this, the space on the right isn't there for lines that are too long
             "& pre": { width: "max-content", minWidth: "100%" },
             ...(errors && { containerType: "inline-size", ...errorStyles }),
@@ -231,7 +249,8 @@ export const Code = ({
           {html ? (
             <Box
               component="div"
-              sx={{ m: 0 }}
+              // like the code in it, or the space on the right wouldn't be after the longest line
+              sx={{ m: 0, width: "max-content", minWidth: "100%" }}
               dangerouslySetInnerHTML={{ __html: html }}
             />
           ) : (
