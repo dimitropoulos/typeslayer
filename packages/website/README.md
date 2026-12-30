@@ -20,7 +20,7 @@ The numbers on the landing page were measured, except for the project that you c
 
 ## Deploy it
 
-Cloudflare builds this repository: a push to `main` that changes the website, or something it uses, deploys it. To deploy without that:
+Cloudflare builds this repository: a push to `main` that changes the website, or something it uses, deploys it. To see the settings of these builds, run `cf builds workers get c748b1cc32c84cc3ad19dbd220bb055f`. To deploy without them:
 
 ```bash
 pnpm --filter @typeslayer/website run deploy
