@@ -1,25 +1,15 @@
 import Diversity2 from "@mui/icons-material/Diversity2";
 import Expand from "@mui/icons-material/Expand";
 import Flag from "@mui/icons-material/Flag";
-import { Box, Typography } from "@mui/material";
+import { Typography } from "@mui/material";
 import { analyzeTraceInfo } from "../../types/analyze-trace";
-import { InlineCode } from "@typeslayer/common";
+import { limitDescriptions } from "@typeslayer/docs";
 import { depthLimitInfo, typeRelationInfo } from "@typeslayer/validate";
 import { useFriendlyPackageName } from "../../hooks/tauri-hooks";
 
 export const AWARD_SELECTOR_COLUMN_WIDTH = 500;
 
 export type AwardId = keyof typeof awards;
-
-const doesNotError = (
-  <Typography
-    variant="body2"
-    sx={{ fontStyle: "italic", color: "text.secondary" }}
-  >
-    This is not currently considered a hard error by the compiler and therefore
-    does not report to the user (unless you're a TypeSlayer user 😉).
-  </Typography>
-);
 
 export const awards = {
   //
@@ -166,194 +156,44 @@ export const awards = {
 
   instantiateType_DepthLimit: {
     ...depthLimitInfo.instantiateType_DepthLimit,
-    description: (
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-        <Typography>
-          The <InlineCode>instantiateType_DepthLimit</InlineCode> is hit when
-          more than 100 recursive type instantiations or 5,000,000
-          instantiations are caused by the same statement or expression.
-        </Typography>
-        <Typography>
-          There is a very high likelihood you're dealing with a combination of
-          infinite generic types that perpetually generate new type identities,
-          so TypeScript stops and throws this error.
-        </Typography>
-        <Typography
-          variant="body2"
-          sx={{ fontStyle: "italic", color: "text.secondary" }}
-        >
-          This triggers the error{" "}
-          <InlineCode primary>
-            TS(2589) Type instantiation is excessively deep and possibly
-            infinite.
-          </InlineCode>{" "}
-          or, if TypeScript knows which types keep instantiating each other,{" "}
-          <InlineCode primary>
-            TS(5114) Instantiations of type appear infinitely circular.
-          </InlineCode>{" "}
-          or{" "}
-          <InlineCode primary>
-            TS(5115) Instantiations of the following types appear infinitely
-            circular.
-          </InlineCode>
-        </Typography>
-      </Box>
-    ),
+    description: limitDescriptions.instantiateType_DepthLimit,
     icon: depthLimitInfo.instantiateType_DepthLimit.icon,
   },
   recursiveTypeRelatedTo_DepthLimit: {
     ...depthLimitInfo.recursiveTypeRelatedTo_DepthLimit,
-    description: (
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-        <Typography>
-          The <InlineCode>recursiveTypeRelatedTo_DepthLimit</InlineCode> limit
-          is hit when the sourceDepth or targetDepth of a type check exceeds 100
-          during recursive type comparison, indicating a runaway recursion from
-          deeply nested generics or type instantiations.
-        </Typography>
-        {doesNotError}
-      </Box>
-    ),
+    description: limitDescriptions.recursiveTypeRelatedTo_DepthLimit,
     icon: depthLimitInfo.recursiveTypeRelatedTo_DepthLimit.icon,
   },
   typeRelatedToDiscriminatedType_DepthLimit: {
     ...depthLimitInfo.typeRelatedToDiscriminatedType_DepthLimit,
-    description: (
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-        <Typography>
-          The <InlineCode>typeRelatedToDiscriminatedType_DepthLimit</InlineCode>{" "}
-          limit is hit when comparing a source object to a discriminated-union
-          target type with more than 25 constituent types.
-        </Typography>
-        <Typography>
-          When this occurs, the type checker will just return{" "}
-          <InlineCode>false</InlineCode> for the type comparison to avoid
-          excessive computation.
-        </Typography>
-        <Typography>
-          This limit is hit when exploring discriminated union combinations
-          causes too many branches to analyze. The limit prevents exhaustive
-          exploration of a union where discriminant properties create too many
-          unique type variations.
-        </Typography>
-        {doesNotError}
-      </Box>
-    ),
+    description: limitDescriptions.typeRelatedToDiscriminatedType_DepthLimit,
     icon: depthLimitInfo.typeRelatedToDiscriminatedType_DepthLimit.icon,
   },
   checkCrossProductUnion_DepthLimit: {
     ...depthLimitInfo.checkCrossProductUnion_DepthLimit,
-    description: (
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-        <Typography>
-          The <InlineCode>checkCrossProductUnion_DepthLimit</InlineCode> limit
-          is hit when the cross-product of two types exceeds 100,000
-          combinations while expanding intersections into a union.
-        </Typography>
-        <Typography
-          variant="body2"
-          sx={{ fontStyle: "italic", color: "text.secondary" }}
-        >
-          This triggers the error{" "}
-          <InlineCode primary>
-            TS(2590) Expression produces a union type that is too complex to
-            represent.
-          </InlineCode>
-        </Typography>
-      </Box>
-    ),
+    description: limitDescriptions.checkCrossProductUnion_DepthLimit,
     icon: depthLimitInfo.checkCrossProductUnion_DepthLimit.icon,
   },
   checkTypeRelatedTo_DepthLimit: {
     ...depthLimitInfo.checkTypeRelatedTo_DepthLimit,
-    description: (
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-        <Typography>
-          The <InlineCode>checkTypeRelatedTo_DepthLimit</InlineCode> limit is
-          hit when comparing two types takes so many steps that it exhausts the
-          relation-complexity budget.
-        </Typography>
-        <Typography>
-          An invocation of <InlineCode>checkTypeRelatedTo</InlineCode> can add
-          up to 1/8th of what's left of the 16,000,000 entries that a relation
-          may have. This limit being hit means the relation will be recorded as
-          failing.
-        </Typography>
-        <Typography
-          variant="body2"
-          sx={{ fontStyle: "italic", color: "text.secondary" }}
-        >
-          This triggers the error{" "}
-          <InlineCode primary>
-            TS(2859) Excessive complexity comparing types
-          </InlineCode>
-        </Typography>
-      </Box>
-    ),
+    description: limitDescriptions.checkTypeRelatedTo_DepthLimit,
     icon: depthLimitInfo.checkTypeRelatedTo_DepthLimit.icon,
   },
   getTypeAtFlowNode_DepthLimit: {
     ...depthLimitInfo.getTypeAtFlowNode_DepthLimit,
-    description: (
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-        <Typography>
-          The <InlineCode>getTypeAtFlowNode_DepthLimit</InlineCode> limit is hit
-          when resolving the control flow type for a reference causes more than
-          2,000 recursions. To avoid overflowing the call stack, TypeScript
-          reports an error and disables further control flow analysis in the
-          containing function or module body.
-        </Typography>
-        <Typography
-          variant="body2"
-          sx={{ fontStyle: "italic", color: "text.secondary" }}
-        >
-          This triggers the error{" "}
-          <InlineCode primary>
-            TS(2563) The containing function or module body is too large for
-            control flow analysis.
-          </InlineCode>
-        </Typography>
-      </Box>
-    ),
+    description: limitDescriptions.getTypeAtFlowNode_DepthLimit,
     icon: depthLimitInfo.getTypeAtFlowNode_DepthLimit.icon,
   },
   removeSubtypes_DepthLimit: {
     ...depthLimitInfo.removeSubtypes_DepthLimit,
-    description: (
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-        <Typography>
-          The <InlineCode>removeSubtypes_DepthLimit</InlineCode> limit is hit
-          when the subtype removal algorithm encounters limits in complex
-          union/intersection simplification cases.
-        </Typography>
-
-        <Typography
-          variant="body2"
-          sx={{ fontStyle: "italic", color: "text.secondary" }}
-        >
-          This triggers the error{" "}
-          <InlineCode primary>
-            TS(2590) Expression produces a union type that is too complex to
-            represent.
-          </InlineCode>
-        </Typography>
-      </Box>
-    ),
+    description: limitDescriptions.removeSubtypes_DepthLimit,
     icon: depthLimitInfo.removeSubtypes_DepthLimit.icon,
   },
   traceUnionsOrIntersectionsTooLarge_DepthLimit: {
     ...depthLimitInfo.traceUnionsOrIntersectionsTooLarge_DepthLimit,
     property: "traceUnionsOrIntersectionsTooLarge_DepthLimit",
-    description: (
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-        <Typography>
-          <InlineCode>traceUnionsOrIntersectionsTooLarge_DepthLimit</InlineCode>{" "}
-          is hit when unions or intersections become too large to fully analyze
-          without exceeding limits.
-        </Typography>
-        {doesNotError}
-      </Box>
-    ),
+    description:
+      limitDescriptions.traceUnionsOrIntersectionsTooLarge_DepthLimit,
     icon: depthLimitInfo.traceUnionsOrIntersectionsTooLarge_DepthLimit.icon,
   },
 

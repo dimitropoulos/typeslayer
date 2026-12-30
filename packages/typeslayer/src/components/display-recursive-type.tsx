@@ -3,10 +3,9 @@ import FiberManualRecord from "@mui/icons-material/FiberManualRecord";
 import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowRight from "@mui/icons-material/KeyboardArrowRight";
 import { Alert, AlertTitle, Box, Stack, Typography } from "@mui/material";
-import { InlineCode, shikiTheme } from "@typeslayer/common";
+import { InlineCode, highlight } from "@typeslayer/common";
 import type { ResolvedType, TypeId } from "@typeslayer/validate";
 import { type FC, type ReactNode, useEffect, useState } from "react";
-import { codeToHtml } from "shiki";
 import { useGetRecursiveResolvedTypes } from "../hooks/tauri-hooks";
 import { OpenablePath, propertyTextStyle } from "./openable-path";
 import { ShowMoreChildren } from "./show-more-children";
@@ -69,11 +68,7 @@ const FormattedDisplay: FC<{ display: string }> = ({ display }) => {
 
   useEffect(() => {
     let cancelled = false;
-    void codeToHtml(display, {
-      lang: "typescript",
-      theme: shikiTheme,
-      rootStyle: "background-color: transparent; margin: 0;",
-    })
+    void highlight(display, "typescript")
       .then(rendered => {
         if (!cancelled) {
           setHtml(rendered);

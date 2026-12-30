@@ -1,10 +1,9 @@
 import { Button, Stack, TextField, Typography } from "@mui/material";
 import { open } from "@tauri-apps/plugin-dialog";
-import { InlineCode } from "@typeslayer/common";
+import { InlineCode, Step } from "@typeslayer/common";
 import { useCallback, useEffect, useState } from "react";
 import { PACKAGE_JSON } from "../../components/constants";
 import { useProjectRoot } from "../../hooks/tauri-hooks";
-import { Step } from "./step";
 
 export const Step1PackageJson = () => {
   const projectRoot = useProjectRoot();

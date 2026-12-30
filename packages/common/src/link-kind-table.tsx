@@ -206,7 +206,10 @@ const Explainer = ({
             the <em>targets</em>.
           </Typography>
           <Typography>here's an example:</Typography>
-          <Code lang="ts" value="type Colors = 'red' | 'green' | 'blue';" />
+          <Code
+            lang="typescript"
+            value="type Colors = 'red' | 'green' | 'blue';"
+          />
           <Typography>
             TypeScript will generate 4 types internally: one for each of the
             three string literals and one for the union itself:

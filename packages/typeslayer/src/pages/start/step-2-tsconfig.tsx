@@ -7,12 +7,11 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { InlineCode } from "@typeslayer/common";
+import { InlineCode, Step } from "@typeslayer/common";
 import { useCallback, useState } from "react";
 import { CustomizeFlagsDialog } from "../../components/customize-flags-dialog";
 import { detectPlatformSlash } from "../../components/utils";
 import { useSelectedTsconfig, useTsconfigPaths } from "../../hooks/tauri-hooks";
-import { Step } from "./step";
 
 export const Step2Tsconfig = () => {
   const selectedTsconfig = useSelectedTsconfig();

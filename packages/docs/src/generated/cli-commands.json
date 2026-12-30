@@ -1,0 +1,378 @@
+[
+  {
+    "arguments": [
+      {
+        "description": "What was given to `--generateTrace`",
+        "isOption": false,
+        "name": "<DIRECTORY>",
+        "values": []
+      },
+      {
+        "description": "Always show what takes at least this many milliseconds",
+        "isOption": true,
+        "name": "--force-millis <FORCE_MILLIS>",
+        "values": []
+      },
+      {
+        "description": "Never show what takes less than this many milliseconds",
+        "isOption": true,
+        "name": "--skip-millis <SKIP_MILLIS>",
+        "values": []
+      },
+      {
+        "description": "Leave out what the types in the hot spots are",
+        "isOption": true,
+        "name": "--no-expand-types",
+        "values": []
+      },
+      {
+        "description": "Show what's in between those two if it's at least this part of what it's in, from 0 to 1",
+        "isOption": true,
+        "name": "--min-span-parent-percentage <MIN_SPAN_PARENT_PERCENTAGE>",
+        "values": []
+      },
+      {
+        "description": "Show the modules that a declaration file imports at least this many times",
+        "isOption": true,
+        "name": "--import-expression-threshold <IMPORT_EXPRESSION_THRESHOLD>",
+        "values": []
+      }
+    ],
+    "description": "Find the hot spots in the files that `tsc --generateTrace` made, as JSON\n\nDoes what @typescript/analyze-trace does, for TypeScript 7.1 and newer, and more. It doesn't change anything in the directory.",
+    "name": "analyze-trace",
+    "summary": "Find the hot spots in the files that `tsc --generateTrace` made, as JSON"
+  },
+  {
+    "arguments": [
+      {
+        "description": "Directories or tsconfigs. This directory by default. If one only refers to other projects, those are checked",
+        "isOption": false,
+        "name": "[PROJECTS]...",
+        "values": []
+      },
+      {
+        "description": "Look at what `tsc --generateTrace` made already, instead of running the compiler",
+        "isOption": true,
+        "name": "--trace <DIRECTORY>",
+        "values": []
+      },
+      {
+        "description": "Don't fail for this limit. Can be there several times",
+        "isOption": true,
+        "name": "--allow <LIMIT>",
+        "values": [
+          "checkCrossProductUnion",
+          "checkTypeRelatedTo",
+          "getTypeAtFlowNode",
+          "instantiateType",
+          "recursiveTypeRelatedTo",
+          "removeSubtypes",
+          "traceUnionsOrIntersectionsTooLarge",
+          "typeRelatedToDiscriminatedType"
+        ]
+      },
+      {
+        "description": "Also fail for the limits that are a normal part of comparing types: recursiveTypeRelatedTo and traceUnionsOrIntersectionsTooLarge",
+        "isOption": true,
+        "name": "--strict",
+        "values": []
+      },
+      {
+        "description": "For a script",
+        "isOption": true,
+        "name": "--json",
+        "values": []
+      },
+      {
+        "description": "Save the results in this file, for `--baseline`",
+        "isOption": true,
+        "name": "--save <FILE>",
+        "values": []
+      },
+      {
+        "description": "Compare with the results in this file. It's fine if it isn't there yet",
+        "isOption": true,
+        "name": "--baseline <FILE>",
+        "values": []
+      },
+      {
+        "description": "Only fail for limits that aren't in the baseline\n\nIf there's no baseline yet then nothing is new, so the first time it only says what's there.",
+        "isOption": true,
+        "name": "--only-new",
+        "values": []
+      },
+      {
+        "description": "Fail if type checking needs this much more than in the baseline, like `10%` or `types=10%`\n\nWithout a name it's about the instantiations, which are how often the compiler filled in a generic type. They're the best measure of how much work it is, and always the same for the same code. The others are `types`, `memory` and `check-time`. The time depends on the computer and on what else it does, so give that one some room.\n\nAn increase that nobody would notice doesn't count: 1,000 instantiations or types, 10 MB, or 0.1 seconds.",
+        "isOption": true,
+        "name": "--max-increase <[METRIC=]PERCENT>",
+        "values": []
+      },
+      {
+        "description": "Write a report for people in this file",
+        "isOption": true,
+        "name": "--markdown <FILE>",
+        "values": []
+      },
+      {
+        "description": "Comment on the pull request or merge request that this runs for, and update that comment the next time\n\nWith `changes` there's only a new comment if a limit was hit, if something was fixed, or if type checking is a lot more or less work than in the baseline. It doesn't fail if it can't comment.",
+        "isOption": true,
+        "name": "--comment[=<WHEN>]",
+        "values": ["changes", "always"]
+      },
+      {
+        "description": "What's a lot, for `--comment`",
+        "isOption": true,
+        "name": "--comment-above <PERCENT>",
+        "values": []
+      },
+      {
+        "description": "Show the problems next to the code on GitHub",
+        "isOption": true,
+        "name": "--annotate",
+        "values": []
+      },
+      {
+        "description": "Write a Code Quality report in this file, which GitLab shows in the merge request",
+        "isOption": true,
+        "name": "--code-quality <FILE>",
+        "values": []
+      }
+    ],
+    "description": "Fail if the compiler gave up on something, also if nobody sees that. Made for CI\n\nThe compiler has limits on how deep and how large types can be. When it hits one, it stops and assumes something. A `@ts-expect-error` can hide that, and for some limits there isn't an error at all.\n\nIt can also compare with an earlier time, fail if type checking became a lot more work, and comment on a pull request.\n\nThe exit code is 1 if a limit was hit or something increased too much, and 2 if the project couldn't be checked. Type errors don't matter for it.",
+    "name": "check",
+    "summary": "Fail if the compiler gave up on something, also if nobody sees that. Made for CI"
+  },
+  {
+    "arguments": [
+      {
+        "description": "A directory or a tsconfig. This directory by default",
+        "isOption": false,
+        "name": "[PROJECT]",
+        "values": []
+      },
+      {
+        "description": "Compare with this benchmark from now on, instead of with the first one",
+        "isOption": true,
+        "name": "--new-baseline",
+        "values": []
+      },
+      {
+        "description": "Only the numbers, for a script",
+        "isOption": true,
+        "name": "--json",
+        "values": []
+      }
+    ],
+    "description": "Measure how long type checking takes, and what makes it slow\n\nRun it again after a change, and it compares with the first time.",
+    "name": "benchmark",
+    "summary": "Measure how long type checking takes, and what makes it slow"
+  },
+  {
+    "arguments": [
+      {
+        "description": null,
+        "isOption": false,
+        "name": "[DIRECTORY]",
+        "values": []
+      },
+      {
+        "description": "Check all of them, and show the slowest ones first",
+        "isOption": true,
+        "name": "--measure",
+        "values": []
+      }
+    ],
+    "description": "List the TypeScript projects in a directory",
+    "name": "find-projects",
+    "summary": "List the TypeScript projects in a directory"
+  },
+  {
+    "arguments": [
+      {
+        "description": "Like `src/file.ts`, `src/file.ts:12`, `Props`, or the id of a type",
+        "isOption": false,
+        "name": "<TARGET>",
+        "values": []
+      }
+    ],
+    "description": "Show everything about a file, a line or a type",
+    "name": "inspect",
+    "summary": "Show everything about a file, a line or a type"
+  },
+  {
+    "arguments": [
+      {
+        "description": "Show everyone in this category, and not only the winner of each",
+        "isOption": false,
+        "name": "[CATEGORY]",
+        "values": []
+      },
+      {
+        "description": "Leave out what's from dependencies and from TypeScript itself",
+        "isOption": true,
+        "name": "--own-code-only",
+        "values": []
+      },
+      {
+        "description": "How many to show, up to 200 [default: 25]",
+        "isOption": true,
+        "name": "--limit <LIMIT>",
+        "values": []
+      },
+      {
+        "description": "How many to skip",
+        "isOption": true,
+        "name": "--offset <OFFSET>",
+        "values": []
+      }
+    ],
+    "description": "See which types are the largest and the most used",
+    "name": "awards",
+    "summary": "See which types are the largest and the most used"
+  },
+  {
+    "arguments": [
+      {
+        "description": "Only what's in here",
+        "isOption": false,
+        "name": "[DIRECTORY]",
+        "values": []
+      },
+      {
+        "description": "How many lines to show, up to 500 [default: 60]",
+        "isOption": true,
+        "name": "--limit <LIMIT>",
+        "values": []
+      }
+    ],
+    "description": "Show how long every directory and file took",
+    "name": "treemap",
+    "summary": "Show how long every directory and file took"
+  },
+  {
+    "arguments": [
+      {
+        "description": null,
+        "isOption": false,
+        "name": "[TOPIC]",
+        "values": ["overview", "fixes", "types", "trace", "queries"]
+      }
+    ],
+    "description": "Learn what makes types slow, and what helps",
+    "name": "guide",
+    "summary": "Learn what makes types slow, and what helps"
+  },
+  {
+    "arguments": [
+      {
+        "description": null,
+        "isOption": false,
+        "name": "[PAGE]",
+        "values": [
+          "type-graph",
+          "treemap",
+          "award-winners",
+          "search",
+          "speedscope",
+          "perfetto"
+        ]
+      },
+      {
+        "description": "The id of a type, for `type-graph` or `search`",
+        "isOption": true,
+        "name": "--type-id <TYPE_ID>",
+        "values": []
+      }
+    ],
+    "description": "Open the last benchmark in the TypeSlayer app",
+    "name": "open",
+    "summary": "Open the last benchmark in the TypeSlayer app"
+  },
+  {
+    "arguments": [
+      {
+        "description": "What went wrong",
+        "isOption": true,
+        "name": "--description <DESCRIPTION>",
+        "values": []
+      },
+      {
+        "description": "Where to save it. In your downloads by default",
+        "isOption": true,
+        "name": "--output <OUTPUT>",
+        "values": []
+      }
+    ],
+    "description": "Save everything about the last benchmark in a zip file, to share it. Nothing is sent",
+    "name": "bug-report",
+    "summary": "Save everything about the last benchmark in a zip file, to share it. Nothing is sent"
+  },
+  {
+    "arguments": [
+      {
+        "description": "What you wanted to get done",
+        "isOption": true,
+        "name": "--goal <GOAL>",
+        "values": []
+      },
+      {
+        "description": null,
+        "isOption": true,
+        "name": "--outcome <OUTCOME>",
+        "values": ["solved", "partly", "not-solved"]
+      },
+      {
+        "description": null,
+        "isOption": true,
+        "name": "--worked <WORKED>",
+        "values": []
+      },
+      {
+        "description": null,
+        "isOption": true,
+        "name": "--did-not-work <DID_NOT_WORK>",
+        "values": []
+      },
+      {
+        "description": "What you had to find out in another way, or what was hard to understand",
+        "isOption": true,
+        "name": "--missing <MISSING>",
+        "values": []
+      },
+      {
+        "description": null,
+        "isOption": true,
+        "name": "--suggestion <SUGGESTION>",
+        "values": []
+      },
+      {
+        "description": "How to reach you, if you want an answer",
+        "isOption": true,
+        "name": "--contact <CONTACT>",
+        "values": []
+      },
+      {
+        "description": "Send a bug report as well",
+        "isOption": true,
+        "name": "--attach-bug-report",
+        "values": []
+      }
+    ],
+    "description": "Tell the makers of TypeSlayer how it went. You see what's sent before it is",
+    "name": "feedback",
+    "summary": "Tell the makers of TypeSlayer how it went. You see what's sent before it is"
+  },
+  {
+    "arguments": [
+      {
+        "description": "One `SELECT` statement, for SQLite",
+        "isOption": false,
+        "name": "<SQL>",
+        "values": []
+      }
+    ],
+    "description": "Runs a SQL query (SQLite, only `SELECT`) on the trace and the types of the last benchmark, for what the other tools don't answer. It's like the trace processor of Perfetto. Shows 200 rows at most. The tables:\n\n- `slice`: what the compiler did. `id`, `parent_id` and `depth` (what it's a part of), `name`, `category`, `start_ms`, `dur_ms`, `self_ms` (without its children), `path`, `line`, `end_line`, `source_id` and `target_id` (the types that were compared), `--type-id`, `args` (JSON). Names: `checkSourceFile`, `checkExpression`, `checkVariableDeclaration`, `checkDeferredNode`, `structuredTypeRelatedTo` (is source assignable to target?), `getVariancesWorker`, `createSourceFile` (parsing), `bindSourceFile`, `findSourceFile`, `resolveModuleNamesWorker`, … and `…_DepthLimit` for limits that were hit, with a `dur_ms` of 0. Small pieces of code aren't in a trace, only what took a while. Parsing and binding happen in parallel, so the times of those overlap.\n- `type`: `id`, `name`, `kind` (like `Union` or `Object`), `display` (written out, the first 4,000 characters; NULL if it only has a name), `display_bytes` (of all of it), `path`, `line`, `end_line`, `package` (NULL for the project's own code), `union_members`, `intersection_members`, `type_arguments`, `alias_type_arguments` (how many).\n- `relation`: `source_id` is made of `target_id`, `kind` says how: `unionTypes`, `intersectionTypes`, `typeArguments`, `aliasTypeArguments`, `instantiatedType`, `conditionalCheckType`, `conditionalExtendsType`, `constraintType`, `keyofType`, `aliasType`, …\n- `file`: `path`, `package`, `check_ms`.\n\nExamples:\n- `SELECT name, path, line, COUNT(*) AS types FROM type WHERE package IS NULL AND path IS NOT NULL GROUP BY name, path, line ORDER BY types DESC LIMIT 20`\n- `SELECT s.dur_ms, s.path, s.line, c.dur_ms AS compare_ms, coalesce(a.display, a.name) AS source, coalesce(b.display, b.name) AS target FROM slice s JOIN slice c ON c.parent_id = s.id JOIN type a ON a.id = c.source_id JOIN type b ON b.id = c.target_id WHERE c.name = 'structuredTypeRelatedTo' ORDER BY c.dur_ms DESC LIMIT 10`",
+    "name": "query",
+    "summary": "Ask anything about the trace and the types, in SQL"
+  }
+]

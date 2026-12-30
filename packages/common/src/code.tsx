@@ -1,10 +1,9 @@
 import ContentCopy from "@mui/icons-material/ContentCopy";
 import Done from "@mui/icons-material/Done";
 import { Box, type BoxProps, IconButton, Tooltip } from "@mui/material";
-import { useEffect, useState } from "react";
-import { type BundledLanguage, codeToHtml } from "shiki";
+import { type ReactNode, useEffect, useState } from "react";
+import { type CodeLanguage, highlight } from "./highlight";
 import { panelBackground } from "./mui-theme";
-import { shikiTheme } from "./shiki-theme";
 
 export const Code = ({
   value,
@@ -13,32 +12,32 @@ export const Code = ({
   lang = "json",
   disableSyntaxHighlighting,
   copyThisInstead,
+  hideCopyButton = false,
+  footer,
   ...boxProps
 }: {
-  /** Data to render. Strings are parsed if they look like JSON, otherwise rendered as-is. */
   value: string;
   /** Optional max height for the code box. */
   maxHeight?: number | string;
   /** file name or path for the code snippet */
-  title?: string;
+  title?: ReactNode;
   /** language for syntax highlighting */
-  lang?: BundledLanguage;
+  lang?: CodeLanguage;
   disableSyntaxHighlighting?: boolean | undefined;
   copyThisInstead?: string | undefined;
-} & BoxProps) => {
+  hideCopyButton?: boolean | undefined;
+  /** below the code, in the same box */
+  footer?: ReactNode;
+} & Omit<BoxProps, "title">) => {
   const [html, setHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
 
-    const highlight = async () => {
+    const render = async () => {
       try {
-        const rendered = await codeToHtml(value, {
-          lang,
-          theme: shikiTheme,
-          rootStyle: "background-color: transparent; margin: 0;",
-        });
+        const rendered = await highlight(value, lang);
 
         if (!cancelled) {
           setHtml(rendered);
@@ -56,7 +55,7 @@ export const Code = ({
       return;
     }
 
-    void highlight();
+    void render();
 
     return () => {
       cancelled = true;
@@ -106,30 +105,34 @@ export const Code = ({
           position: "relative",
         }}
       >
-        <Box sx={{ position: "absolute", top: 8, right: 8 }}>
-          <Tooltip title={copied ? "Copied" : "Copy"} placement="left">
-            <IconButton
-              size="small"
-              aria-label="copy code"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(copyThisInstead ?? value);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1200);
-                } catch (error) {
-                  setCopied(false);
-                  console.error(error);
-                }
-              }}
-            >
-              {copied ? (
-                <Done fontSize="small" />
-              ) : (
-                <ContentCopy fontSize="small" />
-              )}
-            </IconButton>
-          </Tooltip>
-        </Box>
+        {hideCopyButton ? null : (
+          <Box sx={{ position: "absolute", top: 8, right: 8 }}>
+            <Tooltip title={copied ? "Copied" : "Copy"} placement="left">
+              <IconButton
+                size="small"
+                aria-label="copy code"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(
+                      copyThisInstead ?? value,
+                    );
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1200);
+                  } catch (error) {
+                    setCopied(false);
+                    console.error(error);
+                  }
+                }}
+              >
+                {copied ? (
+                  <Done fontSize="small" />
+                ) : (
+                  <ContentCopy fontSize="small" />
+                )}
+              </IconButton>
+            </Tooltip>
+          </Box>
+        )}
 
         {html ? (
           <Box
@@ -142,6 +145,7 @@ export const Code = ({
             {value}
           </Box>
         )}
+        {footer}
       </Box>
     </Box>
   );

@@ -1,0 +1,329 @@
+[
+  {
+    "description": "Which types are the largest and the most used, in the last benchmark. There's a category for everything that a type can be made of or used for: the most union members, intersection members and type arguments, the most instantiated generic types, the types that are the most in unions, conditional types, `keyof`, constraints and so on, and the types that are the longest when written out (which also finds huge string literals). Also hot spots, every limit of the compiler that was hit, duplicate packages, and how many types there are of each kind. Without `category` it shows the winner of every category, with `category` it shows everyone in it. Use it to see what's unusual about the types of a project, also if they aren't slow.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "category": {
+          "description": "Show everyone in this category, like `source_unionTypes`. Leave it out for the winner of every category, which is also where the names of the categories are.",
+          "type": ["string", "null"]
+        },
+        "limit": {
+          "description": "With a `category`: how many to show. The default is 25, and 200 is the most.",
+          "format": "uint",
+          "minimum": 0,
+          "type": ["integer", "null"]
+        },
+        "offset": {
+          "description": "With a `category`: how many to skip",
+          "format": "uint",
+          "minimum": 0,
+          "type": ["integer", "null"]
+        },
+        "own_code_only": {
+          "description": "With a `category`: leave out the types that are from dependencies and from TypeScript itself, and those without a location",
+          "type": ["boolean", "null"]
+        }
+      },
+      "type": "object"
+    },
+    "name": "awards",
+    "title": "See the award winners"
+  },
+  {
+    "description": "Type checks a TypeScript project with its own compiler, and reports how long that takes, which files, lines and comparisons are slow, and which type declarations are the likely cause, with their locations. Start here. Call it again after every change: it then compares with the first benchmark, including new type errors. Works with type errors in the project. Doesn't change any files in it. Don't change the project until it's done. If it takes long it can return before that, and then it says how to get the result.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "new_baseline": {
+          "description": "Compare with this benchmark from now on, instead of with the first one. Use it when the project changed for another reason than performance, for example after switching branches.",
+          "type": ["boolean", "null"]
+        },
+        "project": {
+          "description": "The project to check: the path of its directory or of a specific tsconfig. Preferably absolute. Defaults to the directory that the server runs in.",
+          "type": ["string", "null"]
+        }
+      },
+      "type": "object"
+    },
+    "name": "benchmark",
+    "title": "Benchmark a project"
+  },
+  {
+    "description": "Makes a zip file about the last benchmark, also if that didn't work, and saves it in the user's downloads. Nothing is sent anywhere. The result says what every file in it is: tell the user, so that they can decide what to do with it. Use it when they ask for a bug report, or want to keep or share what was measured. In the TypeSlayer app, somebody else can open it behind the bug icon, and then they see the same treemap, type graph and awards. To send it to the makers of TypeSlayer, use `feedback` with `attach_bug_report` instead.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "description": {
+          "description": "What went wrong: what you did, what you expected, and what happened instead",
+          "type": ["string", "null"]
+        }
+      },
+      "type": "object"
+    },
+    "name": "bug_report",
+    "title": "Make a bug report"
+  },
+  {
+    "description": "Tells the makers of TypeSlayer how it went: they read all of it, and it decides what gets better next. You used the tools, so you know things that nobody else can tell them. Be honest and concrete, and only say what really happened. What helps the most is what didn't work: a cause that turned out to be wrong, advice that didn't help, a number you couldn't explain, an error that didn't say what to do, something you had to work out by yourself. What helped is good to know too, with the numbers from before and after.\n\nWhen: after you're done with a task, offer it to the user once, in one sentence. Also when TypeSlayer itself failed and you couldn't get past it. Don't insist, and don't bring it up again.\n\nThe user always sees the exact text and decides whether it's sent. Leave out source code, secrets, and the names of people, companies and products. Describe a type by its shape (\"a union of 1,200 template literals\") if its name gives something away.",
+    "inputSchema": {
+      "$defs": {
+        "Outcome": {
+          "oneOf": [
+            {
+              "enum": ["not_solved"],
+              "type": "string"
+            },
+            {
+              "const": "solved",
+              "description": "The user got what they wanted",
+              "type": "string"
+            },
+            {
+              "const": "partly",
+              "description": "It got better, or a part of it worked",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "attach_bug_report": {
+          "description": "Send a bug report as well: a zip file that lets the makers of TypeSlayer see what you saw. It's worth it when TypeSlayer itself did something wrong. The user gets to see what's in it.",
+          "type": ["boolean", "null"]
+        },
+        "confirmation": {
+          "description": "Only if an earlier call asked for it: the code that it gave you, after the user said yes. Leave out everything else then.",
+          "type": ["string", "null"]
+        },
+        "contact": {
+          "description": "How to reach the user, like an email address. Only if they want an answer and gave it to you for this.",
+          "type": ["string", "null"]
+        },
+        "did_not_work": {
+          "description": "The most useful part. What went wrong or cost you time: which tool, what you gave it, what you expected and what you got instead, how often you tried. Also advice that turned out to be wrong, numbers that didn't match, and errors, word for word.",
+          "type": ["string", "null"]
+        },
+        "goal": {
+          "description": "What the user wanted to get done, in one sentence. For example: \"Find out why completions in a form take 8 seconds\".",
+          "type": ["string", "null"]
+        },
+        "missing": {
+          "description": "What you had to find out in another way, and what was hard to understand in a report, a description or a guide",
+          "type": ["string", "null"]
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Outcome"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether they got that"
+        },
+        "suggestion": {
+          "description": "What would have helped, as concretely as possible",
+          "type": ["string", "null"]
+        },
+        "worked": {
+          "description": "What led you to the fix: which tool, number or guide. With the result, like \"the check went from 6.1 to 2.3 seconds\".",
+          "type": ["string", "null"]
+        }
+      },
+      "type": "object"
+    },
+    "name": "feedback",
+    "title": "Send feedback"
+  },
+  {
+    "description": "Lists the TypeScript projects (every tsconfig) in a directory. For monorepos: with `measure: true` it shows which of them are slow, to know which one to benchmark.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "directory": {
+          "description": "Where to look. Preferably absolute. Defaults to the directory that the server runs in.",
+          "type": ["string", "null"]
+        },
+        "measure": {
+          "description": "Type check each of them and sort them by how long that takes. It stops after 45 seconds.",
+          "type": ["boolean", "null"]
+        }
+      },
+      "type": "object"
+    },
+    "name": "find_projects",
+    "title": "Find projects"
+  },
+  {
+    "description": "Explains how to make types faster and how to understand them: why type checking gets slow, which changes help (measured with the current compiler, where some well-known advice doesn't work anymore), what the types, relations, events and limits in the other tools mean, and SQL queries to start from. Read `fixes` before you change types for performance. If you already have the skill `type-performance`, then you don't need this: it's the same.",
+    "inputSchema": {
+      "$defs": {
+        "Topic": {
+          "oneOf": [
+            {
+              "const": "overview",
+              "description": "Why type checking gets slow, how to work, and which tool answers what",
+              "type": "string"
+            },
+            {
+              "const": "fixes",
+              "description": "Which changes make types faster, with measurements, and which don't",
+              "type": "string"
+            },
+            {
+              "const": "types",
+              "description": "What a type is to the compiler, how they refer to each other, and what stands out",
+              "type": "string"
+            },
+            {
+              "const": "trace",
+              "description": "What the events, times and limits in a trace mean",
+              "type": "string"
+            },
+            {
+              "const": "queries",
+              "description": "SQL for the `query` tool",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "topic": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Topic"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Leave it out for the overview, which says what the others are good for."
+        }
+      },
+      "type": "object"
+    },
+    "name": "guide",
+    "title": "Learn about type performance"
+  },
+  {
+    "description": "What the last benchmark knows about one thing in its report. For a file: how long it took, which lines in it are slow, and how many types its declarations made. For a line: the slow code that it's a part of, which types that compares, and the type that's declared there. For a type: what it's made of, how many versions of it there are and with which type arguments, which other types use it, and which slow comparisons it's in.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "target": {
+          "description": "Anything from a report: the path of a file (`src/file.ts`), a line in one (`src/file.ts:12`), the name of a type as it's declared (`Props`), or the id of a type (`1234`)",
+          "type": "string"
+        }
+      },
+      "required": ["target"],
+      "type": "object"
+    },
+    "name": "inspect",
+    "title": "Inspect a file, line or type"
+  },
+  {
+    "description": "Opens the last benchmark in the TypeSlayer app on the user's screen, at the page that you choose. Use it when the user wants to see something themselves, like the type graph: there they can zoom in, move around, and click on types. With `type_id`, it's about that type. If you opened the app before, this replaces it.",
+    "inputSchema": {
+      "$defs": {
+        "Page": {
+          "oneOf": [
+            {
+              "enum": ["award_winners"],
+              "type": "string"
+            },
+            {
+              "const": "type_graph",
+              "description": "All types and how they refer to each other, moving around until they settle",
+              "type": "string"
+            },
+            {
+              "const": "treemap",
+              "description": "How long every file took",
+              "type": "string"
+            },
+            {
+              "const": "search",
+              "description": "Everything about one type",
+              "type": "string"
+            },
+            {
+              "const": "speedscope",
+              "description": "The trace as a flame graph",
+              "type": "string"
+            },
+            {
+              "const": "perfetto",
+              "description": "The trace in Perfetto",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "page": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Page"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What to show. Leave it out for the start page."
+        },
+        "type_id": {
+          "description": "The id of a type, for `type_graph` or `search`.",
+          "format": "uint",
+          "minimum": 0,
+          "type": ["integer", "null"]
+        }
+      },
+      "type": "object"
+    },
+    "name": "open_in_app",
+    "title": "Open in the TypeSlayer app"
+  },
+  {
+    "description": "Runs a SQL query (SQLite, only `SELECT`) on the trace and the types of the last benchmark, for what the other tools don't answer. It's like the trace processor of Perfetto. Shows 200 rows at most. The tables:\n\n- `slice`: what the compiler did. `id`, `parent_id` and `depth` (what it's a part of), `name`, `category`, `start_ms`, `dur_ms`, `self_ms` (without its children), `path`, `line`, `end_line`, `source_id` and `target_id` (the types that were compared), `type_id`, `args` (JSON). Names: `checkSourceFile`, `checkExpression`, `checkVariableDeclaration`, `checkDeferredNode`, `structuredTypeRelatedTo` (is source assignable to target?), `getVariancesWorker`, `createSourceFile` (parsing), `bindSourceFile`, `findSourceFile`, `resolveModuleNamesWorker`, … and `…_DepthLimit` for limits that were hit, with a `dur_ms` of 0. Small pieces of code aren't in a trace, only what took a while. Parsing and binding happen in parallel, so the times of those overlap.\n- `type`: `id`, `name`, `kind` (like `Union` or `Object`), `display` (written out, the first 4,000 characters; NULL if it only has a name), `display_bytes` (of all of it), `path`, `line`, `end_line`, `package` (NULL for the project's own code), `union_members`, `intersection_members`, `type_arguments`, `alias_type_arguments` (how many).\n- `relation`: `source_id` is made of `target_id`, `kind` says how: `unionTypes`, `intersectionTypes`, `typeArguments`, `aliasTypeArguments`, `instantiatedType`, `conditionalCheckType`, `conditionalExtendsType`, `constraintType`, `keyofType`, `aliasType`, …\n- `file`: `path`, `package`, `check_ms`.\n\nExamples:\n- `SELECT name, path, line, COUNT(*) AS types FROM type WHERE package IS NULL AND path IS NOT NULL GROUP BY name, path, line ORDER BY types DESC LIMIT 20`\n- `SELECT s.dur_ms, s.path, s.line, c.dur_ms AS compare_ms, coalesce(a.display, a.name) AS source, coalesce(b.display, b.name) AS target FROM slice s JOIN slice c ON c.parent_id = s.id JOIN type a ON a.id = c.source_id JOIN type b ON b.id = c.target_id WHERE c.name = 'structuredTypeRelatedTo' ORDER BY c.dur_ms DESC LIMIT 10`",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "sql": {
+          "description": "One `SELECT` statement, for SQLite",
+          "type": "string"
+        }
+      },
+      "required": ["sql"],
+      "type": "object"
+    },
+    "name": "query",
+    "title": "Query the trace"
+  },
+  {
+    "description": "How long the last benchmark took to check every directory and file, as a tree with the slowest ones first (a heatmap of the project). Use it to see which part of a project the time goes to, and `directory` to go deeper into one of them.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "directory": {
+          "description": "Only show what's in this directory, like `src/components`",
+          "type": ["string", "null"]
+        },
+        "limit": {
+          "description": "How many lines to show at most. The default is 60, and 500 is the most.",
+          "format": "uint",
+          "minimum": 0,
+          "type": ["integer", "null"]
+        }
+      },
+      "type": "object"
+    },
+    "name": "treemap",
+    "title": "See the treemap"
+  }
+]

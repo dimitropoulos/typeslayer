@@ -447,6 +447,78 @@ mod tests {
         describe_tables(Cli::command()).debug_assert();
     }
 
+    /// What the docs say about the commands and the tools comes from here. This fails if that's outdated.
+    #[test]
+    fn docs_are_up_to_date() {
+        let plain = |text: Option<&clap::builder::StyledStr>| text.map(ToString::to_string);
+        let mut cli = describe_tables(Cli::command());
+        cli.build();
+        let commands: Vec<_> = cli
+            .get_subcommands()
+            .filter(|command| !command.is_hide_set() && command.get_name() != "help")
+            .map(|command| {
+                let arguments: Vec<_> = command
+                    .get_arguments()
+                    .filter(|argument| !argument.is_hide_set() && argument.get_id() != "help")
+                    .map(|argument| {
+                        let values: Vec<_> = argument
+                            .get_possible_values()
+                            .iter()
+                            .filter(|value| !value.is_hide_set())
+                            .map(|value| value.get_name().to_owned())
+                            .collect();
+                        json!({
+                            // brackets around it mean that it's optional, and a flag doesn't say so by itself
+                            "name": argument.to_string(),
+                            "description": plain(argument.get_long_help().or(argument.get_help())),
+                            "isOption": !argument.is_positional(),
+                            "values": if argument.get_action().takes_values() { values } else { Vec::new() },
+                        })
+                    })
+                    .collect();
+                json!({
+                    "name": command.get_name(),
+                    "summary": plain(command.get_about()),
+                    "description": plain(command.get_long_about().or(command.get_about())),
+                    "arguments": arguments,
+                })
+            })
+            .collect();
+        let tools: Vec<_> = tool_definitions()
+            .into_iter()
+            .map(|tool| {
+                json!({
+                    "name": tool["name"],
+                    "title": tool["title"].as_str().or(tool["annotations"]["title"].as_str()),
+                    "description": tool["description"],
+                    "inputSchema": tool["inputSchema"],
+                })
+            })
+            .collect();
+
+        for (name, content) in [
+            ("cli-commands", json!(commands)),
+            ("mcp-tools", json!(tools)),
+        ] {
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../docs/src/generated")
+                .join(name)
+                .with_extension("json");
+            if std::env::var_os("UPDATE_DOCS").is_some() {
+                let text = serde_json::to_string_pretty(&content).unwrap();
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(&path, text + "\n").unwrap();
+            } else {
+                let current: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+                assert!(
+                    current == content,
+                    "{name}.json is outdated. Run `pnpm --filter @typeslayer/docs generate`"
+                );
+            }
+        }
+    }
+
     #[test]
     fn accepts_the_options_of_analyze_trace() {
         let line = "typeslayer-cli analyze-trace traces --json --forceMillis=20 --skipMillis 10 --no-expandTypes";

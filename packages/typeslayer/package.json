@@ -50,6 +50,7 @@
     "@types/react-dom": "19.3.0",
     "@typeslayer/analytics": "workspace:*",
     "@typeslayer/common": "workspace:*",
+    "@typeslayer/docs": "workspace:*",
     "@typeslayer/rust-types": "workspace:*",
     "@typeslayer/validate": "workspace:*",
     "@vitejs/plugin-react": "6.4.0",

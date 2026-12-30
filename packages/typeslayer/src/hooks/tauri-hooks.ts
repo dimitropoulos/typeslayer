@@ -1,3 +1,4 @@
+import type { ToolDefinition } from "@typeslayer/docs";
 import {
   type QueryClient,
   useMutation,
@@ -686,17 +687,6 @@ export const useFriendlyPackageName = () => {
     return friendlyPath(maybePath, projectRoot, relativePaths);
   };
 };
-
-/** A tool of the MCP server, as an agent sees it */
-export interface ToolDefinition {
-  name: string;
-  title?: string;
-  description?: string;
-  inputSchema: {
-    properties?: Record<string, { description?: string }>;
-    required?: string[];
-  };
-}
 
 export function useAvailableTools() {
   return useQuery({

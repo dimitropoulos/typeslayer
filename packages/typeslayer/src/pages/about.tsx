@@ -1,8 +1,8 @@
 import { Box, Divider, Link, Stack, Typography } from "@mui/material";
+import { UsefulLinks } from "@typeslayer/docs";
 import { InlineCode } from "@typeslayer/common";
 import dimitropoulosAvatar from "../assets/dimitropoulos.png";
 import { MITS_DISCORD } from "../components/constants";
-import { UsefulLinks } from "../components/useful-links";
 import { createOpenHandler } from "../components/utils";
 
 export function AboutPage() {

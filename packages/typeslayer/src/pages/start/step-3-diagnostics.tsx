@@ -1,3 +1,4 @@
+import { Step } from "@typeslayer/common";
 import Insights from "@mui/icons-material/Insights";
 import { Alert, Button, Stack } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
@@ -5,7 +6,6 @@ import { BigAction } from "../../components/big-action";
 import { useLogoFade } from "../../contexts/logo-fade-context";
 import { useCancelGeneration, useClearOutputs } from "../../hooks/tauri-hooks";
 import { ErrorDialog } from "./error-dialog";
-import { Step } from "./step";
 
 export const Step3Diagnostics = () => {
   const { startGeneratingAll: triggerLogoFade } = useLogoFade();

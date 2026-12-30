@@ -4,7 +4,9 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import { type Platform, PlatformProvider } from "@typeslayer/docs";
 import { App } from "./App";
+import { createOpenHandler } from "./components/utils";
 import { AboutPage } from "./pages/about";
 import { AwardWinners } from "./pages/award-winners/award-winners";
 import { CiCdIntegration } from "./pages/cicd-integration";
@@ -192,13 +194,19 @@ const router = createRouter({
   defaultPreload: "intent",
 });
 
+/** How links work here, for what the website shows too */
+const platform: Platform = {
+  externalLinkProps: url => ({ onClick: createOpenHandler(url) }),
+  appHref: path => path,
+};
+
 // Export the router provider
 export function AppRouterProvider() {
   return (
-    <>
+    <PlatformProvider value={platform}>
       <RouterProvider router={router} />
       <LogoFade router={router} />
-    </>
+    </PlatformProvider>
   );
 }
 
