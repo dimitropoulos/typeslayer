@@ -1,4 +1,4 @@
-import { awardReasons } from "@typeslayer/docs";
+import { findingReasons } from "@typeslayer/docs";
 import { depthLimitInfo, typeRelationInfo } from "@typeslayer/validate";
 import { describe, expect, it } from "vitest";
 import { renderPages } from "./render";
@@ -14,7 +14,7 @@ const NAMES = new Set(
 /** The same for these, which are what something in the app is called */
 const TITLES = [
   "Type Graph",
-  "Award Winners",
+  "Findings",
   "Raw Data",
   "Search Types",
   "Hot Spots",
@@ -25,7 +25,7 @@ const TITLES = [
     target.title,
   ]),
   ...Object.values(depthLimitInfo).map(({ title }) => title),
-  ...awardReasons.map(({ title }) => title),
+  ...findingReasons.map(({ title }) => title),
   // some are a part of another one
 ].sort((a, b) => b.length - a.length);
 

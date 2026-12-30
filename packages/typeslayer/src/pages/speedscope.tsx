@@ -8,7 +8,7 @@ import { useOutputFileSizes } from "../hooks/tauri-hooks";
 export const SpeedScope = () => {
   const { data: fileSizes, isLoading } = useOutputFileSizes();
   if (isLoading) {
-    <CenterLoader />;
+    return <CenterLoader />;
   }
 
   if (!fileSizes || !(CPU_PROFILE_FILENAME in fileSizes)) {

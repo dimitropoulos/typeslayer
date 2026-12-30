@@ -7,7 +7,7 @@ const names = new Set(
 
 /** The same for what has more than one word: these are pages of the app */
 const longNames =
-  /^(Type Graph|Search Types|Award Winners|Raw Data|Type-Level Limits)\b/;
+  /^(Type Graph|Search Types|Findings|Raw Data|Type-Level Limits)\b/;
 
 /** Like the rest of the docs, for texts that were written for somewhere else */
 export const lowercaseSentences = (text: string) =>

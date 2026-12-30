@@ -291,17 +291,17 @@ pub fn init_settings(cake: &mut LayerCake) -> Settings {
         })
     };
 
-    let award_limit = cake.resolve_number(ResolveNumberArgs {
-        env: "AWARD_LIMIT",
-        flag: "--award-limit",
-        file: "settings.awardLimit",
-        default: || Settings::default().award_limit,
+    let findings_limit = cake.resolve_number(ResolveNumberArgs {
+        env: "FINDINGS_LIMIT",
+        flag: "--findings-limit",
+        file: "settings.findingsLimit",
+        default: || Settings::default().findings_limit,
         validate: |n| {
             if *n < 1 {
-                return Err("awardLimit must be greater or equal to 1".to_string());
+                return Err("findingsLimit must be greater or equal to 1".to_string());
             }
             if *n > 10_000 {
-                return Err("awardLimit must not be greater than 10,000".to_string());
+                return Err("findingsLimit must not be greater than 10,000".to_string());
             }
 
             Ok(*n)
@@ -315,7 +315,7 @@ pub fn init_settings(cake: &mut LayerCake) -> Settings {
         extra_tsc_flags,
         apply_tsc_project_flag,
         max_nodes,
-        award_limit,
+        findings_limit,
         analytics_consent,
     }
 }

@@ -4,31 +4,30 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Link,
-  MenuItem,
-  Select,
-  type SelectChangeEvent,
   Stack,
-  Tabs,
   Typography,
-  useMediaQuery,
-  useTheme,
 } from "@mui/material";
-import { InlineCode, panelBackground } from "@typeslayer/common";
-import { typeRelationInfo } from "@typeslayer/validate";
-import { useCallback, useState } from "react";
+import { InlineCode } from "@typeslayer/common";
 import {
-  type LinksToType,
+  type ResolvedType,
+  type TypeId,
+  typeRelationInfo,
+} from "@typeslayer/validate";
+import { useMemo } from "react";
+import {
   useGetLinksToTypeId,
   useGetResolvedTypeById,
   useGetTracesRelatedToTypeId,
 } from "../hooks/tauri-hooks";
-import type { LinkKind } from "../types/type-graph";
+import { type LinkKind, relationWords } from "../types/type-graph";
 import { CenterLoader } from "./center-loader";
 import { Code } from "./code";
-import { ShowMoreChildren } from "./show-more-children";
-import { VerticalTab } from "./tab-label";
+import { PageLink } from "./page";
+import { TypeList, type TypeListEntry } from "./type-list";
 import { getHumanReadableName, TypeSummary } from "./type-summary";
+
+/** Longer ones scroll on their own, so that you can still get to the next one */
+const MAX_LIST_HEIGHT = 460;
 
 const LastDitchEffort = ({ typeId }: { typeId: number }) => {
   const { data: events, isLoading } = useGetTracesRelatedToTypeId({ typeId });
@@ -37,40 +36,26 @@ const LastDitchEffort = ({ typeId }: { typeId: number }) => {
     return <CenterLoader />;
   }
 
-  if (events?.length === 0) {
+  if (!events || events.length === 0) {
     return (
-      <Stack
-        sx={{
-          gap: 1,
-        }}
-      >
+      <Stack sx={{ gap: 1 }}>
         <Typography color="textSecondary">
           no other types reference <InlineCode>{typeId}</InlineCode>
         </Typography>
-        <Typography
-          color="textDisabled"
-          sx={{
-            maxWidth: "610px",
-          }}
-        >
+        <Typography color="textSecondary" variant="body2">
           that means that there are no other types that have relations pointing
-          to this type. this type may still have types it points to (which
-          you'll see on the panel to the left). TypeSlayer also went ahead and
-          searched all trace events for references to this type and didn't find
-          anything. it's pretty common - basically this is a type that was
-          either a top level export or was never used by anything else in your
-          program (or both).
+          to this type. this type may still have types it points to. TypeSlayer
+          also went ahead and searched all trace events for references to this
+          type and didn't find anything. it's pretty common - basically this is
+          a type that was either a top level export or was never used by
+          anything else in your program (or both).
         </Typography>
       </Stack>
     );
   }
 
   return (
-    <Stack
-      sx={{
-        gap: 1,
-      }}
-    >
+    <Stack sx={{ gap: 1 }}>
       <Typography color="textSecondary">
         no types found with relations to <InlineCode>{typeId}</InlineCode>.
       </Typography>
@@ -83,7 +68,13 @@ const LastDitchEffort = ({ typeId }: { typeId: number }) => {
         what you should do next is take the timestamp (the{" "}
         <InlineCode>ts</InlineCode> field) of any of the events returned above,
         and look at that time in{" "}
-        <Link href="/perfetto">the Perfetto module</Link>.
+        <PageLink
+          to="/perfetto"
+          search={{ start: events[0].ts - 500, end: events[0].ts + 500 }}
+        >
+          Perfetto
+        </PageLink>
+        .
       </Typography>
       <Typography color="textSecondary">
         there, you'll see what other sorts of things TypeScript was doing at
@@ -93,131 +84,99 @@ const LastDitchEffort = ({ typeId }: { typeId: number }) => {
   );
 };
 
-function TargetsTabs({ linksToTypeId }: { linksToTypeId: LinksToType }) {
-  const [selectedTab, setSelectedTab] = useState<LinkKind | undefined>(
-    linksToTypeId[0][0],
-  );
-
-  const handleTabChange = useCallback((_event: unknown, value: LinkKind) => {
-    setSelectedTab(value);
-  }, []);
-
-  const handleSelectChange = useCallback(
-    (event: SelectChangeEvent<LinkKind>) => {
-      setSelectedTab(event?.target.value);
-    },
-    [],
-  );
-
-  const theme = useTheme();
-
-  const isSmallWidth = useMediaQuery(theme.breakpoints.down("lg"));
-
-  return (
+const RelationGroup = ({
+  title,
+  hint,
+  entries,
+}: {
+  title: string;
+  hint?: string;
+  entries: TypeListEntry[];
+}) => (
+  <Stack sx={{ gap: 0.5 }}>
     <Stack
-      sx={{
-        flexDirection: isSmallWidth ? "column" : "row",
-        backgroundColor: panelBackground,
-        border: 1,
-        borderColor: "divider",
-        p: 2,
-        spacing: 1,
-        flexShrink: 0,
-        overflowY: "hidden",
-        overflowX: "auto",
-      }}
+      direction="row"
+      title={hint}
+      sx={{ gap: 1, alignItems: "baseline", px: 1 }}
     >
-      {isSmallWidth ? (
-        <Select
-          value={selectedTab}
-          onChange={handleSelectChange}
-          sx={{ flexShrink: 0, mb: 2 }}
-          variant="outlined"
-        >
-          {linksToTypeId.map(([kind, nodes]) => (
-            <MenuItem key={kind} value={kind}>
-              <Stack>
-                <Typography
-                  sx={selectedTab === kind ? { fontWeight: "bold" } : {}}
-                >
-                  {typeRelationInfo[kind].target.title}
-                </Typography>
-                <Typography
-                  sx={{
-                    color: "secondary.main",
-                    fontWeight: "bold",
-                  }}
-                >
-                  {nodes.length.toLocaleString()}
-                </Typography>
-              </Stack>
-            </MenuItem>
-          ))}
-        </Select>
-      ) : (
-        <Tabs
-          onChange={handleTabChange}
-          value={selectedTab}
-          orientation="vertical"
-          sx={{ mr: 3, flexShrink: 0 }}
-        >
-          {linksToTypeId.map(([kind, nodes]) => (
-            <VerticalTab
-              key={kind}
-              label={typeRelationInfo[kind].target.title}
-              count={nodes.length}
-              value={kind}
-            />
-          ))}
-        </Tabs>
-      )}
-      <Stack sx={{ width: "100%" }}>
-        <ShowMoreChildren incrementsOf={50}>
-          {linksToTypeId
-            .filter(([kind]) => kind === selectedTab)
-            .flatMap(([, nodes]) => nodes)
-            .map(([id, name], index) => {
-              return (
-                <Stack
-                  key={`${id}-${index}`}
-                  sx={{ gap: 1, flexDirection: "row" }}
-                >
-                  <TypeSummary
-                    typeId={id}
-                    flags={[]}
-                    name={name}
-                    key={`${id}-${index}`}
-                    showFlags={false}
-                  />
-                </Stack>
-              );
-            })}
-        </ShowMoreChildren>
-      </Stack>
+      <Typography sx={{ fontWeight: 600 }}>{title}</Typography>
+      <Typography color="textSecondary">
+        {entries.length.toLocaleString()}
+      </Typography>
     </Stack>
+    <TypeList entries={entries} maxHeight={MAX_LIST_HEIGHT} />
+  </Stack>
+);
+
+/** Every type that this one is a part of, by the kind of relation */
+export const UsedBy = ({ typeId }: { typeId: TypeId }) => {
+  const { data: links, isLoading } = useGetLinksToTypeId(typeId);
+  const groups = useMemo(
+    () =>
+      links?.map(([kind, types]) => ({
+        kind,
+        entries: types.map(([id]) => ({ id })),
+      })),
+    [links],
   );
-}
-
-export const TypeRelationsContent = ({ typeId }: { typeId: number }) => {
-  const { data: linksToTypeId, isLoading } = useGetLinksToTypeId(typeId);
-
-  if (typeId <= 0) {
-    return null;
-  }
 
   if (isLoading) {
     return <CenterLoader />;
   }
-
-  if (!linksToTypeId) {
+  if (!groups) {
     return null;
   }
-
-  if (linksToTypeId.length === 0) {
+  if (groups.length === 0) {
     return <LastDitchEffort typeId={typeId} />;
   }
+  return (
+    <Stack sx={{ gap: 2.5 }}>
+      {groups.map(({ kind, entries }) => (
+        <RelationGroup
+          key={kind}
+          title={relationWords[kind].usedBy.replaceAll("`", "")}
+          hint={`${typeRelationInfo[kind].target.title} (${kind})`}
+          entries={entries}
+        />
+      ))}
+    </Stack>
+  );
+};
 
-  return <TargetsTabs linksToTypeId={linksToTypeId} key={typeId} />;
+export const madeOf = (type: ResolvedType) =>
+  (Object.keys(relationWords) as LinkKind[]).flatMap(kind => {
+    const value = type[kind as keyof ResolvedType];
+    const ids = (Array.isArray(value) ? value : [value]).filter(
+      (id): id is TypeId => typeof id === "number" && id !== type.id && id > 0,
+    );
+    return ids.length > 0 ? [{ kind, ids }] : [];
+  });
+
+/** Every type that this one points to. The same one is listed as often as it's in there. */
+export const MadeOf = ({ typeId }: { typeId: TypeId }) => {
+  const { data: type } = useGetResolvedTypeById(typeId);
+  const groups = useMemo(() => (type ? madeOf(type) : []), [type]);
+
+  if (!type) {
+    return null;
+  }
+  if (groups.length === 0) {
+    return (
+      <Typography color="textSecondary">it doesn't point to others</Typography>
+    );
+  }
+  return (
+    <Stack sx={{ gap: 2.5 }}>
+      {groups.map(({ kind, ids }) => (
+        <RelationGroup
+          key={kind}
+          title={relationWords[kind].madeOf}
+          hint={`${typeRelationInfo[kind].source.title} (${kind})`}
+          entries={ids.map(id => ({ id }))}
+        />
+      ))}
+    </Stack>
+  );
 };
 
 export const TypeRelationsDialog = ({
@@ -245,10 +204,14 @@ export const TypeRelationsDialog = ({
           suppressActions
         />
       </DialogTitle>
-      <DialogContent sx={{ m: 0, py: 0 }}>
-        <TypeRelationsContent typeId={resolvedType.id} />
+      <DialogContent>
+        <Stack sx={{ gap: 3 }}>
+          <Typography variant="h5">used by</Typography>
+          <UsedBy typeId={resolvedType.id} />
+          <Typography variant="h5">made of</Typography>
+          <MadeOf typeId={resolvedType.id} />
+        </Stack>
       </DialogContent>
-
       <DialogActions>
         <Button onClick={onClose}>close</Button>
       </DialogActions>

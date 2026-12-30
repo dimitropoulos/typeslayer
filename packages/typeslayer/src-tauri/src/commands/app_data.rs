@@ -258,7 +258,7 @@ pub struct NodeAndLinkStats {
     pub path_map: IndexMap<TypeId, String>,
 }
 
-/// this command is for building the award winners page more efficiently (don't want to send the full stats)
+/// this command is for building the findings page more efficiently (don't want to send the full stats)
 #[tauri::command]
 pub async fn get_type_graph_limited_node_and_link_stats(
     state: State<'_, &Mutex<AppData>>,
@@ -270,10 +270,10 @@ pub async fn get_type_graph_limited_node_and_link_stats(
         .as_ref()
         .ok_or_else(|| "type graph unavailable".to_string())?;
 
-    let award_limit = app_data.settings.award_limit;
+    let findings_limit = app_data.settings.findings_limit;
 
     // go through type_graph.node_data_by_kind and type_graph.link_kind_data_by_kind
-    // and limit to the first `award_limit` entries for each kind
+    // and limit to the first `findings_limit` entries for each kind
     let limited_node_stats = type_graph
         .node_data_by_kind
         .clone()
@@ -282,7 +282,7 @@ pub async fn get_type_graph_limited_node_and_link_stats(
             kind_data.nodes = kind_data
                 .nodes
                 .into_iter()
-                .take(award_limit as usize)
+                .take(findings_limit as usize)
                 .collect();
             (kind, kind_data)
         })
@@ -296,7 +296,7 @@ pub async fn get_type_graph_limited_node_and_link_stats(
                 .by_target
                 .target_to_sources
                 .into_iter()
-                .take(award_limit as usize)
+                .take(findings_limit as usize)
                 .collect();
             (kind, kind_data)
         })

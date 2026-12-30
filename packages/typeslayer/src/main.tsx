@@ -4,13 +4,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ReactDOM from "react-dom/client";
 import { AppRouterProvider } from "./routes";
 
-import "@fontsource/roboto/300.css";
-import "@fontsource/roboto/400.css";
-import "@fontsource/roboto/500.css";
-import "@fontsource/roboto/700.css";
+import "@typeslayer/common/fonts.css";
 import { ThemeProvider } from "@mui/material";
 import { muiTheme } from "@typeslayer/common";
-import { LogoFadeProvider } from "./contexts/logo-fade-context";
+import { RunProvider } from "./contexts/run-context";
 import { ToastProvider } from "./contexts/toast-context";
 
 const queryClient = new QueryClient({
@@ -42,9 +39,9 @@ ReactDOM.createRoot(root).render(
     <ThemeProvider theme={muiTheme}>
       <ToastProvider>
         <CssBaseline />
-        <LogoFadeProvider>
+        <RunProvider>
           <AppRouterProvider />
-        </LogoFadeProvider>
+        </RunProvider>
       </ToastProvider>
     </ThemeProvider>
     {/* <ReactQueryDevtools initialIsOpen={false} /> */}

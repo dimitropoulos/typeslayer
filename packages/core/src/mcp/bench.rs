@@ -1,6 +1,6 @@
 //! Runs the compiler, and makes sense of what comes out
 
-use super::{awards::Awards, insights::Insights, projects::Project, query::Database, setup};
+use super::{findings::Findings, insights::Insights, projects::Project, query::Database, setup};
 use crate::{
     analytics::{
         TypeSlayerEvent,
@@ -100,7 +100,7 @@ pub struct Run {
     /// Files of the project that were changed while it was going on. It can have seen both versions of them.
     pub changed_files: Vec<String>,
     /// These take a while to make, and they aren't always needed
-    pub awards: OnceLock<Result<Awards, String>>,
+    pub findings: OnceLock<Result<Findings, String>>,
     pub database: OnceLock<Result<Database, String>>,
 }
 
@@ -235,7 +235,7 @@ impl Benchmark<'_> {
             outputs_dir: self.outputs_dir,
             finished: SystemTime::now(),
             changed_files,
-            awards: OnceLock::new(),
+            findings: OnceLock::new(),
             database: OnceLock::new(),
         })
     }

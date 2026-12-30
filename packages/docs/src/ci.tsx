@@ -230,7 +230,7 @@ export const CiLimits = () => (
   <Stack sx={{ gap: 2 }}>
     <Typography>
       these are the limits of the compiler, and what it tells you when it hits
-      one. Award Winners has what your project hits, under Type-Level Limits.
+      one. Findings has what your project hits, under Type-Level Limits.
     </Typography>
     {limits.map(({ name, message, isNormal }) => (
       <Box key={name}>

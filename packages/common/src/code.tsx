@@ -3,7 +3,7 @@ import Done from "@mui/icons-material/Done";
 import { Box, type BoxProps, IconButton, Tooltip } from "@mui/material";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { type CodeError, type CodeLanguage, highlight } from "./highlight";
-import { panelBackground } from "./mui-theme";
+import { codeStyles, panelBackground } from "./mui-theme";
 
 /** Like an editor, and like the code on typescriptlang.org */
 const errorStyles = {
@@ -196,7 +196,7 @@ export const Code = ({
             display: "flex",
             gap: 1,
             alignItems: "center",
-            fontFamily: "monospace",
+            ...codeStyles,
             fontSize: "0.85rem",
             fontWeight: "bold",
           }}

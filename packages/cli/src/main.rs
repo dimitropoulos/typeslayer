@@ -29,7 +29,7 @@ use typeslayer_core::{
     bug_report::{downloads_dir, filename},
     feedback::{Outcome, SUPPORT_EMAIL, address},
     mcp::{
-        app::Page, awards, feedback::FeedbackParameters, guides::Topic, projects, query, report,
+        app::Page, feedback::FeedbackParameters, findings, guides::Topic, projects, query, report,
         session::Session, stop_signal, tool_definitions, treemap,
     },
     utils::get_typeslayer_base_data_dir,
@@ -38,7 +38,7 @@ use wording::for_command_line;
 
 /// Find out why type checking a TypeScript project is slow, and see if a change made it better.
 ///
-/// Start with `benchmark`. After that, `inspect`, `awards`, `treemap`, `query` and `open` are about the last benchmark in
+/// Start with `benchmark`. After that, `inspect`, `findings`, `treemap`, `query` and `open` are about the last benchmark in
 /// this repository.
 #[derive(Parser)]
 #[command(name = "typeslayer-cli", version)]
@@ -90,8 +90,9 @@ enum Command {
         target: String,
     },
     /// See which types are the largest and the most used
-    Awards {
-        /// Show everyone in this category, and not only the winner of each
+    #[command(alias = "awards")]
+    Findings {
+        /// Show everyone in this category, and not only the first of each
         category: Option<String>,
         /// Leave out what's from dependencies and from TypeScript itself
         #[arg(long, requires = "category")]
@@ -123,7 +124,7 @@ enum Command {
     },
     /// Open the last benchmark in the TypeSlayer app
     Open {
-        #[arg(value_parser = named::<Page>(&["type-graph", "treemap", "award-winners", "search", "speedscope", "perfetto"]))]
+        #[arg(value_parser = named::<Page>(&["type-graph", "treemap", "findings", "search", "speedscope", "perfetto"]))]
         page: Option<Page>,
         /// The id of a type, for `type-graph` or `search`
         #[arg(long)]
@@ -344,7 +345,7 @@ async fn run(command: Command) -> Result<ExitCode, String> {
             let found = report::inspect(&run, &target, &session.paths())?;
             print(&for_command_line(&found))?;
         }
-        Command::Awards {
+        Command::Findings {
             category,
             own_code_only,
             limit,
@@ -352,7 +353,7 @@ async fn run(command: Command) -> Result<ExitCode, String> {
         } => {
             let session = open_session().await?;
             let run = session.latest().await?;
-            let found = awards::awards(
+            let found = findings::findings(
                 &run,
                 category.as_deref(),
                 own_code_only,

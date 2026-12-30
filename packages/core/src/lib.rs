@@ -2,6 +2,7 @@ pub mod analytics;
 pub mod analyze_trace;
 pub mod app_data;
 pub mod bug_report;
+pub mod build_info;
 pub mod feedback;
 pub mod generate;
 pub mod layercake;

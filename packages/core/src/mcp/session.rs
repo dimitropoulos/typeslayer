@@ -212,7 +212,7 @@ impl Session {
                 outputs_dir,
                 finished: saved.finished,
                 changed_files: saved.changed_files,
-                awards: OnceLock::new(),
+                findings: OnceLock::new(),
                 database: OnceLock::new(),
             })
         })

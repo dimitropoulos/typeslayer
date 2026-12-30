@@ -3,8 +3,8 @@
 //! That's also how Perfetto does it, which is the closest thing to a standard for traces like these. It's SQLite as well.
 
 use super::{
-    awards::kind_of,
     bench::Run,
+    findings::kind_of,
     report::{Paths, count, is_standard_library, package_of},
     slices,
 };

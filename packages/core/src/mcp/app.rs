@@ -28,7 +28,7 @@ pub enum Page {
     TypeGraph,
     /// How long every file took
     Treemap,
-    AwardWinners,
+    Findings,
     /// Everything about one type
     Search,
     /// The trace as a flame graph
@@ -43,7 +43,7 @@ impl Page {
         let path = match self {
             Self::TypeGraph => "type-graph",
             Self::Treemap => "treemap",
-            Self::AwardWinners => "award-winners",
+            Self::Findings => "findings",
             Self::Search => "search",
             Self::Speedscope => "speedscope",
             Self::Perfetto => "perfetto",
@@ -137,7 +137,7 @@ mod tests {
         for page in [
             Page::TypeGraph,
             Page::Treemap,
-            Page::AwardWinners,
+            Page::Findings,
             Page::Search,
             Page::Speedscope,
             Page::Perfetto,

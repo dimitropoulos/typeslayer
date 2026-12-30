@@ -560,7 +560,7 @@ npm install --save-dev @vue/content-mapper@alpha`}
     title: "this is a lot. where do I start?",
     name: "where to look first",
     summary:
-      "five steps to find out if your types are slow at all, and then which ones do it: treemap, Perfetto, awards, and the manual.",
+      "five steps to find out if your types are slow at all, and then which ones do it: treemap, Perfetto, findings, and the manual.",
     body: (
       <Stack
         sx={{
@@ -676,11 +676,10 @@ npm install --save-dev @vue/content-mapper@alpha`}
             }}
           >
             <Heading
-              id="award-winners"
+              id="findings"
               title={
                 <>
-                  are there any{" "}
-                  <AppLink to="/award-winners">Award Winners</AppLink> that
+                  are there any <AppLink to="/findings">Findings</AppLink> that
                   stand out?
                 </>
               }

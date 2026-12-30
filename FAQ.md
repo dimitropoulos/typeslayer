@@ -17,7 +17,7 @@
   - [1. is there _actually_ a problem?](#1-is-there-actually-a-problem)
   - [2. is there an outlier in the Treemap?](#2-is-there-an-outlier-in-the-treemap)
   - [3. does anything look weird in Perfetto?](#3-does-anything-look-weird-in-perfetto)
-  - [4. are there any Award Winners that stand out?](#4-are-there-any-award-winners-that-stand-out)
+  - [4. are there any Findings that stand out?](#4-are-there-any-findings-that-stand-out)
   - [5. sometimes, you still gotta RTFM](#5-sometimes-you-still-gotta-rtfm)
 - [can I pay you to help me? 💸](#can-i-pay-you-to-help-me-)
 - [but I refuse to run postinstall scripts..](#but-i-refuse-to-run-postinstall-scripts)
@@ -247,7 +247,7 @@ good to know:
 
 - it needs TypeScript 7.1 or later in your project. if you have tools that aren't ready for that (like typescript-eslint), you can [install it next to 6](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) as `@typescript/native` and TypeSlayer finds it there. if something else about your project is in the way, your agent gets told what it is and how to fix it.
 - it doesn't matter if your project has type errors. the agent also gets to see it when a "fix" adds new ones.
-- it can see what the app shows: every category of the award winners, the treemap, and the types themselves. it can also query the trace in SQL, like [Perfetto](https://perfetto.dev/docs/analysis/trace-processor) does.
+- it can see what the app shows: every category of the findings, the treemap, and the types themselves. it can also query the trace in SQL, like [Perfetto](https://perfetto.dev/docs/analysis/trace-processor) does.
 - it can open the app for you, right at what you want to see. in the type graph you can zoom in and click around.
 - it teaches your agent how to do this well: how to read types and traces, and which fixes were measured to help. clients that support [skills over MCP](https://modelcontextprotocol.io/seps/2640-skills-extension) get it as the skill `type-performance`, and the others with the tool `guide`. it's also [in the repo](./skills/type-performance/SKILL.md), if you want to read it or install it yourself.
 - it can make a [bug report](#whats-in-a-bug-report), and it can send me feedback. it shows you what it wants to send, and only sends that if you say yes.
@@ -277,7 +277,7 @@ yes, flamegraphs (which is the name of the graph Perfetto shows) can be intimida
 
 once you've found a type (it'll show up in `args` under `sourceId` or `targetId`) you can start to investigate by taking that type id number and dropping it into the Search module.
 
-### 4. are there any Award Winners that stand out?
+### 4. are there any Findings that stand out?
 
 what does "stand out" mean? don't ask yourself "how big is a union that's _too big_" ask yourself "is there a union that's considerably larger than all the rest". that kind of logic goes for all the type metrics and type relation metrics. that's why they all have little red bars underneath - to show you _relative scale_ to other items in that list.
 

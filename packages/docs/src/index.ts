@@ -1,5 +1,5 @@
 import { mcp, mcpToolsDoc, mcpTroubleshooting } from "./agents";
-import { awards } from "./awards";
+import { findings } from "./findings";
 import { ci, ciGitHub, ciGitLab, ciPackageJson } from "./ci";
 import { analyzeTrace, cli } from "./cli";
 import type { Doc, DocGroup } from "./doc";
@@ -22,7 +22,7 @@ const aboutTheApp = ["type-graph-moving", "anonymous"];
 export const docGroups: DocGroup[] = [
   { title: "start", docs: [start, ...first.map(question)] },
   { title: "types", docs: [slowTypes, howToFix, limits] },
-  { title: "the app", docs: [theApp, awards, ...aboutTheApp.map(question)] },
+  { title: "the app", docs: [theApp, findings, ...aboutTheApp.map(question)] },
   { title: "agents", docs: [mcp, mcpToolsDoc, mcpTroubleshooting] },
   { title: "CI", docs: [ci, ciGitHub, ciGitLab, ciPackageJson] },
   { title: "command line", docs: [cli, analyzeTrace] },
@@ -37,12 +37,23 @@ export const docGroups: DocGroup[] = [
 export const docs: Doc[] = docGroups.flatMap(({ docs }) => docs);
 
 export { About, DISCORD, DimitropoulosAvatar } from "./about";
-export { FeedbackFields, useFeedbackFields } from "./feedback-fields";
+export {
+  FeedbackFields,
+  MissingFeedback,
+  useFeedbackFields,
+} from "./feedback-fields";
 export { GitHubComment } from "./github-comment";
 export { AgentLogo } from "./agent-logos";
-export { agents, McpSetup, McpToolList, McpTroubleshooting } from "./agents";
+export {
+  AgentPicker,
+  agents,
+  askForIt,
+  McpSetup,
+  McpToolList,
+  McpTroubleshooting,
+} from "./agents";
 export type { ToolDefinition } from "./agents";
-export { awardReasons } from "./awards";
+export { findingReasons } from "./findings";
 export {
   CiGitHub,
   CiGitLab,

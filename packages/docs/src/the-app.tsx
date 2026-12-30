@@ -16,8 +16,8 @@ const pages: { title: string; path: string; what: string }[] = [
     what: "shows what a type is made of and where it's declared. you find it by its id, the number that the compiler gave it.",
   },
   {
-    title: "Award Winners",
-    path: "/award-winners",
+    title: "Findings",
+    path: "/findings",
     what: "the largest types, the ones that are used the most, the slowest code, and every limit that the compiler hit.",
   },
   {
@@ -57,7 +57,7 @@ export const theApp: Doc = {
   title: "what's in the app",
   name: "what's in the app",
   summary:
-    "the type graph, the treemap, the timeline and the award winners: what every page of TypeSlayer shows you.",
+    "the type graph, the treemap, the timeline and the findings: what every page of TypeSlayer shows you.",
   body: (
     <Text>
       <Typography>

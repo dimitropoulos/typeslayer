@@ -23,7 +23,7 @@ After that, these are about the last benchmark:
 | Command                             | What it shows                                                       |
 | ----------------------------------- | ------------------------------------------------------------------- |
 | `inspect <file, file:line or type>` | Everything about one thing                                          |
-| `awards [category]`                 | The largest types, and the ones that are used the most              |
+| `findings [category]`               | The largest types, and the ones that are used the most              |
 | `treemap [directory]`               | How long every directory and file took                              |
 | `query <sql>`                       | Anything else about the trace and the types, in SQL                 |
 | `open [page]`                       | The type graph, the treemap and the rest, in the TypeSlayer app     |

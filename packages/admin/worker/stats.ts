@@ -17,6 +17,7 @@ import {
   type Usage,
 } from "../shared/api";
 import type { Env } from "./env";
+import { TOOL } from "./events";
 import {
   classifyTraceFailure,
   countFailures,
@@ -235,7 +236,7 @@ const mcp = async (context: Context): Promise<McpStats> => {
         context,
         "mcp_tool_call_success",
         `SELECT session_id AS sessionId,
-           data ->> '$.tool' AS label,
+           ${TOOL} AS label,
            data ->> '$.duration' AS duration,
            data ->> '$.benchmark.checkTime' AS checkTime,
            data ->> '$.benchmark.baselineCheckTime' AS baseline
@@ -244,7 +245,7 @@ const mcp = async (context: Context): Promise<McpStats> => {
       query<{ id: number; label: string | null; reason: string | null }>(
         context,
         "mcp_tool_call_fail",
-        `SELECT id, data ->> '$.tool' AS label, data ->> '$.reason' AS reason
+        `SELECT id, ${TOOL} AS label, data ->> '$.reason' AS reason
          ${EVENTS} ORDER BY timestamp DESC, id DESC`,
       ),
       env.DB.prepare(

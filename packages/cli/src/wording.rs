@@ -22,7 +22,7 @@ pub fn for_command_line(text: &str) -> String {
     static CALL: OnceLock<Regex> = OnceLock::new();
     let call = CALL.get_or_init(|| {
         Regex::new(
-            r"\b([Cc])all (`(?:benchmark|inspect|awards|treemap|query|guide|find-projects|open|bug-report|feedback)`)",
+            r"\b([Cc])all (`(?:benchmark|inspect|findings|treemap|query|guide|find-projects|open|bug-report|feedback)`)",
         )
         .unwrap()
     });

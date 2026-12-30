@@ -197,7 +197,7 @@ pub enum NodeStatKind {
     AliasTypeArguments,
 }
 
-/// this exists to summarize the info so we can use it in awards
+/// this exists to summarize the info so we can use it in the findings
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphStatNode {

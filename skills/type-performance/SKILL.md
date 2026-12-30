@@ -34,7 +34,7 @@ Never trade correctness for speed without asking: no `any`, no `@ts-ignore`, no 
 | Is it slow, and where? Did my change help?           | `benchmark`                                   |
 | Which project of this monorepo?                      | `find_projects` with `measure: true`          |
 | What about this file, this line, this type?          | `inspect`                                     |
-| What's the largest, the most used, the most unusual? | `awards`                                      |
+| What's the largest, the most used, the most unusual? | `findings`                                    |
 | Which part of the project does the time go to?       | `treemap`                                     |
 | Anything else                                        | `query`, see [Queries](references/queries.md) |
 | The user wants to see it for themselves              | `open_in_app`                                 |

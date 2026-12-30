@@ -1,43 +1,28 @@
-import { CircularProgress, Stack } from "@mui/material";
-import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
-import { useAllTaskProgress } from "../../hooks/tauri-hooks";
-import { Step0Prerequisites } from "./step-0-prerequisites";
-import { Step1PackageJson } from "./step-1-packagejson";
-import { Step2Tsconfig } from "./step-2-tsconfig";
-import { Step3Diagnostics } from "./step-3-diagnostics";
+import { useLocation } from "@tanstack/react-router";
+import { useRun } from "../../contexts/run-context";
+import { DonePage } from "./done";
+import { FailedPage } from "./failed";
+import { useHasOutputs } from "../findings/use-findings";
+import { RunningPage } from "./running";
+import { SetupPage } from "./setup";
 
-export function Start() {
-  return (
-    <Box
-      sx={{
-        px: 4,
-        overflowY: "auto",
-        maxHeight: "100%",
-        gap: 2,
-        pb: 4,
-        mt: 4,
-        position: "relative",
-        minHeight: "100vh",
-      }}
-    >
-      <Stack sx={{ gap: 3, mb: 4 }}>
-        <Typography variant="h2">Start</Typography>
-        <Step0Prerequisites />
-        <Step1PackageJson />
-        <Step2Tsconfig />
-        <Step3Diagnostics />
-      </Stack>
-    </Box>
-  );
-}
+/** Whatever there is to do now. `/start/select-code` is always for choosing what to run. */
+export const Start = () => {
+  const { pathname } = useLocation();
+  const { startedAt, failure } = useRun();
+  const { hasOutputs, isLoading } = useHasOutputs();
 
-export const StartProgress = () => {
-  const taskProgress = useAllTaskProgress();
-
-  if (!taskProgress || taskProgress.length === 0) {
+  if (startedAt !== null) {
+    return <RunningPage startedAt={startedAt} />;
+  }
+  if (pathname === "/start/select-code") {
+    return <SetupPage />;
+  }
+  if (failure) {
+    return <FailedPage failure={failure} />;
+  }
+  if (isLoading) {
     return null;
   }
-
-  return <CircularProgress enableTrackSlot size={20} />;
+  return hasOutputs ? <DonePage /> : <SetupPage />;
 };

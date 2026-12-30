@@ -14,13 +14,17 @@ import { HttpError } from "./http";
 
 const PAGE_SIZE = 50;
 
+/** `findings` was called `awards` until version 0.3.0 */
+export const TOOL =
+  "iif(data ->> '$.tool' = 'awards', 'findings', data ->> '$.tool')";
+
 export const getCounts = async (env: Env): Promise<EventCounts> => {
   const [events, calls] = await Promise.all([
     env.DB.prepare(
       "SELECT name, COUNT(*) AS count FROM events GROUP BY name",
     ).all<{ name: string; count: number }>(),
     env.DB.prepare(
-      `SELECT data ->> '$.tool' AS tool,
+      `SELECT ${TOOL} AS tool,
          sum(name = 'mcp_tool_call_success') AS success,
          sum(name = 'mcp_tool_call_fail') AS fail
        FROM events WHERE name IN ('mcp_tool_call_success', 'mcp_tool_call_fail')
@@ -57,7 +61,7 @@ export const listEvents = async (
   const params: (string | number)[] = [name];
 
   if (tool !== null) {
-    where.push("data ->> '$.tool' = ?");
+    where.push(`${TOOL} = ?`);
     params.push(tool);
   }
   if (before !== null) {
@@ -73,7 +77,7 @@ export const listEvents = async (
     where.push(`instr(lower(
       id || ' ' || session_id || ' ' || coalesce(platform, '') || ' v' || coalesce(version, '') || ' ' ||
       coalesce(mode, '') || ' ' || coalesce(data ->> '$.projectRoot', '') || ' ' ||
-      coalesce(data ->> '$.packageManager', '') || ' ' || coalesce(data ->> '$.tool', '') || ' ' ||
+      coalesce(data ->> '$.packageManager', '') || ' ' || coalesce(${TOOL}, '') || ' ' ||
       coalesce(data ->> '$.client.name', '')
     ), ?) > 0`);
     params.push(text);
@@ -82,7 +86,7 @@ export const listEvents = async (
   const { results } = await env.DB.prepare(
     `SELECT id, name, session_id AS sessionId, timestamp, version, platform, mode,
        data ->> '$.packageManager' AS packageManager,
-       data ->> '$.tool' AS tool,
+       ${TOOL} AS tool,
        -- not every kind has it, but another one from the same session does
        coalesce(data ->> '$.projectRoot', (
          SELECT others.data ->> '$.projectRoot' FROM events AS others
@@ -135,7 +139,7 @@ export const getEvent = async (
   }
 
   const { results: session } = await env.DB.prepare(
-    "SELECT id, name, timestamp, data ->> '$.tool' AS tool FROM events WHERE session_id = ? ORDER BY timestamp, id LIMIT 100",
+    `SELECT id, name, timestamp, ${TOOL} AS tool FROM events WHERE session_id = ? ORDER BY timestamp, id LIMIT 100`,
   )
     .bind(event.sessionId)
     .all<EventDetail["session"][number]>();

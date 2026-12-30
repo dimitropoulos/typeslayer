@@ -1,7 +1,7 @@
 import { Box, Stack, Tab, Tabs, Typography } from "@mui/material";
-import { InlineCode, muiTheme } from "@typeslayer/common";
+import { codeStyles, InlineCode, muiTheme } from "@typeslayer/common";
 import { useEffect, useRef, useState } from "react";
-import awards from "../assets/awards.webp";
+import findings from "../assets/findings.webp";
 import graphMp4 from "../assets/graph.mp4";
 import graphWebm from "../assets/graph.webm";
 import graph from "../assets/graph.webp";
@@ -36,9 +36,9 @@ const views: (Picture & { label: string; text: string })[] = [
     text: "how long every file took. if one rectangle is much larger than the others, you know where to go first.",
   },
   {
-    label: "Award Winners",
-    src: awards,
-    alt: "the award winners, with a list of the largest unions",
+    label: "Findings",
+    src: findings,
+    alt: "the findings, with a list of the largest unions",
     text: "the largest union, the most instantiated type, the slowest code, and every limit that the compiler hit without telling you.",
   },
   {
@@ -141,7 +141,7 @@ export const App = () => {
               <Box
                 sx={{
                   p: "3%",
-                  fontFamily: "monospace",
+                  ...codeStyles,
                   fontSize: { xs: "1rem", md: "1.6rem" },
                 }}
               >

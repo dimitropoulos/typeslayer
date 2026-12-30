@@ -1,7 +1,7 @@
 import { Footer, Header } from "./layout";
 import { Agents } from "./sections/agents";
 import { App } from "./sections/app";
-import { Awards } from "./sections/awards";
+import { Findings } from "./sections/findings";
 import { BlackBox } from "./sections/black-box";
 import { Ci } from "./sections/ci";
 import { Cli } from "./sections/cli";
@@ -19,7 +19,7 @@ export const Landing = () => (
       <BlackBox />
       <Ci />
       <Cli />
-      <Awards />
+      <Findings />
       <Why />
       <End />
     </main>

@@ -25,7 +25,7 @@ If finding and reading files takes the most time, then changing types won't help
 
 ## The limits
 
-A name that ends with `_DepthLimit` means that the compiler gave up on something. There isn't always an error, so the result can be a type that's silently wrong or too wide. These are worth fixing even if nothing is slow, except for `recursiveTypeRelatedTo_DepthLimit`: every project with recursive types has that, for example through Zod. `awards` lists all of them.
+A name that ends with `_DepthLimit` means that the compiler gave up on something. There isn't always an error, so the result can be a type that's silently wrong or too wide. These are worth fixing even if nothing is slow, except for `recursiveTypeRelatedTo_DepthLimit`: every project with recursive types has that, for example through Zod. `findings` lists all of them.
 
 | `name`                                          | What happened                                                                                                                                  |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |

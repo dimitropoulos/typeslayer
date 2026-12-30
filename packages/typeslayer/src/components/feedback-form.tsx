@@ -1,5 +1,6 @@
 import {
   Alert,
+  Box,
   Button,
   Checkbox,
   DialogActions,
@@ -8,7 +9,11 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { FeedbackFields, useFeedbackFields } from "@typeslayer/docs";
+import {
+  FeedbackFields,
+  MissingFeedback,
+  useFeedbackFields,
+} from "@typeslayer/docs";
 import { useState } from "react";
 import { useToast } from "../contexts/toast-context";
 import { type BugReportFile, useSendFeedback } from "../hooks/tauri-hooks";
@@ -31,7 +36,7 @@ export const FeedbackForm = ({
   const { showToast } = useToast();
   const { submit, isSubmitting, error } = useSendFeedback();
   const fields = useFeedbackFields();
-  const { feedback } = fields;
+  const { feedback, missing } = fields;
   const [attachBugReport, setAttachBugReport] = useState(attachByDefault);
 
   const send = async () => {
@@ -62,7 +67,7 @@ export const FeedbackForm = ({
     <>
       <DialogContent dividers>
         <Stack sx={{ gap: 2 }}>
-          <Typography>
+          <Typography color="textSecondary">
             tell me how it went! I read all of these, and they decide what I
             work on next.
           </Typography>
@@ -95,17 +100,18 @@ export const FeedbackForm = ({
             </>
           )}
 
-          <Alert severity="info">
-            <Typography variant="body2">
-              this gets sent to me when you click "send", along with your
-              version of TypeSlayer and your operating system. nothing else.
-            </Typography>
-          </Alert>
+          <Typography variant="body2" color="textSecondary">
+            this gets sent to me when you click "send", along with your version
+            of TypeSlayer and your operating system. nothing else.
+          </Typography>
 
           {error && <Alert severity="error">{error.toString()}</Alert>}
         </Stack>
       </DialogContent>
       <DialogActions>
+        <Box sx={{ mr: "auto" }}>
+          <MissingFeedback missing={missing} />
+        </Box>
         <Button onClick={onClose} disabled={isSubmitting}>
           cancel
         </Button>

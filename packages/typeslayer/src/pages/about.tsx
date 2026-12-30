@@ -1,32 +1,18 @@
-import { Box, Divider, Stack, Typography } from "@mui/material";
+import { Box, Divider, Typography } from "@mui/material";
+import { Headline } from "@typeslayer/common";
 import { About, UsefulLinks } from "@typeslayer/docs";
+import { Page } from "../components/page";
 
-export function AboutPage() {
-  return (
-    <Box sx={{ px: 4, py: 4, maxWidth: 960, margin: "0 auto" }}>
-      <Stack
-        sx={{
-          gap: 3,
-          overflow: "auto",
-        }}
-      >
-        <Box>
-          <Typography variant="h3">about TypeSlayer</Typography>
-          <Typography
-            variant="subtitle1"
-            sx={{
-              color: "text.secondary",
-            }}
-          >
-            who needs this stupid thing, anyway?
-          </Typography>
-        </Box>
-
-        <Divider />
-        <About />
-        <Divider />
-        <UsefulLinks showGithub />
-      </Stack>
+export const AboutPage = () => (
+  <Page width={960}>
+    <Box>
+      <Headline variant="h2">about TypeSlayer</Headline>
+      <Typography color="textSecondary" sx={{ mt: 1 }}>
+        who needs this stupid thing, anyway?
+      </Typography>
     </Box>
-  );
-}
+    <About />
+    <Divider />
+    <UsefulLinks showGithub />
+  </Page>
+);

@@ -1,5 +1,5 @@
 import { Box, ButtonBase, Stack, Typography } from "@mui/material";
-import { CopyButton } from "@typeslayer/common";
+import { codeStyles, CopyButton } from "@typeslayer/common";
 import { useEffect, useRef, useState } from "react";
 import {
   lastStep,
@@ -173,7 +173,7 @@ export const Terminal = ({
                 component="code"
                 variant="body2"
                 color="textSecondary"
-                sx={{ fontFamily: "monospace" }}
+                sx={{ ...codeStyles }}
               >
                 {command.replace("npx @typeslayer/cli ", "")}
               </Typography>
@@ -204,7 +204,7 @@ export const Terminal = ({
             borderBottom: 1,
             borderColor: "divider",
             backgroundColor: "background.paper",
-            fontFamily: "monospace",
+            ...codeStyles,
             fontWeight: "bold",
           }}
         >

@@ -88,6 +88,10 @@ pub struct DepthLimit {
 pub struct Names(HashMap<(String, usize), String>);
 
 impl Names {
+    pub fn new(types: &TypesJsonSchema) -> Self {
+        find_declarations(types).1
+    }
+
     pub fn at(&self, path: &str, line: usize) -> Option<&str> {
         self.0.get(&(path.to_string(), line)).map(String::as_str)
     }

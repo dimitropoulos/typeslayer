@@ -3,8 +3,8 @@ mod http_server;
 
 // so that everything in here can find them as `crate::…`
 use typeslayer_core::{
-    analytics, analyze_trace, bug_report, feedback, generate, layercake, mcp, process_controller,
-    treemap, type_graph, validate,
+    analytics, analyze_trace, bug_report, build_info, feedback, generate, layercake, mcp,
+    process_controller, source_files, treemap, type_graph, validate,
 };
 pub use typeslayer_core::{app_data, log, utils};
 
@@ -69,6 +69,13 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::bug_report::get_bug_report_files,
             commands::bug_report::send_feedback,
             commands::bug_report::upload_bug_report,
+            commands::details::delete_build_info_files,
+            commands::details::describe_types,
+            commands::details::explain_failure,
+            commands::details::find_types,
+            commands::details::get_build_info_files,
+            commands::details::get_limit_explanations,
+            commands::details::get_source_excerpt,
             commands::generate::cancel_generation,
             commands::generate::generate_all,
             commands::generate::generate_analyze_trace,
@@ -87,7 +94,7 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::query::get_resolved_types_by_ids,
             commands::query::get_traces_related_to_typeid,
             commands::settings::get_analytics_consent,
-            commands::settings::get_award_limit,
+            commands::settings::get_findings_limit,
             commands::settings::get_apply_tsc_project_flag,
             commands::settings::get_default_extra_tsc_flags,
             commands::settings::get_extra_tsc_flags,
@@ -97,7 +104,7 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::settings::get_relative_paths,
             commands::settings::get_version,
             commands::settings::set_analytics_consent,
-            commands::settings::set_award_limit,
+            commands::settings::set_findings_limit,
             commands::settings::set_apply_tsc_project_flag,
             commands::settings::set_extra_tsc_flags,
             commands::settings::set_max_nodes,

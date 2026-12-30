@@ -53,7 +53,7 @@ not using Claude Code? [here's how to set it up in everything else](https://gith
   - [1. is there _actually_ a problem?](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#1-is-there-actually-a-problem)
   - [2. is there an outlier in the Treemap?](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#2-is-there-an-outlier-in-the-treemap)
   - [3. does anything look weird in Perfetto?](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#3-does-anything-look-weird-in-perfetto)
-  - [4. are there any Award Winners that stand out?](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#4-are-there-any-award-winners-that-stand-out)
+  - [4. are there any Findings that stand out?](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#4-are-there-any-findings-that-stand-out)
   - [5. sometimes, you still gotta RTFM](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#5-sometimes-you-still-gotta-rtfm)
 - [can I pay you to help me? 💸](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#can-i-pay-you-to-help-me-)
 - [but I refuse to run postinstall scripts..](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#but-i-refuse-to-run-postinstall-scripts)

@@ -1,8 +1,16 @@
+import { useSearch } from "@tanstack/react-router";
 import { TRACE_JSON_FILENAME } from "@typeslayer/validate";
 import { useEffect, useRef } from "react";
 import { useTraceJson } from "../hooks/tauri-hooks";
 
+/** Where to look, in microseconds, like everything in a trace */
+export interface TimeRange {
+  start?: number;
+  end?: number;
+}
+
 export const Perfetto = () => {
+  const { start, end }: TimeRange = useSearch({ strict: false });
   const { data, isLoading } = useTraceJson();
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -37,15 +45,29 @@ export const Perfetto = () => {
             perfetto: {
               buffer,
               title: TRACE_JSON_FILENAME,
+              // it stops listening otherwise
+              keepApiOpen: true,
             },
           },
           "*",
         );
+        if (start !== undefined && end !== undefined) {
+          perfettoWindow.postMessage(
+            {
+              perfetto: {
+                timeStart: start / 1_000_000,
+                timeEnd: end / 1_000_000,
+                viewPercentage: 0.7,
+              },
+            },
+            "*",
+          );
+        }
       };
 
       window.addEventListener("message", handleMessage);
     }
-  }, [data, isLoading]);
+  }, [data, isLoading, start, end]);
 
   return (
     <iframe
@@ -53,8 +75,9 @@ export const Perfetto = () => {
       src="/perfetto-ui/index.html?hideSidebar=true"
       style={{
         width: "100%",
-        height: "100vh",
+        height: "100%",
         border: "none",
+        display: "block",
       }}
       title="Perfetto UI"
     />

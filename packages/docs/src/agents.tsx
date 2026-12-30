@@ -1,17 +1,20 @@
 import ExpandMore from "@mui/icons-material/ExpandMore";
+import MoreHoriz from "@mui/icons-material/MoreHoriz";
 import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
+  Box,
+  ButtonBase,
   Stack,
   Typography,
 } from "@mui/material";
-import { Code, InlineCode } from "@typeslayer/common";
-import type { ReactNode } from "react";
+import { Code, InlineCode, metal } from "@typeslayer/common";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { AgentLogo, type AgentLogoName } from "./agent-logos";
 import type { Doc } from "./doc";
 import mcpTools from "./generated/mcp-tools.json";
-import { Section, Text } from "./layout";
+import { Section, Text, toId } from "./layout";
 import { lowercaseSentences } from "./lowercase";
 import { DocLink, ExternalLink } from "./platform";
 
@@ -138,44 +141,145 @@ export const agents: Agent[] = [
   },
 ];
 
+const anythingElse = "something else";
+
+const AgentInstructions = ({ name }: { name: string }) => {
+  const agent = agents.find(agent => agent.name === name);
+  if (!agent) {
+    return (
+      <>
+        <Typography>
+          anything that speaks MCP works. most agents have a file like this one:
+        </Typography>
+        <Code title="mcp.json" value={standardConfig} />
+      </>
+    );
+  }
+  const { url, command, file, note } = agent;
+  return (
+    <>
+      <Typography>
+        {command ? "run this in your project" : "put this into this file"}
+      </Typography>
+      {command && <Code value={command} disableSyntaxHighlighting />}
+      {file && <Code title={file.name} value={file.content} />}
+      {note && <Typography color="textSecondary">{note}</Typography>}
+      <Typography>
+        <ExternalLink href={url}>what {name}'s docs say about it</ExternalLink>
+      </Typography>
+    </>
+  );
+};
+
+/** All agents are always there, and what to do is shown for one of them. A link can say which one, e.g. `#codex`. */
+export const AgentPicker = () => {
+  const [selected, setSelected] = useState(agents[0].name);
+  const panelId = useId();
+  const options = [
+    ...agents.map(({ name, logo }) => ({
+      name,
+      icon: <AgentLogo name={logo} />,
+    })),
+    { name: anythingElse, icon: <MoreHoriz sx={{ fontSize: 20 }} /> },
+  ];
+
+  useEffect(() => {
+    const names = [...agents.map(({ name }) => name), anythingElse];
+    const select = () => {
+      const name = names.find(
+        name => `#${toId(name)}` === window.location.hash,
+      );
+      if (name) {
+        setSelected(name);
+      }
+    };
+    select();
+    window.addEventListener("hashchange", select);
+    return () => window.removeEventListener("hashchange", select);
+  }, []);
+
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        gridTemplateColumns: {
+          xs: "minmax(0, 1fr)",
+          sm: "190px minmax(0, 1fr)",
+        },
+        border: 1,
+        borderColor: "divider",
+        backgroundColor: metal[1],
+      }}
+    >
+      <Box
+        role="group"
+        aria-label="your agent"
+        sx={{
+          display: "flex",
+          flexDirection: { xs: "row", sm: "column" },
+          flexWrap: { xs: "wrap", sm: "nowrap" },
+          borderRight: { sm: 1 },
+          borderBottom: { xs: 1, sm: 0 },
+          borderColor: { xs: "divider", sm: "divider" },
+        }}
+      >
+        {options.map(({ name, icon }) => (
+          <ButtonBase
+            key={name}
+            id={toId(name)}
+            aria-pressed={name === selected}
+            aria-controls={panelId}
+            onClick={() => setSelected(name)}
+            sx={{
+              font: "inherit",
+              justifyContent: "flex-start",
+              gap: 1.25,
+              px: 1.75,
+              minHeight: 40,
+              fontWeight: 600,
+              color: "text.secondary",
+              "&:hover": { color: "text.primary", backgroundColor: metal[3] },
+              '&[aria-pressed="true"]': {
+                color: "common.white",
+                backgroundColor: metal[4],
+                boxShadow: ({ palette }) =>
+                  `inset 3px 0 ${palette.primary.light}`,
+              },
+            }}
+          >
+            {icon}
+            {name}
+          </ButtonBase>
+        ))}
+      </Box>
+      <Stack
+        id={panelId}
+        aria-live="polite"
+        sx={{ gap: 1.5, p: { xs: 2, sm: 3 }, minWidth: 0, minHeight: 250 }}
+      >
+        <AgentInstructions name={selected} />
+      </Stack>
+    </Box>
+  );
+};
+
+export const askForIt =
+  "use typeslayer to benchmark this project, and fix what makes type checking slow.";
+
 export const McpSetup = () => (
   <Stack sx={{ gap: 4 }}>
     <Section title="1. add it to your agent" id="add">
-      <Stack sx={{ gap: 3 }}>
-        {agents.map(({ name, logo, url, command, file, note }) => (
-          <Section
-            key={name}
-            title={name}
-            level={3}
-            icon={<AgentLogo name={logo} />}
-          >
-            {command && <Code value={command} disableSyntaxHighlighting />}
-            {file && <Code title={file.name} value={file.content} />}
-            <Typography variant="body2" color="textSecondary">
-              {note}
-              {note && " "}
-              <ExternalLink href={url}>
-                what {name}'s docs say about it
-              </ExternalLink>
-            </Typography>
-          </Section>
-        ))}
-        <Section title="something else" level={3}>
-          <Typography>
-            anything that speaks MCP works. most agents have a file like this
-            one:
-          </Typography>
-          <Code title="mcp.json" value={standardConfig} />
-        </Section>
-      </Stack>
+      <AgentPicker />
+      <Typography color="textSecondary">
+        to see if it worked, ask your agent which tools TypeSlayer has. it
+        should find {mcpTools.length}.{" "}
+        <DocLink id="mcp-troubleshooting">it doesn't work</DocLink>
+      </Typography>
     </Section>
 
     <Section title="2. ask it" id="ask">
       <Typography>open your project in your agent, and say:</Typography>
-      <Code
-        disableSyntaxHighlighting
-        value="use typeslayer to benchmark this project, and fix what makes type checking slow."
-      />
+      <Code disableSyntaxHighlighting value={askForIt} />
       <Typography>
         in a monorepo you can say which package you mean, or ask it to find the
         slowest one first. clients that support MCP prompts also have this one
@@ -317,7 +421,7 @@ export const mcpToolsDoc: Doc = {
   title: "what can my agent do with it?",
   name: "tools",
   summary:
-    "the tools of TypeSlayer's MCP server and their parameters: benchmark, inspect, awards, treemap, query, and more.",
+    "the tools of TypeSlayer's MCP server and their parameters: benchmark, inspect, findings, treemap, query, and more.",
   body: <McpToolList tools={mcpTools as unknown as ToolDefinition[]} />,
 };
 

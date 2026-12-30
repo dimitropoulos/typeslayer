@@ -5,27 +5,15 @@ import FileCopy from "@mui/icons-material/FileCopy";
 import FileUpload from "@mui/icons-material/FileUpload";
 import FolderOpen from "@mui/icons-material/FolderOpen";
 import VerifiedUser from "@mui/icons-material/VerifiedUser";
-import {
-  Alert,
-  Box,
-  Button,
-  List,
-  ListItem,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  ListSubheader,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { downloadDir } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
 import { download } from "@tauri-apps/plugin-upload";
 import { ANALYZE_TRACE_FILENAME } from "../types/analyze-trace";
-import { InlineCode } from "@typeslayer/common";
+import { codeStyles, Headline } from "@typeslayer/common";
 import {
   CPU_PROFILE_FILENAME,
   TRACE_JSON_FILENAME,
@@ -54,6 +42,7 @@ import {
   useGetTypesJsonPreview,
   useOutputFileSizes,
   useUploadAnalyzeTrace,
+  useUploadCpuProfile,
   useUploadTrace,
   useUploadTypeGraph,
   useUploadTypes,
@@ -64,7 +53,17 @@ import {
   useValidateTypesJson,
 } from "../hooks/tauri-hooks";
 import { TYPE_GRAPH_FILENAME } from "../types/type-graph";
-import { FormatListNumbered, SvgIconComponent } from "@mui/icons-material";
+import type { SvgIconComponent } from "@mui/icons-material";
+import FormatListNumbered from "@mui/icons-material/FormatListNumbered";
+import { CountBadge } from "../components/count-badge";
+import {
+  SideNav,
+  SideNavGroup,
+  SideNavLabel,
+  SideNavLink,
+  sideNavRowStyles,
+} from "../components/side-nav";
+import { tableStyles } from "../components/table-styles";
 import { OpenablePath } from "../components/openable-path";
 
 type RawFileKey = "analyze" | "trace" | "types" | "cpu" | "graph";
@@ -120,7 +119,7 @@ const RAW_ITEMS: Record<
     usePreview: useGetCpuProfilePreview,
     useValidate: useValidateCpuProfile,
     useRegenerate: useGenerateCpuProfile,
-    useUpload: useUploadAnalyzeTrace,
+    useUpload: useUploadCpuProfile,
   },
 
   graph: {
@@ -152,43 +151,26 @@ const NavItem = ({
   label,
   route,
   value,
-  selected,
+  isActive,
   icon: Icon,
 }: {
   label: string;
   route: string;
   value: string | undefined;
-  selected: boolean;
+  isActive: boolean;
   icon: SvgIconComponent;
-}) => {
-  const navigate = useNavigate();
-  const setActive = useCallback(
-    (route: string) => {
-      navigate({ to: `/raw-data/${route}` });
-    },
-    [navigate],
-  );
-
-  return (
-    <ListItemButton selected={selected} onClick={() => setActive(route)}>
-      <ListItemIcon sx={{ minWidth: 38 }}>
-        <Icon />
-      </ListItemIcon>
-      <ListItemText primary={label} />
-      <Box
-        sx={{
-          marginLeft: 4,
-          fontSize: 13,
-          color: t => t.palette.secondary.main,
-          fontWeight: "bold",
-          fontFamily: "monospace",
-        }}
-      >
-        {value ?? "\u00A0".repeat(5)}
-      </Box>
-    </ListItemButton>
-  );
-};
+}) => (
+  <SideNavLink
+    to="/raw-data/$fileId"
+    params={{ fileId: route }}
+    aria-current={isActive ? "page" : undefined}
+    sx={sideNavRowStyles}
+  >
+    <Icon />
+    <SideNavLabel>{label}</SideNavLabel>
+    {value !== undefined && <CountBadge>{value}</CountBadge>}
+  </SideNavLink>
+);
 
 export const RawData = () => {
   const params = useParams({ strict: false });
@@ -206,48 +188,38 @@ export const RawData = () => {
 
   return (
     <Stack direction="row" sx={{ height: "100%" }}>
-      <List
-        sx={{
-          minWidth: 320,
-          borderRight: 1,
-          borderColor: "divider",
-        }}
-      >
-        <ListSubheader>Raw Data Files</ListSubheader>
-        {(Object.keys(RAW_ITEMS) as RawFileKey[]).map(id => (
-          <NavItem
-            key={id}
-            label={RAW_ITEMS[id].label}
-            route={RAW_ITEMS[id].route}
-            selected={selectedId === id}
-            icon={Description}
-            value={
-              fileSizes
-                ? formatBytesSize(fileSizes?.[RAW_ITEMS[id].label])
-                : undefined
-            }
-          />
-        ))}
-
-        <ListSubheader>Compilation Stats</ListSubheader>
-
-        {(Object.keys(COMPILATION_STATS_ITEMS) as CompilationStatsKey[]).map(
-          id => (
+      <SideNav label="Raw Data" width={300}>
+        <SideNavGroup title="Raw Data Files">
+          {(Object.keys(RAW_ITEMS) as RawFileKey[]).map(id => (
             <NavItem
               key={id}
-              label={COMPILATION_STATS_ITEMS[id].label}
-              route={COMPILATION_STATS_ITEMS[id].route}
-              selected={selectedId === id}
-              icon={FormatListNumbered}
+              label={RAW_ITEMS[id].label}
+              route={RAW_ITEMS[id].route}
+              isActive={selectedId === id}
+              icon={Description}
               value={
-                compilationFiles
-                  ? compilationFiles.length.toLocaleString()
-                  : undefined
+                fileSizes?.[RAW_ITEMS[id].label] === undefined
+                  ? undefined
+                  : formatBytesSize(fileSizes[RAW_ITEMS[id].label])
               }
             />
-          ),
-        )}
-      </List>
+          ))}
+        </SideNavGroup>
+        <SideNavGroup title="Compilation Stats">
+          {(Object.keys(COMPILATION_STATS_ITEMS) as CompilationStatsKey[]).map(
+            id => (
+              <NavItem
+                key={id}
+                label={COMPILATION_STATS_ITEMS[id].label}
+                route={COMPILATION_STATS_ITEMS[id].route}
+                isActive={selectedId === id}
+                icon={FormatListNumbered}
+                value={compilationFiles?.length.toLocaleString()}
+              />
+            ),
+          )}
+        </SideNavGroup>
+      </SideNav>
 
       {Object.keys(RAW_ITEMS).includes(selectedId) ? (
         <RawDataPane key={selectedId} itemKey={selectedId as RawFileKey} />
@@ -257,6 +229,26 @@ export const RawData = () => {
     </Stack>
   );
 };
+
+const Title = ({
+  title,
+  size,
+  children,
+}: {
+  title: string;
+  size: string | undefined;
+  children: string;
+}) => (
+  <Box>
+    <Stack direction="row" sx={{ alignItems: "baseline", gap: 2 }}>
+      <Headline variant="h2">{title}</Headline>
+      {size && <Typography color="textSecondary">{size}</Typography>}
+    </Stack>
+    <Typography color="textSecondary" sx={{ mt: 0.5 }}>
+      {children}
+    </Typography>
+  </Box>
+);
 
 const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
   const {
@@ -346,13 +338,18 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
     try {
       const selected = await open({
         multiple: false,
-        filters: [{ name: filename, extensions: ["json"] }],
+        filters: [
+          {
+            name: filename,
+            extensions: [filename.split(".").at(-1) ?? "json"],
+          },
+        ],
       });
       if (!selected || Array.isArray(selected)) {
         return;
       }
       await upload(selected);
-      showToast({ message: `Uploaded: ${selected}`, severity: "success" });
+      showToast({ message: `uploaded: ${selected}`, severity: "success" });
     } catch {
       showToast({ message: "upload failed", severity: "error" });
     }
@@ -383,29 +380,20 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
   return (
     <Stack
       sx={{
-        gap: 2,
-        flexGrow: 1,
-        p: 3,
-        overflow: "auto",
+        gap: 2.5,
+        flex: "1 1 0",
+        minWidth: 0,
+        px: 5,
+        py: 4,
+        overflowY: "auto",
       }}
     >
-      <Stack
-        sx={{
-          gap: 1,
-        }}
+      <Title
+        title={filename}
+        size={fileSize ? `${fileSize.toLocaleString()} bytes` : undefined}
       >
-        <Stack sx={{ flexDirection: "row", alignItems: "baseline", gap: 1 }}>
-          <Typography variant="h4">
-            <InlineCode>{filename}</InlineCode>
-          </Typography>
-          {fileSize ? (
-            <Typography color="textSecondary">
-              {fileSize.toLocaleString()} bytes
-            </Typography>
-          ) : null}
-        </Stack>
-        <Typography>{description}</Typography>
-      </Stack>
+        {description}
+      </Title>
 
       <Stack sx={{ gap: 1, flexDirection: "row", flexWrap: "wrap" }}>
         <Button
@@ -488,71 +476,62 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
 
 const CompilationFilesPane = () => {
   const { data: compilationFiles } = useCompilationFiles();
-  const count = compilationFiles?.length;
-
   const { label, description } = COMPILATION_STATS_ITEMS.compilationFiles;
 
   return (
     <Stack
       sx={{
-        gap: 2,
-        flexGrow: 1,
-        p: 3,
-        overflow: "auto",
+        gap: 2.5,
+        flex: "1 1 0",
+        minWidth: 0,
+        px: 5,
+        py: 4,
+        overflowY: "auto",
       }}
     >
-      <Stack
-        sx={{
-          gap: 1,
-        }}
+      <Title
+        title={label}
+        size={
+          compilationFiles
+            ? `${compilationFiles.length.toLocaleString()} files`
+            : undefined
+        }
       >
-        <Stack sx={{ flexDirection: "row", alignItems: "baseline", gap: 1 }}>
-          <Typography variant="h4">{label}</Typography>
-          {count ? (
-            <Typography color="textSecondary">
-              {count.toLocaleString()} files
-            </Typography>
-          ) : null}
-        </Stack>
-        <Typography>{description}</Typography>
-      </Stack>
-
-      <Stack>
-        <List sx={{ background: "transparent" }}>
-          {compilationFiles
-            ? compilationFiles.map((path, index) => (
-                <ListItem key={path} dense>
-                  <Stack
-                    sx={{
-                      gap: 2,
-                      flexDirection: "row",
-                      alignItems: "baseline",
-                    }}
-                  >
-                    <ListItemText>
-                      <InlineCode>
-                        {"\u00A0".repeat(
-                          count
-                            ? String(count).length - String(index + 1).length
-                            : 0,
-                        )}
-                        {index + 1}
-                      </InlineCode>
-                    </ListItemText>
-                    <OpenablePath
-                      absolutePath={path}
-                      propertyTextStyle={{
-                        fontFamily: "monospace",
-                        fontSize: "1rem",
-                        color: "primary",
-                      }}
-                    />
-                  </Stack>
-                </ListItem>
-              ))
-            : null}
-        </List>
-      </Stack>
+        {description}
+      </Title>
+      <Box component="table" sx={tableStyles}>
+        <tbody>
+          {compilationFiles?.map((path, index) => (
+            <Box
+              component="tr"
+              key={path}
+              sx={{
+                contentVisibility: "auto",
+                containIntrinsicSize: "auto 34px",
+              }}
+            >
+              <Box
+                component="td"
+                className="number"
+                sx={{ width: 70, color: "text.secondary" }}
+              >
+                {(index + 1).toLocaleString()}
+              </Box>
+              <td>
+                <OpenablePath
+                  absolutePath={path}
+                  propertyTextStyle={{
+                    ...codeStyles,
+                    fontSize: "0.85rem",
+                    color: "text.primary",
+                    mt: 0,
+                  }}
+                />
+              </td>
+            </Box>
+          ))}
+        </tbody>
+      </Box>
     </Stack>
   );
 };

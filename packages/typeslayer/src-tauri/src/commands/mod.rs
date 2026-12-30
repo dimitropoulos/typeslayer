@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod app_data;
 pub mod bug_report;
+pub mod details;
 pub mod generate;
 pub mod mcp;
 pub mod preview;

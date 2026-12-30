@@ -300,10 +300,10 @@ const Explainer = ({
                 members, for example.
               </Typography>
               <Typography>
-                before we move on, notice that the top four items in this Award
-                Winners module of TypeSlayer directly correspond to the four
-                source columns that have a many-to-one relationship! those
-                sections of the app are literally explorers for this data.
+                before we move on, notice that the four largest types in the
+                Findings of TypeSlayer directly correspond to the four source
+                columns that have a many-to-one relationship! those sections of
+                the app are literally explorers for this data.
               </Typography>
             </Stack>
 
@@ -364,8 +364,8 @@ const Explainer = ({
               <Typography>
                 this column directly corresponds to all the{" "}
                 <InlineCode>Type Relation Metrics</InlineCode> you see in this
-                "Award Winners" module. it's a catalog of types that have the
-                "most of" being linked in that way.
+                "Findings" module. it's a catalog of types that have the "most
+                of" being linked in that way.
               </Typography>
               <Typography>
                 so, yes, there's a type in your project that is included in{" "}

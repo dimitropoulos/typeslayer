@@ -229,29 +229,29 @@ pub async fn set_analytics_consent(
 }
 
 #[tauri::command]
-pub async fn get_award_limit(state: State<'_, &Mutex<AppData>>) -> Result<i32, String> {
+pub async fn get_findings_limit(state: State<'_, &Mutex<AppData>>) -> Result<i32, String> {
     let app_data = state.lock().await;
-    Ok(app_data.settings.award_limit)
+    Ok(app_data.settings.findings_limit)
 }
 
 #[tauri::command]
-pub async fn set_award_limit(
+pub async fn set_findings_limit(
     state: State<'_, &Mutex<AppData>>,
-    award_limit: i32,
+    findings_limit: i32,
 ) -> Result<(), String> {
-    if award_limit < 1 {
-        return Err("award_limit must be at least 1".to_string());
+    if findings_limit < 1 {
+        return Err("findings_limit must be at least 1".to_string());
     }
-    if award_limit > 10_000 {
-        return Err("award_limit must not exceed 10,000".to_string());
+    if findings_limit > 10_000 {
+        return Err("findings_limit must not exceed 10,000".to_string());
     }
     let mut app_data = state.lock().await;
-    app_data.settings.award_limit = award_limit;
+    app_data.settings.findings_limit = findings_limit;
     app_data.update_typeslayer_config_toml().await;
 
     // Regenerate the type graph with the new limit so node data is correctly truncated
     if !app_data.types_json.is_empty() {
-        let graph = TypeGraph::from_types(&app_data.types_json, award_limit);
+        let graph = TypeGraph::from_types(&app_data.types_json, findings_limit);
         let outputs_dir = app_data.outputs_dir();
         let path = outputs_dir.join(TYPE_GRAPH_FILENAME);
         if let Ok(json) = serde_json::to_string_pretty(&graph) {

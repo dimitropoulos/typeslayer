@@ -1,5 +1,4 @@
-import "@fontsource/roboto/400.css";
-import "@fontsource/roboto/700.css";
+import "@typeslayer/common/fonts.css";
 import "./site.css";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { pageAt } from "./pages";

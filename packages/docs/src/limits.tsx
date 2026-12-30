@@ -204,9 +204,9 @@ const router = createRouter(routes);`}
       <Typography>
         for other limits there's no error at all, so nobody even knows. that's
         why TypeSlayer shows every limit that was hit under{" "}
-        <AppLink to="/award-winners">Award Winners</AppLink>, no matter what's
-        written above it. you can't hide from TypeSlayer. and if you want to
-        make sure that nobody adds a new one, then{" "}
+        <AppLink to="/findings">Findings</AppLink>, no matter what's written
+        above it. you can't hide from TypeSlayer. and if you want to make sure
+        that nobody adds a new one, then{" "}
         <DocLink id="ci">your CI can check that</DocLink>.
       </Typography>
       {Object.entries(depthLimitInfo).map(([id, { title, icon: Icon }]) => (

@@ -98,30 +98,24 @@ export const BugReport = ({
         <Button
           onClick={() => setIsOpen(true)}
           startIcon={<BugReportIcon />}
-          variant="contained"
+          variant="outlined"
         >
-          create bug report
+          create a bug report
         </Button>
       ) : (
-        <IconButton
-          title={isFeedback ? "send feedback" : "report a bug"}
+        <Button
+          variant="text"
+          startIcon={isFeedback ? <FeedbackIcon /> : <BugReportIcon />}
           onClick={() => setIsOpen(true)}
         >
-          {isFeedback ? <FeedbackIcon /> : <BugReportIcon />}
-        </IconButton>
+          {isFeedback ? "send feedback" : "report a bug"}
+        </Button>
       )}
 
       <Dialog
         open={isOpen}
         onClose={() => setIsOpen(false)}
-        maxWidth="sm"
-        slotProps={{
-          paper: {
-            sx: {
-              background: "#000000a0",
-            },
-          },
-        }}
+        maxWidth="md"
         fullWidth
       >
         <Tabs onChange={changeTabs} value={selectedTab}>
@@ -273,6 +267,11 @@ const CreateABugReport = ({
         </Stack>
       </DialogContent>
       <DialogActions>
+        {!description.trim() && (
+          <Typography variant="body2" color="textSecondary" sx={{ mr: "auto" }}>
+            still missing: a description of the bug
+          </Typography>
+        )}
         <Button onClick={onClose} disabled={isSubmitting}>
           cancel
         </Button>
@@ -430,7 +429,7 @@ const UploadABugReport = ({ onClose }: { onClose: () => void }) => {
                 }}
               />
               <Typography gutterBottom>
-                Drop a bug report <InlineCode>.zip</InlineCode> file here to
+                drop a bug report <InlineCode>.zip</InlineCode> file here to
                 restore
               </Typography>
               <Typography

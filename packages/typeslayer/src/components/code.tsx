@@ -1,8 +1,9 @@
 import Description from "@mui/icons-material/Description";
-import { Code as CommonCode } from "@typeslayer/common";
+import { Typography } from "@mui/material";
+import { codeStyles, Code as CommonCode } from "@typeslayer/common";
 import { type ComponentProps, useMemo } from "react";
 import { OpenablePath } from "./openable-path";
-import { ShowMore } from "./show-more";
+import { formatBytesSize } from "./utils";
 
 const toDisplayString = (value: string, maxSize: number) => {
   if (!value || typeof value !== "string") {
@@ -48,7 +49,7 @@ export const Code = ({
                 absolutePath={fileName}
                 forceAbsolute
                 propertyTextStyle={{
-                  fontFamily: "monospace",
+                  ...codeStyles,
                   fontSize: "0.85rem",
                   fontWeight: "bold",
                 }}
@@ -61,12 +62,14 @@ export const Code = ({
       }
       footer={
         value.length > maxSize ? (
-          <ShowMore
-            displayLimit={maxSize}
-            incrementsOf={10}
-            setDisplayLimit={() => {}}
-            totalItems={100}
-          />
+          <Typography
+            variant="body2"
+            color="textSecondary"
+            sx={{ px: 2, py: 1 }}
+          >
+            this is the start of it. the file is longer than{" "}
+            {formatBytesSize(maxSize)}.
+          </Typography>
         ) : null
       }
     />

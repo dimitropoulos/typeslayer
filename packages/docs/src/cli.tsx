@@ -1,5 +1,5 @@
 import { Box, Link, Stack, Typography } from "@mui/material";
-import { Code, InlineCode } from "@typeslayer/common";
+import { codeStyles, Code, InlineCode } from "@typeslayer/common";
 import { AnalyzeTraceComparison, analyzeTraceExtras } from "./comparison";
 import { type Doc, WithCode } from "./doc";
 import generatedCommands from "./generated/cli-commands.json";
@@ -15,7 +15,7 @@ const commandGroups = [
   },
   {
     title: "look at the last benchmark",
-    names: ["inspect", "awards", "treemap", "query", "open"],
+    names: ["inspect", "findings", "treemap", "query", "open"],
   },
   { title: "in CI, and for trace files", names: ["check", "analyze-trace"] },
   { title: "tell somebody", names: ["bug-report", "feedback"] },
@@ -64,7 +64,7 @@ const CommandOverview = () => (
         >
           {commands.map(({ name, summary }) => [
             <Box component="dt" key={name}>
-              <Link href={`#${name}`} sx={{ fontFamily: "monospace" }}>
+              <Link href={`#${name}`} sx={{ ...codeStyles }}>
                 {name}
               </Link>
             </Box>,

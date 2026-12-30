@@ -22,7 +22,6 @@
   "dependencies": {
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
-    "@fontsource/roboto": "6.0.1",
     "@mui/icons-material": "9.6.0",
     "@mui/material": "9.6.0",
     "@typeslayer/common": "workspace:*",

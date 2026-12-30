@@ -2,7 +2,6 @@ import type { ToolDefinition } from "@typeslayer/docs";
 import {
   type QueryClient,
   useMutation,
-  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -24,7 +23,6 @@ import type {
   GraphLink,
   GraphLinkStats,
   GraphNodeStats,
-  GraphStats,
   LinkKind,
 } from "../types/type-graph";
 
@@ -38,6 +36,8 @@ export type TaskProgress = {
   taskId: TaskId;
   start: number;
   done: boolean;
+  /** Only once it's done */
+  end?: number;
 };
 
 export function useTaskProgressEvents() {
@@ -50,15 +50,12 @@ export function useTaskProgressEvents() {
       unlisten = await listen<TaskProgress>(
         "tasks",
         ({ payload: { taskId, start, done } }) => {
-          if (done) {
-            queryClient.invalidateQueries({ queryKey: ["task", taskId] });
-          } else {
-            queryClient.setQueryData(["task", taskId], {
-              taskId,
-              start,
-              done,
-            });
-          }
+          queryClient.setQueryData<TaskProgress>(["task", taskId], {
+            taskId,
+            start,
+            done,
+            ...(done && { end: Date.now() }),
+          });
         },
       );
     })();
@@ -76,28 +73,6 @@ export function useTaskProgress(taskId: TaskId) {
     initialData: null,
     staleTime: Number.POSITIVE_INFINITY,
   });
-}
-
-export function useAllTaskProgress() {
-  const taskIds: TaskId[] = [
-    "generate_trace",
-    "generate_cpu_profile",
-    "generate_analyze_trace",
-    "generate_type_graph",
-  ];
-
-  const results = useQueries({
-    queries: taskIds.map(taskId => ({
-      queryKey: ["task", taskId],
-      queryFn: () => null,
-      initialData: null,
-      staleTime: Number.POSITIVE_INFINITY,
-    })),
-  });
-
-  return results
-    .map(result => result.data as TaskProgress | null)
-    .filter((data): data is TaskProgress => data !== null);
 }
 
 export const useGetRecursiveResolvedTypes = (typeId: TypeId | undefined) => {
@@ -412,14 +387,6 @@ export function useTypeGraphNodesAndLinks() {
   });
 }
 
-export function useTypeGraphStats() {
-  return useQuery({
-    queryKey: ["type_graph_stats"],
-    queryFn: () => invoke<GraphStats>("get_type_graph_stats"),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-}
-
 export function useTypeGraphLimitedNodeAndLinkStats() {
   return useQuery({
     queryKey: ["type_graph_limited_node_and_link_stats"],
@@ -460,12 +427,12 @@ export function useTsconfigPaths() {
 const refreshGenerateTraceInvalidations = new Set([
   "analyze_trace",
   "bug_report_files",
-  "bug_report_files",
   "get_analyze_trace_preview",
   "get_app_stats",
   "get_links_to_type_id",
   "get_output_file_sizes",
   "get_compilation_files",
+  "treemap_data",
   "get_trace_json_preview",
   "get_type_graph_preview",
   "get_types_json_preview",
@@ -587,6 +554,8 @@ const refreshTypeGraphInvalidations = new Set([
   "type_kinds",
   "largest_display_values",
   "type_graph_limited_node_and_link_stats",
+  "link_kind_data_by_kind",
+  "get_app_stats",
 ]);
 
 const refreshTypeGraph = (queryClient: QueryClient) => async () => {
@@ -871,13 +840,7 @@ export const useValidateTypeGraph = () => {
 
   return useMutation({
     mutationFn: async () => invoke<void>("validate_type_graph"),
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["type_graph"] });
-      await queryClient.invalidateQueries({
-        queryKey: ["get_output_file_sizes"],
-      });
-      await queryClient.invalidateQueries({ queryKey: ["bug_report_files"] });
-    },
+    onSettled: refreshTypeGraph(queryClient),
   });
 };
 
@@ -918,6 +881,7 @@ export const useGetLinksToTypeId = (typeId: TypeId) => {
 export interface AppStats {
   typesCount: number;
   linksCount: number;
+  traceEventsCount: number;
 }
 
 export const useGetAppStats = () => {
@@ -968,32 +932,32 @@ export const useMaxNodes = () => {
   };
 };
 
-const awardLimitInvalidations = [
+const findingsLimitInvalidations = [
   "type_graph_limited_node_and_link_stats",
   "largest_display_values",
 ];
 
-const refreshAwardLimit = (queryClient: QueryClient) => async () => {
-  awardLimitInvalidations.forEach(queryKey => {
+const refreshFindingsLimit = (queryClient: QueryClient) => async () => {
+  findingsLimitInvalidations.forEach(queryKey => {
     queryClient.invalidateQueries({ queryKey: [queryKey] });
   });
 };
 
-export const useAwardLimit = () => {
+export const useFindingsLimit = () => {
   const queryClient = useQueryClient();
 
   const query = useQuery({
-    queryKey: ["award_limit"],
-    queryFn: () => invoke<number>("get_award_limit"),
+    queryKey: ["findings_limit"],
+    queryFn: () => invoke<number>("get_findings_limit"),
     staleTime: Number.POSITIVE_INFINITY,
   });
 
   const mutation = useMutation({
-    mutationFn: (awardLimit: number) =>
-      invoke<void>("set_award_limit", { awardLimit }),
-    onSettled: refreshAwardLimit(queryClient),
-    onSuccess: (_, awardLimit) => {
-      queryClient.setQueryData(["award_limit"], awardLimit);
+    mutationFn: (findingsLimit: number) =>
+      invoke<void>("set_findings_limit", { findingsLimit }),
+    onSettled: refreshFindingsLimit(queryClient),
+    onSuccess: (_, findingsLimit) => {
+      queryClient.setQueryData(["findings_limit"], findingsLimit);
     },
   });
 
@@ -1085,4 +1049,98 @@ export const useVersion = () => {
     queryFn: () => invoke<string>("get_version"),
     staleTime: Number.POSITIVE_INFINITY,
   });
+};
+
+/** Something like `string | number | … 12 more`, for types that don't have a name of their own */
+export const useTypeDescriptions = (typeIds: TypeId[]) => {
+  return useQuery({
+    queryKey: ["resolved_type", "descriptions", ...typeIds],
+    queryFn: () =>
+      invoke<Record<TypeId, string>>("describe_types", { typeIds }),
+    enabled: typeIds.length > 0,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+export interface FoundType {
+  id: TypeId;
+  name: string;
+  path: string | null;
+}
+
+export const useFindTypes = (name: string) => {
+  return useQuery({
+    queryKey: ["resolved_type", "by_name", name],
+    queryFn: () => invoke<FoundType[]>("find_types", { name }),
+    enabled: name !== "",
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+export interface SourceExcerpt {
+  firstLine: number;
+  lines: string[];
+}
+
+export const useSourceExcerpt = ({
+  path,
+  line,
+  around = 4,
+}: {
+  path: string | undefined;
+  line: number | undefined;
+  around?: number;
+}) => {
+  return useQuery({
+    queryKey: ["source_excerpt", path, line, around],
+    queryFn: () =>
+      invoke<SourceExcerpt | null>("get_source_excerpt", {
+        path,
+        line,
+        around,
+      }),
+    enabled: path !== undefined && line !== undefined,
+    // the file can be changed at any time
+    staleTime: 5000,
+  });
+};
+
+export const useLimitExplanations = () => {
+  return useQuery({
+    queryKey: ["limit_explanations"],
+    queryFn: () =>
+      invoke<{ kind: string; what: string; fix: string }[]>(
+        "get_limit_explanations",
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+/** What to do about the errors that the compiler stopped with, one step at a time */
+export const useExplainFailure = (output: string) => {
+  return useQuery({
+    queryKey: ["explain_failure", output],
+    queryFn: () => invoke<string[]>("explain_failure", { output }),
+    enabled: output !== "",
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+/** The `*.tsbuildinfo` files of the project */
+export const useBuildInfoFiles = () => {
+  const queryClient = useQueryClient();
+  const queryKey = ["build_info_files"];
+
+  const query = useQuery({
+    queryKey,
+    queryFn: () => invoke<string[]>("get_build_info_files"),
+    staleTime: 0,
+  });
+
+  const mutation = useMutation({
+    mutationFn: () => invoke<number>("delete_build_info_files"),
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+  });
+
+  return { data: query.data, deleteAll: mutation.mutateAsync };
 };

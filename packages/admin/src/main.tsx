@@ -4,10 +4,7 @@ import ReactDOM from "react-dom/client";
 import { ApiError } from "./api";
 import { AppRouterProvider } from "./routes";
 
-import "@fontsource/roboto/300.css";
-import "@fontsource/roboto/400.css";
-import "@fontsource/roboto/500.css";
-import "@fontsource/roboto/700.css";
+import "@typeslayer/common/fonts.css";
 import { ThemeProvider } from "@mui/material";
 import { muiTheme } from "@typeslayer/common";
 

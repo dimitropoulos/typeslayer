@@ -22,7 +22,7 @@ pub struct Settings {
     pub extra_tsc_flags: String,
     pub apply_tsc_project_flag: bool,
     pub max_nodes: i32,
-    pub award_limit: i32,
+    pub findings_limit: i32,
     pub analytics_consent: Vec<String>,
 }
 
@@ -35,7 +35,7 @@ impl Default for Settings {
             extra_tsc_flags: "--noEmit --incremental false --noErrorTruncation".to_string(),
             apply_tsc_project_flag: true,
             max_nodes: 1_000_000,
-            award_limit: 100,
+            findings_limit: 100,
             analytics_consent: vec![
                 EventAppStartedFail::event_id().to_string(),
                 EventAppStartedSuccess::event_id().to_string(),

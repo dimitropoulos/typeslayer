@@ -1,36 +1,5 @@
 [
   {
-    "description": "Which types are the largest and the most used, in the last benchmark. There's a category for everything that a type can be made of or used for: the most union members, intersection members and type arguments, the most instantiated generic types, the types that are the most in unions, conditional types, `keyof`, constraints and so on, and the types that are the longest when written out (which also finds huge string literals). Also hot spots, every limit of the compiler that was hit, duplicate packages, and how many types there are of each kind. Without `category` it shows the winner of every category, with `category` it shows everyone in it. Use it to see what's unusual about the types of a project, also if they aren't slow.",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "category": {
-          "description": "Show everyone in this category, like `source_unionTypes`. Leave it out for the winner of every category, which is also where the names of the categories are.",
-          "type": ["string", "null"]
-        },
-        "limit": {
-          "description": "With a `category`: how many to show. The default is 25, and 200 is the most.",
-          "format": "uint",
-          "minimum": 0,
-          "type": ["integer", "null"]
-        },
-        "offset": {
-          "description": "With a `category`: how many to skip",
-          "format": "uint",
-          "minimum": 0,
-          "type": ["integer", "null"]
-        },
-        "own_code_only": {
-          "description": "With a `category`: leave out the types that are from dependencies and from TypeScript itself, and those without a location",
-          "type": ["boolean", "null"]
-        }
-      },
-      "type": "object"
-    },
-    "name": "awards",
-    "title": "See the award winners"
-  },
-  {
     "description": "Type checks a TypeScript project with its own compiler, and reports how long that takes, which files, lines and comparisons are slow, and which type declarations are the likely cause, with their locations. Start here. Call it again after every change: it then compares with the first benchmark, including new type errors. Works with type errors in the project. Doesn't change any files in it. Don't change the project until it's done. If it takes long it can return before that, and then it says how to get the result.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -50,7 +19,7 @@
     "title": "Benchmark a project"
   },
   {
-    "description": "Makes a zip file about the last benchmark, also if that didn't work, and saves it in the user's downloads. Nothing is sent anywhere. The result says what every file in it is: tell the user, so that they can decide what to do with it. Use it when they ask for a bug report, or want to keep or share what was measured. In the TypeSlayer app, somebody else can open it behind the bug icon, and then they see the same treemap, type graph and awards. To send it to the makers of TypeSlayer, use `feedback` with `attach_bug_report` instead.",
+    "description": "Makes a zip file about the last benchmark, also if that didn't work, and saves it in the user's downloads. Nothing is sent anywhere. The result says what every file in it is: tell the user, so that they can decide what to do with it. Use it when they ask for a bug report, or want to keep or share what was measured. In the TypeSlayer app, somebody else can open it behind the bug icon, and then they see the same treemap, type graph and findings. To send it to the makers of TypeSlayer, use `feedback` with `attach_bug_report` instead.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
@@ -158,6 +127,37 @@
     "title": "Find projects"
   },
   {
+    "description": "Which types are the largest and the most used, in the last benchmark. There's a category for everything that a type can be made of or used for: the most union members, intersection members and type arguments, the most instantiated generic types, the types that are the most in unions, conditional types, `keyof`, constraints and so on, and the types that are the longest when written out (which also finds huge string literals). Also hot spots, every limit of the compiler that was hit, duplicate packages, and how many types there are of each kind. Without `category` it shows the first one of every category, with `category` it shows everyone in it. Use it to see what's unusual about the types of a project, also if they aren't slow.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "category": {
+          "description": "Show everyone in this category, like `source_unionTypes`. Leave it out for the first one of every category, which is also where the names of the categories are.",
+          "type": ["string", "null"]
+        },
+        "limit": {
+          "description": "With a `category`: how many to show. The default is 25, and 200 is the most.",
+          "format": "uint",
+          "minimum": 0,
+          "type": ["integer", "null"]
+        },
+        "offset": {
+          "description": "With a `category`: how many to skip",
+          "format": "uint",
+          "minimum": 0,
+          "type": ["integer", "null"]
+        },
+        "own_code_only": {
+          "description": "With a `category`: leave out the types that are from dependencies and from TypeScript itself, and those without a location",
+          "type": ["boolean", "null"]
+        }
+      },
+      "type": "object"
+    },
+    "name": "findings",
+    "title": "See the findings"
+  },
+  {
     "description": "Explains how to make types faster and how to understand them: why type checking gets slow, which changes help (measured with the current compiler, where some well-known advice doesn't work anymore), what the types, relations, events and limits in the other tools mean, and SQL queries to start from. Read `fixes` before you change types for performance. If you already have the skill `type-performance`, then you don't need this: it's the same.",
     "inputSchema": {
       "$defs": {
@@ -233,7 +233,7 @@
         "Page": {
           "oneOf": [
             {
-              "enum": ["award_winners"],
+              "enum": ["findings"],
               "type": "string"
             },
             {

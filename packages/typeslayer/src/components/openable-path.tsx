@@ -4,13 +4,14 @@ import {
   Typography,
   type TypographyVariant,
 } from "@mui/material";
+import { codeStyles } from "@typeslayer/common";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback } from "react";
 import { useProjectRoot, useRelativePaths } from "../hooks/tauri-hooks";
 import { friendlyPath } from "./utils";
 
 export const propertyTextStyle = {
-  fontFamily: "monospace",
+  ...codeStyles,
   fontSize: "0.9rem",
 };
 

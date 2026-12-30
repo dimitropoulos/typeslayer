@@ -198,19 +198,22 @@ test("counts and lists the calls of each tool", async () => {
     toolCall("a", "benchmark"),
     toolCall("a", "benchmark", { reason: "It's too old." }),
     toolCall("a", "inspect"),
+    // what it was called until 0.3.0
+    toolCall("a", "awards"),
+    toolCall("b", "findings"),
     // anybody can send events
     toolCall("b", "something else"),
   ]);
   expect(await getCounts(env)).toEqual({
     events: {
       app_started_success: 1,
-      mcp_tool_call_success: 3,
+      mcp_tool_call_success: 5,
       mcp_tool_call_fail: 1,
     },
     tools: {
       benchmark: { success: 1, fail: 1 },
       inspect: { success: 1, fail: 0 },
-      awards: { success: 0, fail: 0 },
+      findings: { success: 2, fail: 0 },
       treemap: { success: 0, fail: 0 },
       query: { success: 0, fail: 0 },
       find_projects: { success: 0, fail: 0 },
@@ -228,8 +231,11 @@ test("counts and lists the calls of each tool", async () => {
   };
   expect(await toolsOf("inspect")).toEqual(["inspect"]);
   expect(await toolsOf("slay")).toEqual([]);
+  expect(await toolsOf("findings")).toEqual(["findings", "findings"]);
   expect(await toolsOf(null)).toEqual([
     "benchmark",
+    "findings",
+    "findings",
     "inspect",
     "something else",
   ]);

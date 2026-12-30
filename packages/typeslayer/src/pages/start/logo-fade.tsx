@@ -3,7 +3,7 @@ import type { Register } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import typeslayerLogo from "../../assets/typeslayer.png";
 import typeslayerNightmareLogo from "../../assets/typeslayer-nightmare.png";
-import { useLogoFade } from "../../contexts/logo-fade-context";
+import { useRun } from "../../contexts/run-context";
 import { useTypeGraphNodesAndLinks } from "../../hooks/tauri-hooks";
 
 const phase = {
@@ -34,14 +34,14 @@ const imgSx = {
 export const LogoFade = ({ router }: { router: Register["router"] }) => {
   const { refetch: refetchTypeGraphNodesAndLinks } =
     useTypeGraphNodesAndLinks();
-  const { shouldShowLogoFade, setShouldShowLogoFade } = useLogoFade();
+  const { isRevealing, onRevealed } = useRun();
 
   const [fadePhase, setFadePhase] = useState<
     (typeof phase)[keyof typeof phase]
   >(phase.clear);
 
   useEffect(() => {
-    if (!shouldShowLogoFade) {
+    if (!isRevealing) {
       return;
     }
 
@@ -55,11 +55,10 @@ export const LogoFade = ({ router }: { router: Register["router"] }) => {
 
     const timeoutSecondLogoIn = setTimeout(() => {
       setFadePhase(phase.secondLogoIn);
-      console.log("navigating to /type-graph");
       const action = async () => {
         await refetchTypeGraphNodesAndLinks();
         await router.navigate({
-          to: "/type-graph",
+          to: "/start",
         });
       };
 
@@ -70,7 +69,7 @@ export const LogoFade = ({ router }: { router: Register["router"] }) => {
         .finally(() => {
           setFadePhase(phase.clear);
           closingUp = setTimeout(() => {
-            setShouldShowLogoFade(false);
+            onRevealed();
           }, timeTo.transitionBackground);
         });
     }, timeTo.startSecondLogo);
@@ -82,13 +81,13 @@ export const LogoFade = ({ router }: { router: Register["router"] }) => {
     };
   }, [
     router,
-    shouldShowLogoFade,
+    isRevealing,
     router.navigate,
     refetchTypeGraphNodesAndLinks,
-    setShouldShowLogoFade,
+    onRevealed,
   ]);
 
-  if (!shouldShowLogoFade) {
+  if (!isRevealing) {
     return null;
   }
 

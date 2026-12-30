@@ -562,6 +562,16 @@ impl LayerCake {
         result
     }
 
+    /// For what's called something else now, so that nobody loses what they've set
+    pub fn rename_in_config(&mut self, section: &str, old: &str, new: &str) {
+        let section = self.cfg.as_mut().and_then(|cfg| cfg.get_mut(section));
+        if let Some(section) = section.and_then(toml::Value::as_table_mut)
+            && let Some(value) = section.remove(old)
+        {
+            section.entry(new.to_string()).or_insert(value);
+        }
+    }
+
     fn get_config_str(&self, key_path: &str) -> Option<String> {
         let mut cur = self.cfg.as_ref()?;
         for segment in key_path.split('.') {
@@ -618,5 +628,31 @@ impl LayerCake {
         std::env::var(env_key)
             .map(|v| !v.trim().is_empty())
             .unwrap_or(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_what_was_set_under_an_old_name() {
+        let limit = |config: &str| {
+            let mut cake = LayerCake::new(LayerCakeInitArgs {
+                config_filename: "typeslayer.toml",
+                precedence: [Source::Env, Source::Flag, Source::File],
+                env_prefix: "TYPESLAYER_TEST_",
+            });
+            cake.cfg = toml::from_str(config).ok();
+            cake.rename_in_config("settings", "awardLimit", "findingsLimit");
+            cake.get_config_i32("settings.findingsLimit")
+        };
+        assert_eq!(limit("[settings]\nawardLimit = 7"), Some(7));
+        assert_eq!(
+            limit("[settings]\nawardLimit = 7\nfindingsLimit = 8"),
+            Some(8)
+        );
+        assert_eq!(limit("[settings]"), None);
+        assert_eq!(limit(""), None);
     }
 }

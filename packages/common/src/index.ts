@@ -1,4 +1,6 @@
+export * from "./bar";
 export * from "./code";
+export * from "./headline";
 export * from "./highlight";
 export * from "./inline-code";
 export * from "./link-kind-table";

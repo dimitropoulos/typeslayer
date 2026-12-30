@@ -94,6 +94,7 @@ impl AppData {
         });
         cake.load_config_in_dir(data_dir.to_string_lossy().to_string())
             .await?;
+        cake.rename_in_config("settings", "awardLimit", "findingsLimit");
 
         let project_root = init_project_root(&mut cake);
         let outputs_dir = data_dir.join(OUTPUTS_DIRECTORY);

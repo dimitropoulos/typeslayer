@@ -362,7 +362,7 @@ pub async fn prepare(
     if let Some(run) = run {
         app.project_root = run.project.root.clone();
         app.selected_tsconfig = Some(run.project.tsconfig.clone());
-        let award_limit = app.settings.award_limit;
+        let findings_limit = app.settings.findings_limit;
         tokio::task::spawn_blocking(move || {
             let fail = |e: std::io::Error| format!("Could not prepare the files: {e}");
             for filename in [TYPES_JSON_FILENAME, TRACE_JSON_FILENAME] {
@@ -370,7 +370,7 @@ pub async fn prepare(
                     .map_err(fail)?;
             }
             analyze_trace(&outputs_dir.to_string_lossy(), None)?;
-            let graph = TypeGraph::from_types(&run.types, award_limit);
+            let graph = TypeGraph::from_types(&run.types, findings_limit);
             let graph = serde_json::to_vec(&graph).map_err(|e| e.to_string())?;
             std::fs::write(outputs_dir.join(TYPE_GRAPH_FILENAME), graph).map_err(fail)
         })

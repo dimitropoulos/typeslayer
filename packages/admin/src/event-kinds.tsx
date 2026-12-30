@@ -1,10 +1,10 @@
 import AccountTree from "@mui/icons-material/AccountTree";
 import Bolt from "@mui/icons-material/Bolt";
 import BugReport from "@mui/icons-material/BugReport";
-import EmojiEvents from "@mui/icons-material/EmojiEvents";
 import Feedback from "@mui/icons-material/Feedback";
 import GeneratingTokens from "@mui/icons-material/GeneratingTokens";
 import Hub from "@mui/icons-material/Hub";
+import Insights from "@mui/icons-material/Insights";
 import ManageSearch from "@mui/icons-material/ManageSearch";
 import MenuBook from "@mui/icons-material/MenuBook";
 import OpenInNew from "@mui/icons-material/OpenInNew";
@@ -72,7 +72,7 @@ export const EVENT_KINDS: Record<EventName, EventKind> = {
 export const TOOL_ICONS: Record<McpTool, SvgIconComponent> = {
   benchmark: Speed,
   inspect: ManageSearch,
-  awards: EmojiEvents,
+  findings: Insights,
   treemap: ViewQuilt,
   query: TableChart,
   find_projects: AccountTree,

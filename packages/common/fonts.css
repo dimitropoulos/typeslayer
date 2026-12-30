@@ -1,0 +1,4 @@
+/* The fonts of the theme. They're bundled, because the app has to look the same without a connection. */
+@import "@fontsource-variable/saira/wdth.css";
+@import "@fontsource-variable/archivo/wght.css";
+@import "@fontsource-variable/martian-mono/wdth.css";

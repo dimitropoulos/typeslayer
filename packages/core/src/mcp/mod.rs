@@ -4,16 +4,16 @@
 //! everything that it needs to know to do that is in the instructions, the descriptions of the tools, and the reports.
 
 pub mod app;
-pub mod awards;
 pub mod bench;
 pub mod feedback;
+pub mod findings;
 pub mod guides;
 pub mod insights;
 pub mod projects;
 pub mod query;
 pub mod report;
 pub mod session;
-mod setup;
+pub mod setup;
 mod slices;
 pub mod treemap;
 
@@ -81,11 +81,11 @@ TypeSlayer finds out why TypeScript type checking is slow (in `tsc`, CI, or the 
 
 How to fix a slow project:
 1. Call `benchmark`. It runs the project's own TypeScript (7.1 or later) and turns on tracing by itself. If something about the project is in the way, the result says what it is and how to fix it: do that, and call it again. The first one is the baseline. The report says where the time goes and what the likely causes are.
-2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `awards` has the largest and most used types of every kind, `treemap` has the time of every directory and file, and `query` answers anything else about the trace and the types in SQL. Read `guide` with the topic `fixes` before you change types (it's also the skill `type-performance`): it has what was measured to help, and well-known advice that doesn't anymore. When the user wants to see something themselves, `open_in_app` opens the app at the right page, like the type graph.
+2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `findings` has the largest and most used types of every kind, `treemap` has the time of every directory and file, and `query` answers anything else about the trace and the types in SQL. Read `guide` with the topic `fixes` before you change types (it's also the skill `type-performance`): it has what was measured to help, and well-known advice that doesn't anymore. When the user wants to see something themselves, `open_in_app` opens the app at the right page, like the type graph.
 3. Make one change at a time, and call `benchmark` again. It compares with the baseline: time, the number of types and instantiations, and new type errors. Undo what doesn't help. Never change files while a benchmark is going on, because that makes it useless.
 4. Stop when it's fast enough or when what's left is evenly spread out. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
 
-Use the same tools when someone only wants to know what's in their types, or what's unusual about them: call `benchmark`, then `awards`. Tell the user about what stands out, also if it isn't slow.
+Use the same tools when someone only wants to know what's in their types, or what's unusual about them: call `benchmark`, then `findings`. Tell the user about what stands out, also if it isn't slow.
 
 Don't trade correctness for speed: no `any`, `@ts-ignore`, `skipLibCheck`, or leaving out files, unless the user agrees to it.
 
@@ -247,8 +247,8 @@ struct InspectParameters {
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
-struct AwardsParameters {
-    /// Show everyone in this category, like `source_unionTypes`. Leave it out for the winner of every category, which is also where the names of the categories are.
+struct FindingsParameters {
+    /// Show everyone in this category, like `source_unionTypes`. Leave it out for the first one of every category, which is also where the names of the categories are.
     category: Option<String>,
     /// With a `category`: leave out the types that are from dependencies and from TypeScript itself, and those without a location
     own_code_only: Option<bool>,
@@ -418,22 +418,22 @@ impl TypeSlayerMcpServer {
     }
 
     #[tool(
-        title = "See the award winners",
-        description = "Which types are the largest and the most used, in the last benchmark. There's a category for everything that a type can be made of or used for: the most union members, intersection members and type arguments, the most instantiated generic types, the types that are the most in unions, conditional types, `keyof`, constraints and so on, and the types that are the longest when written out (which also finds huge string literals). Also hot spots, every limit of the compiler that was hit, duplicate packages, and how many types there are of each kind. Without `category` it shows the winner of every category, with `category` it shows everyone in it. Use it to see what's unusual about the types of a project, also if they aren't slow.",
+        title = "See the findings",
+        description = "Which types are the largest and the most used, in the last benchmark. There's a category for everything that a type can be made of or used for: the most union members, intersection members and type arguments, the most instantiated generic types, the types that are the most in unions, conditional types, `keyof`, constraints and so on, and the types that are the longest when written out (which also finds huge string literals). Also hot spots, every limit of the compiler that was hit, duplicate packages, and how many types there are of each kind. Without `category` it shows the first one of every category, with `category` it shows everyone in it. Use it to see what's unusual about the types of a project, also if they aren't slow.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn awards(
+    async fn findings(
         &self,
-        Parameters(AwardsParameters {
+        Parameters(FindingsParameters {
             category,
             own_code_only,
             limit,
             offset,
-        }): Parameters<AwardsParameters>,
+        }): Parameters<FindingsParameters>,
     ) -> Outcome {
         let own_code_only = own_code_only == Some(true);
         self.look(move |run, paths| {
-            awards::awards(
+            findings::findings(
                 run,
                 category.as_deref(),
                 own_code_only,
@@ -498,7 +498,7 @@ impl TypeSlayerMcpServer {
         program.env(OPENED_BY_MCP, "true");
         app::open(program, &self.shared.base, run, &directory, path, &mut app).await?;
         Ok(format!(
-            "Benchmark {number} is open in the TypeSlayer app{is_at}. The menu on the left has the other pages, like the Treemap, Award Winners and Type Graph."
+            "Benchmark {number} is open in the TypeSlayer app{is_at}. The menu on the left has the other pages, like the Treemap, Findings and Type Graph."
         ))
     }
 
@@ -516,7 +516,7 @@ impl TypeSlayerMcpServer {
 
     #[tool(
         title = "Make a bug report",
-        description = "Makes a zip file about the last benchmark, also if that didn't work, and saves it in the user's downloads. Nothing is sent anywhere. The result says what every file in it is: tell the user, so that they can decide what to do with it. Use it when they ask for a bug report, or want to keep or share what was measured. In the TypeSlayer app, somebody else can open it behind the bug icon, and then they see the same treemap, type graph and awards. To send it to the makers of TypeSlayer, use `feedback` with `attach_bug_report` instead.",
+        description = "Makes a zip file about the last benchmark, also if that didn't work, and saves it in the user's downloads. Nothing is sent anywhere. The result says what every file in it is: tell the user, so that they can decide what to do with it. Use it when they ask for a bug report, or want to keep or share what was measured. In the TypeSlayer app, somebody else can open it behind the bug icon, and then they see the same treemap, type graph and findings. To send it to the makers of TypeSlayer, use `feedback` with `attach_bug_report` instead.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -1335,7 +1335,7 @@ mod tests {
         // everything else needs this first
         for (tool, arguments) in [
             ("inspect", json!({ "target": "slow.ts" })),
-            ("awards", json!({})),
+            ("findings", json!({})),
             ("treemap", json!({})),
             ("query", json!({ "sql": "SELECT 1" })),
             ("open_in_app", json!({})),
@@ -1473,12 +1473,15 @@ mod tests {
             .unwrap();
         assert!(line.contains("string literal type of 22.0 kB"), "{line}");
 
-        let awards = agent.call("awards", json!({})).await.unwrap();
-        assert!(awards.contains("`trivia_largestDisplay`"), "{awards}");
-        assert!(awards.contains("1,000 union members: `Boxes"), "{awards}");
+        let findings = agent.call("findings", json!({})).await.unwrap();
+        assert!(findings.contains("`trivia_largestDisplay`"), "{findings}");
+        assert!(
+            findings.contains("1,000 union members: `Boxes"),
+            "{findings}"
+        );
         let unions = agent
             .call(
-                "awards",
+                "findings",
                 json!({ "category": "source_unionTypes", "own_code_only": true, "limit": 1 }),
             )
             .await
@@ -1487,20 +1490,20 @@ mod tests {
         assert!(!unions.contains("\n2. "), "{unions}");
         let limit = agent
             .call(
-                "awards",
+                "findings",
                 json!({ "category": "checkCrossProductUnion_DepthLimit" }),
             )
             .await
             .unwrap();
         assert!(limit.contains("1. while checking limit.ts"), "{limit}");
         let error = agent
-            .call("awards", json!({ "category": "nicest" }))
+            .call("findings", json!({ "category": "nicest" }))
             .await
             .unwrap_err();
         assert!(error.contains("source_unionTypes"), "{error}");
 
         let run = agent.shared.state.lock().await.latest.clone().unwrap();
-        awards::tests::assert_same_as_in_the_app(&run);
+        findings::tests::assert_same_as_in_the_app(&run);
 
         let treemap = agent.call("treemap", json!({})).await.unwrap();
         assert!(treemap.contains(" slow.ts\n"), "{treemap}");
@@ -2119,7 +2122,7 @@ mod tests {
             "benchmark",
             "find_projects",
             "inspect",
-            "awards",
+            "findings",
             "treemap",
             "query",
             "open_in_app",

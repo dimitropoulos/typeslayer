@@ -202,7 +202,7 @@
   {
     "arguments": [
       {
-        "description": "Show everyone in this category, and not only the winner of each",
+        "description": "Show everyone in this category, and not only the first of each",
         "isOption": false,
         "name": "[CATEGORY]",
         "values": []
@@ -227,7 +227,7 @@
       }
     ],
     "description": "See which types are the largest and the most used",
-    "name": "awards",
+    "name": "findings",
     "summary": "See which types are the largest and the most used"
   },
   {
@@ -271,7 +271,7 @@
         "values": [
           "type-graph",
           "treemap",
-          "award-winners",
+          "findings",
           "search",
           "speedscope",
           "perfetto"

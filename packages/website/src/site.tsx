@@ -14,8 +14,8 @@ const platform: Platform = {
       ? "/docs"
       : path === "/about"
         ? "/#why-i-made-it"
-        : path === "/award-winners"
-          ? "/docs/awards"
+        : path === "/findings"
+          ? "/docs/findings"
           : `/docs/the-app#${path.split("/")[1]}`,
 };
 

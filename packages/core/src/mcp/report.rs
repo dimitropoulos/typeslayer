@@ -751,7 +751,7 @@ fn write_causes(out: &mut String, run: &Run, paths: &Paths, sources: &mut Source
     if causes.is_empty() {
         let _ = writeln!(
             out,
-            "Nothing stands out: no declaration makes an unusual number of types, and there are no very large unions. Work from the slowest code above, and see `awards` for the largest and most used types. If that's evenly spread out too, then the project may just be this big, and that's worth telling the user."
+            "Nothing stands out: no declaration makes an unusual number of types, and there are no very large unions. Work from the slowest code above, and see `findings` for the largest and most used types. If that's evenly spread out too, then the project may just be this big, and that's worth telling the user."
         );
     }
     for (i, cause) in causes.iter().enumerate() {
@@ -801,7 +801,7 @@ fn write_next_steps(out: &mut String, run: &Run, has_baseline: bool) {
     );
     let _ = writeln!(
         out,
-        "\nThere's more than what's in this report:\n- `awards` has the winners of every category: the largest unions, the most used and most instantiated types, the longest types, and so on\n- `treemap` has the time of every directory and file\n- `query` answers anything else about the trace and the types, in SQL\n- `guide` with the topic `fixes` has what was measured to help, and what doesn't\n\nThis is what the compiler wrote. These files can be huge, so use `query` instead of reading them. The next benchmark replaces them.\n- {} has every type, by id (the paths in it are in lowercase)\n- {} has what the compiler did and how long that took",
+        "\nThere's more than what's in this report:\n- `findings` has the first ones of every category: the largest unions, the most used and most instantiated types, the longest types, and so on\n- `treemap` has the time of every directory and file\n- `query` answers anything else about the trace and the types, in SQL\n- `guide` with the topic `fixes` has what was measured to help, and what doesn't\n\nThis is what the compiler wrote. These files can be huge, so use `query` instead of reading them. The next benchmark replaces them.\n- {} has every type, by id (the paths in it are in lowercase)\n- {} has what the compiler did and how long that took",
         run.outputs_dir.join(TYPES_JSON_FILENAME).display(),
         run.outputs_dir.join(TRACE_JSON_FILENAME).display()
     );

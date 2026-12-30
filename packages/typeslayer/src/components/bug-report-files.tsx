@@ -8,11 +8,8 @@ import type { BugReportFile } from "../hooks/tauri-hooks";
 export const BugReportFiles = ({ files }: { files: BugReportFile[] }) => (
   <List dense sx={{ backgroundColor: "transparent" }}>
     {files.map(file => (
-      <ListItem
-        key={file.name}
-        sx={{ gap: 1, "&:hover": { backgroundColor: "black" } }}
-      >
-        <ListItemIcon>
+      <ListItem key={file.name} sx={{ gap: 1, py: 0.25 }}>
+        <ListItemIcon sx={{ minWidth: 28 }}>
           <Description />
         </ListItemIcon>
         <ListItemText

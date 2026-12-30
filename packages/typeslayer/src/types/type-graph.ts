@@ -24,6 +24,7 @@ export type LinkKind =
   | "evolvingArrayFinalType"
   | "aliasType";
 
+/** The second one is made of the first one */
 export type GraphLink = [sourceId: TypeId, targetId: TypeId];
 
 export const graphLinkIndex = {
@@ -90,3 +91,66 @@ export type BySource = {
 };
 
 export type GraphLinkStats = Record<LinkKind, LinkKindData>;
+
+/** How a relation reads from both of its ends */
+export const relationWords: Record<
+  LinkKind,
+  { usedBy: string; madeOf: string }
+> = {
+  unionTypes: { usedBy: "member of the union", madeOf: "union member" },
+  intersectionTypes: {
+    usedBy: "part of the intersection",
+    madeOf: "intersection member",
+  },
+  typeArguments: { usedBy: "type argument of", madeOf: "type argument" },
+  instantiatedType: { usedBy: "instantiated as", madeOf: "instance of" },
+  aliasTypeArguments: {
+    usedBy: "generic argument of",
+    madeOf: "generic argument",
+  },
+  conditionalCheckType: {
+    usedBy: "checked by the conditional type",
+    madeOf: "condition checks",
+  },
+  conditionalExtendsType: {
+    usedBy: "after `extends` in",
+    madeOf: "condition extends",
+  },
+  conditionalFalseType: {
+    usedBy: "false branch of",
+    madeOf: "false branch",
+  },
+  conditionalTrueType: { usedBy: "true branch of", madeOf: "true branch" },
+  indexedAccessObjectType: {
+    usedBy: "object that's indexed by",
+    madeOf: "indexed object",
+  },
+  indexedAccessIndexType: { usedBy: "index of", madeOf: "index" },
+  keyofType: { usedBy: "its keys are", madeOf: "keys of" },
+  reverseMappedSourceType: {
+    usedBy: "reverse-mapped source of",
+    madeOf: "reverse-mapped source",
+  },
+  reverseMappedMappedType: {
+    usedBy: "reverse-mapped by",
+    madeOf: "reverse-mapped type",
+  },
+  reverseMappedConstraintType: {
+    usedBy: "reverse-mapped constraint of",
+    madeOf: "reverse-mapped constraint",
+  },
+  substitutionBaseType: {
+    usedBy: "substitution base of",
+    madeOf: "substitution base",
+  },
+  constraintType: { usedBy: "constraint of", madeOf: "constraint" },
+  evolvingArrayElementType: {
+    usedBy: "element of the evolving array",
+    madeOf: "evolving array element",
+  },
+  evolvingArrayFinalType: {
+    usedBy: "final type of the evolving array",
+    madeOf: "evolving array's final type",
+  },
+  aliasType: { usedBy: "alias of", madeOf: "alias" },
+};

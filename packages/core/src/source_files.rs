@@ -1,4 +1,5 @@
 use regex::Regex;
+use serde::Serialize;
 use std::{collections::HashMap, path::Path};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -6,6 +7,15 @@ pub struct Place {
     pub path: String,
     /// starts at 1
     pub line: usize,
+}
+
+/// Some lines of a file
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Excerpt {
+    /// starts at 1
+    pub first_line: usize,
+    pub lines: Vec<String>,
 }
 
 struct SourceFile {
@@ -122,6 +132,31 @@ impl SourceFiles {
         self.line_and_character(path, start)
     }
 
+    /// The line, and up to this many before and after it
+    pub fn excerpt(&mut self, place: &Place, around: usize) -> Option<Excerpt> {
+        // generated code can be on a single line
+        const MAX: usize = 400;
+        if is_mapped(&place.path) || place.line == 0 {
+            return None;
+        }
+        let first = place.line.saturating_sub(around + 1);
+        let lines: Vec<String> = self
+            .get(&place.path)?
+            .lines()
+            .skip(first)
+            .take(place.line - first + around)
+            .map(|line| match line.char_indices().nth(MAX) {
+                Some((end, _)) => format!("{}…", &line[..end]),
+                None => line.to_string(),
+            })
+            .collect();
+        // it was changed since then, and it's shorter now
+        (first + lines.len() >= place.line).then_some(Excerpt {
+            first_line: first + 1,
+            lines,
+        })
+    }
+
     /// The code on a line, shortened to something that's nice to read
     pub fn line(&mut self, place: &Place) -> Option<String> {
         const MAX: usize = 140;
@@ -157,5 +192,29 @@ fn skip_trivia(text: &str, position: usize) -> Option<usize> {
             Some(length) => position += length,
             None => return Some(position),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::utils::tests::TempDir;
+
+    #[test]
+    fn takes_an_excerpt() {
+        let dir = TempDir::new();
+        let path = dir.path().join("a.ts").to_string_lossy().into_owned();
+        std::fs::write(&path, "one\ntwo\nthree\nfour\n").unwrap();
+        let mut files = SourceFiles::default();
+        let mut excerpt = |line: usize| {
+            let path = path.clone();
+            let excerpt = files.excerpt(&Place { path, line }, 1)?;
+            Some((excerpt.first_line, excerpt.lines.join(" ")))
+        };
+        assert_eq!(excerpt(1), Some((1, "one two".to_string())));
+        assert_eq!(excerpt(3), Some((2, "two three four".to_string())));
+        assert_eq!(excerpt(4), Some((3, "three four".to_string())));
+        assert_eq!(excerpt(0), None);
+        assert_eq!(excerpt(5), None);
     }
 }

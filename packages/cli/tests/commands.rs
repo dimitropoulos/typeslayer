@@ -389,7 +389,7 @@ fn remembers_the_last_benchmark() {
     // every one of these is another process
     let found = project.succeeds(&["inspect", "Box"]);
     assert!(found.contains("src/box.ts:1"), "{found}");
-    let found = project.succeeds(&["awards", "source_unionTypes", "--limit", "1"]);
+    let found = project.succeeds(&["findings", "source_unionTypes", "--limit", "1"]);
     assert!(found.contains("source_unionTypes"), "{found}");
     let found = project.succeeds(&["treemap"]);
     // not the files, because one that took no time at all isn't shown on its own

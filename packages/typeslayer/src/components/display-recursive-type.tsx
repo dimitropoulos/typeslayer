@@ -3,7 +3,7 @@ import FiberManualRecord from "@mui/icons-material/FiberManualRecord";
 import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowRight from "@mui/icons-material/KeyboardArrowRight";
 import { Alert, AlertTitle, Box, Stack, Typography } from "@mui/material";
-import { InlineCode, highlight } from "@typeslayer/common";
+import { codeStyles, InlineCode, highlight } from "@typeslayer/common";
 import type { ResolvedType, TypeId } from "@typeslayer/validate";
 import { type FC, type ReactNode, useEffect, useState } from "react";
 import { useGetRecursiveResolvedTypes } from "../hooks/tauri-hooks";
@@ -114,7 +114,7 @@ const FormattedDisplay: FC<{ display: string }> = ({ display }) => {
         <pre
           style={{
             margin: 0,
-            fontFamily: "monospace",
+            ...codeStyles,
             fontSize: "0.85em",
             whiteSpace: "pre-wrap",
             tabSize: 2,
@@ -394,7 +394,7 @@ export const DisplayRecursiveType: FC<{
                 direction="row"
                 sx={{
                   gap: 1,
-                  fontFamily: "monospace",
+                  ...codeStyles,
                 }}
               >
                 {key}: <em>none</em>
