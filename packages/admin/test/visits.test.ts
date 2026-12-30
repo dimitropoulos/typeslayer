@@ -12,10 +12,11 @@ const DAY = 24 * HOUR;
 
 let db: DatabaseSync;
 let env: Env;
+let now: number;
 
 const add = (ago: number, view: Record<string, string | number>) => {
   const row = {
-    time: Date.now() - ago,
+    time: now - ago,
     path: "/",
     status: 200,
     visitor: "ada",
@@ -32,6 +33,7 @@ const add = (ago: number, view: Record<string, string | number>) => {
 };
 
 beforeEach(() => {
+  now = Date.now();
   db = openDatabase(
     join(import.meta.dirname, "../../website/migrations/0001_views.sql"),
   );

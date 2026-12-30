@@ -26,7 +26,8 @@ const TITLES = [
   ]),
   ...Object.values(depthLimitInfo).map(({ title }) => title),
   ...awardReasons.map(({ title }) => title),
-];
+  // some are a part of another one
+].sort((a, b) => b.length - a.length);
 
 /** What somebody can read as text, with a line for each block */
 const readLines = (html: string) =>
