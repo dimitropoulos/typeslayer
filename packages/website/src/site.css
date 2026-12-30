@@ -3,12 +3,16 @@
 }
 
 html {
-  scroll-behavior: smooth;
   scroll-padding-top: 80px;
 }
 
+/* Only after a click on a link. Whoever opens the page at a heading wants to be there already. */
+html:focus-within {
+  scroll-behavior: smooth;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  html {
+  html:focus-within {
     scroll-behavior: auto;
   }
 
