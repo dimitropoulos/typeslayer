@@ -3,7 +3,7 @@
 //! It doesn't need the app. The agent only has to be told "use typeslayer to find out why this is slow and fix it", so
 //! everything that it needs to know to do that is in the instructions, the descriptions of the tools, and the reports.
 
-mod app;
+pub mod app;
 mod awards;
 mod bench;
 mod feedback;
@@ -1359,7 +1359,7 @@ mod tests {
     use super::*;
     use crate::analytics::ANALYTICS_EVENTS_FILENAME;
     use crate::{
-        commands::generate::tests::{app_data, project},
+        generate::tests::{app_data, project},
         utils::tests::TempDir,
     };
     use rmcp::{

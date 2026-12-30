@@ -1,7 +1,7 @@
 //! Opens a benchmark in the TypeSlayer app
 
 use super::{bench::Run, feedback::prepare};
-use crate::{START_PAGE, analytics::event_app_started_success::OPENED_BY_MCP, app_data::AppData};
+use crate::{analytics::event_app_started_success::OPENED_BY_MCP, app_data::AppData};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::{path::Path, process::Stdio, sync::Arc, time::Duration};
@@ -9,6 +9,17 @@ use tokio::process::{Child, Command};
 
 /// The app serves its outputs here, so there can only be one of them
 const APP_ADDRESS: &str = "127.0.0.1:4765";
+
+/// The page that the app opens with, like `type-graph/123`. Without it that's the start.
+pub const START_PAGE: &str = "TYPESLAYER_START_PAGE";
+
+/// It can't lead out of the app
+pub fn is_page(page: &str) -> bool {
+    !page.starts_with('/')
+        && page
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '/')
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -103,7 +114,7 @@ mod tests {
 
     #[test]
     fn opens_pages_that_exist() {
-        let routes = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/routes.tsx");
+        let routes = concat!(env!("CARGO_MANIFEST_DIR"), "/../typeslayer/src/routes.tsx");
         let routes = std::fs::read_to_string(routes).unwrap();
         for page in [
             Page::TypeGraph,
@@ -116,12 +127,12 @@ mod tests {
             let path = page.path(None).unwrap();
             assert!(routes.contains(&format!("path: \"/{path}\"")), "{path}");
             if let Ok(path) = page.path(Some(12)) {
-                assert!(crate::is_page(&path), "{path}");
+                assert!(is_page(&path), "{path}");
                 let path = path.replace("12", "$typeId");
                 assert!(routes.contains(&format!("path: \"/{path}\"")), "{path}");
             }
         }
-        assert!(!crate::is_page("//example.com"));
-        assert!(!crate::is_page("https://example.com"));
+        assert!(!is_page("//example.com"));
+        assert!(!is_page("https://example.com"));
     }
 }

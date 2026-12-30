@@ -389,7 +389,7 @@ pub fn restore_paths(types: &mut TypesJsonSchema, trace: &[TraceEvent]) {
 }
 
 pub async fn load_types_json(path: PathBuf) -> Result<TypesJsonSchema, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let json_string =
             std::fs::File::open(&path).map_err(|e| format!("Failed to read {path:?}: {e}"))?;
         parse_types_json(path, BufReader::new(json_string))

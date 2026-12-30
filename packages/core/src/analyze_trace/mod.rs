@@ -112,7 +112,7 @@ mod tests {
     /// Goes through everything that TypeSlayer does with the outputs of the compiler, for every supported version of it
     #[test]
     fn works_with_the_outputs_of_every_supported_version() {
-        let traces = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../testbed/traces");
+        let traces = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testbed/traces");
         let mut versions = 0;
         for entry in fs::read_dir(traces).unwrap() {
             let version = entry.unwrap().path();

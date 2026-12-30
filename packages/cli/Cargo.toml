@@ -1,0 +1,16 @@
+[package]
+name = "typeslayer_cli"
+description = "TypeSlayer for the command line"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "typeslayer-cli"
+path = "src/main.rs"
+
+[dependencies]
+typeslayer_core.workspace = true
+serde_json.workspace = true

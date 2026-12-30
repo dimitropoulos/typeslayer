@@ -444,7 +444,7 @@ impl AppData {
     }
 
     pub async fn find_package_manager(project_root: PathBuf) -> Result<PackageManager, String> {
-        tauri::async_runtime::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
             let package_json_path = project_root.join("package.json");
 
             // If package.json doesn't exist, default to npm

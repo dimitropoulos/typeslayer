@@ -842,7 +842,7 @@ pub fn parse_trace_json(
 }
 
 pub async fn load_trace_json(path: PathBuf) -> Result<Vec<TraceEvent>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let file = std::fs::File::open(&path)
             .map_err(|e| format!("Failed to open trace.json at {path:?}: {e}"))?;
         parse_trace_json(path, BufReader::new(file))

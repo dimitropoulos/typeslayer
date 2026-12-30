@@ -8,7 +8,7 @@ use crate::{
         event_generate_trace_success::{EventGenerateTraceSuccess, EventGenerateTraceSuccessArgs},
     },
     app_data::AppData,
-    commands::generate::{run_generate_trace, validate_types_and_trace_async},
+    generate::{run_generate_trace, validate_types_and_trace_async},
     process_controller::{CommandOutput, ProcessController},
     validate::{
         compiler_outputs::has_compiler_outputs, trace_json::TraceEvent, types_json::TypesJsonSchema,

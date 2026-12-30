@@ -170,7 +170,7 @@ pub fn read_compiler_outputs(dir: &Path) -> Result<Outputs, String> {
 pub async fn load_compiler_outputs(
     dir: PathBuf,
 ) -> Result<(Outputs, TypesJsonSchema, Vec<TraceEvent>), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let outputs = read_compiler_outputs(&dir)?;
         let types = parse_types_json(dir.join(TYPES_JSON_FILENAME), &outputs.types_json[..])?;
         let trace = parse_trace_json(dir.join(TRACE_JSON_FILENAME), &outputs.trace_json[..])?;

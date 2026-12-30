@@ -123,7 +123,7 @@ impl LayerCake {
     /// Load or reload the TOML config by joining stored filename with provided directory.
     pub async fn load_config_in_dir(&mut self, dir: String) -> Result<(), String> {
         let config_filename = self.config_filename.clone();
-        self.cfg = tauri::async_runtime::spawn_blocking(move || {
+        self.cfg = tokio::task::spawn_blocking(move || {
             let path = std::path::Path::new(&dir).join(config_filename);
             std::fs::read_to_string(&path)
                 .ok()

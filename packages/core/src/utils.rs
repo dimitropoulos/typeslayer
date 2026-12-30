@@ -3,7 +3,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use tauri::{AppHandle, Manager};
 use tokio::fs;
 use tracing::debug;
 
@@ -174,14 +173,6 @@ pub async fn compute_window_title(project_root: PathBuf) -> String {
     }
 }
 
-pub async fn set_window_title(app: &AppHandle, title: String) -> Result<(), String> {
-    let win = app
-        .get_webview_window("main")
-        .ok_or_else(|| "main window not found".to_string())?;
-    win.set_title(&title)
-        .map_err(|e| format!("failed to set title: {e}"))
-}
-
 // get the user's platform at runtime as a string
 // including, detect whether they're running on wsl
 // for linux and macos, we also return the output of `uname`
@@ -196,7 +187,7 @@ pub fn get_platform() -> String {
     .to_string()
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-utils"))]
 pub mod tests {
     use std::{
         path::{Path, PathBuf},

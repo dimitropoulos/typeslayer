@@ -179,7 +179,7 @@ async fn read_file<T: Send + serde::de::DeserializeOwned + 'static>(
     path: PathBuf,
 ) -> Option<T> {
     let path_display = path.display().to_string();
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    let result = tokio::task::spawn_blocking(move || {
         let result = {
             match std::fs::File::open(&path) {
                 Ok(file) => {

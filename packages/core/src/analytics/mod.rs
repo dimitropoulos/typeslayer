@@ -15,6 +15,7 @@ use tracing::{debug, warn};
 
 pub const ANALYTICS_EVENTS_FILENAME: &str = "events.ndjson";
 
+#[allow(async_fn_in_trait)]
 pub trait TypeSlayerEvent: Sized + serde::Serialize + std::fmt::Debug + Send + 'static {
     type Args;
 
@@ -62,7 +63,7 @@ pub fn send_event<T: TypeSlayerEvent + serde::Serialize + std::fmt::Debug + Send
     event: T,
 ) {
     debug!("[analytics] sending event: {:?}", event);
-    tauri::async_runtime::spawn(async move {
+    tokio::spawn(async move {
         let client = reqwest::Client::new();
         let res = client
             .post("https://typeslayer-analytics.typeslayer.workers.dev/collect")

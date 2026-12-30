@@ -16,7 +16,7 @@ macro_rules! skill_file {
     ($path:literal) => {
         (
             $path,
-            include_str!(concat!("../../../../../skills/type-performance/", $path)),
+            include_str!(concat!("../../../../skills/type-performance/", $path)),
         )
     };
 }

@@ -6568,7 +6568,6 @@ name = "typeslayer"
 version = "0.2.0"
 dependencies = [
  "axum",
- "base64 0.23.1",
  "biome_console",
  "biome_deserialize",
  "biome_diagnostics",
@@ -6587,12 +6586,45 @@ dependencies = [
  "biome_unicode_table",
  "chrono",
  "dirs",
- "flate2",
  "image",
+ "indexmap 2.15.0",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-screenshots",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-upload",
+ "tokio",
+ "tower-http 0.7.1",
+ "tracing",
+ "typeslayer_core",
+ "xcap 0.11.0",
+]
+
+[[package]]
+name = "typeslayer_cli"
+version = "0.2.0"
+dependencies = [
+ "serde_json",
+ "typeslayer_core",
+]
+
+[[package]]
+name = "typeslayer_core"
+version = "0.2.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "chrono",
+ "dirs",
+ "flate2",
  "indexmap 2.15.0",
  "libc",
  "nanoid",
- "once_cell",
  "os_info",
  "regex",
  "reqwest 0.13.5",
@@ -6605,22 +6637,12 @@ dependencies = [
  "shell-escape",
  "strum",
  "strum_macros",
- "tauri",
- "tauri-build",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-screenshots",
- "tauri-plugin-single-instance",
- "tauri-plugin-upload",
  "tokio",
  "toml",
- "tower-http 0.7.1",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
  "ts-rs",
- "xcap 0.11.0",
  "zip",
 ]
 

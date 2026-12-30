@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["packages/cli", "packages/core", "packages/typeslayer/src-tauri"]
+
+[workspace.package]
+version = "0.2.0"
+authors = ["Dimitri Mitropoulos"]
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+typeslayer_core = { path = "packages/core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = [
+  "fs",
+  "macros",
+  "net",
+  "process",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
+tracing = "0.1"

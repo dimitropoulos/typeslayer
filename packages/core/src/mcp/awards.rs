@@ -896,7 +896,7 @@ pub mod tests {
     fn has_every_award_of_the_app() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../src/pages/award-winners/awards.tsx"
+            "/../typeslayer/src/pages/award-winners/awards.tsx"
         );
         let app = std::fs::read_to_string(path).unwrap();
         let (_, app) = app.split_once("export const awards = {").unwrap();
