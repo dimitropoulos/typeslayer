@@ -464,8 +464,7 @@ fn find_huge_literals(
                 })
                 .and_then(|part| {
                     files.iter().find_map(|file| {
-                        let position = sources.get(&file.path)?.find(part)?;
-                        let line = sources.line_of(&file.path, position)?;
+                        let line = sources.line_with(&file.path, part)?;
                         let path = file.path.clone();
                         Some(Place { path, line })
                     })

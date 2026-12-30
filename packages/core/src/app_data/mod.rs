@@ -11,7 +11,7 @@ use crate::{
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
     app_data::{
         command::{PackageJSON, PackageManager, TSCCommand},
-        compiler::{DEFAULT_FLAGS, fix_dashes, launch_script, needs_declaration},
+        compiler::{DEFAULT_FLAGS, fix_dashes, launch_script, missing_flag},
         init::{
             init_analyze_trace, init_cpu_profile, init_project_root, init_selected_tsconfig_with,
             init_session_id, init_settings, init_type_graph, init_types_and_trace, init_verbose,
@@ -302,28 +302,33 @@ impl AppData {
             .await
             .map_err(|e| format!("Failed to create data directory: {e}"))?;
 
-        let tsc_command = self.get_tsc_call(&flag);
-
-        let cwd = &self.project_root;
-
-        info!("[call_typescript] Executing command: {}", tsc_command);
-        info!("[call_typescript] Working directory: {:?}", cwd);
         info!("[call_typescript] Outputs directory: {}", outputs_dir);
+        self.run_compiler(process_controller, flag).await
+    }
 
-        let cmd = tsc_command.into_process(cwd);
+    /// Adds the flags that this project turns out to need
+    pub async fn run_compiler(
+        &self,
+        process_controller: &ProcessController,
+        mut flags: String,
+    ) -> Result<CommandOutput, String> {
+        let cwd = &self.project_root;
+        info!("[run_compiler] Working directory: {:?}", cwd);
+        loop {
+            let tsc_command = self.get_tsc_call(&flags);
+            info!("[run_compiler] Executing command: {}", tsc_command);
+            let output = process_controller
+                .run_command(tsc_command.into_process(cwd))
+                .await?
+                .ok_or("Command canceled")?;
 
-        const CANCELED: &str = "Command canceled";
-        let output = process_controller.run_command(cmd).await?.ok_or(CANCELED)?;
-        if !needs_declaration(&output.stdout) {
-            return Ok(output);
+            let known = format!("{} {flags}", self.settings.extra_tsc_flags);
+            let Some(missing) = missing_flag(&output.stdout, &known) else {
+                return Ok(output);
+            };
+            info!("[run_compiler] Trying it again with {missing}");
+            flags = format!("{flags} {missing}");
         }
-
-        info!("[call_typescript] Trying it again with --declaration");
-        let cmd = self
-            .get_tsc_call(&format!("{flag} --declaration"))
-            .into_process(cwd);
-        let output = process_controller.run_command(cmd).await?.ok_or(CANCELED)?;
-        Ok(output)
     }
 }
 

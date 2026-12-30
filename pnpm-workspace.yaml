@@ -1,5 +1,10 @@
 packages:
   - packages/*
+  # the tests check these, with the compiler's content mappers
+  - testbed/svelte
+  - testbed/vue
 allowBuilds:
   esbuild: true
   workerd: false
+minimumReleaseAgeExclude:
+  - svelte@5.64.0

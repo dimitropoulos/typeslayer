@@ -324,12 +324,9 @@ async fn choose_reference(
     for reference in references {
         let mut app = reference.app_data(base, PathBuf::new()).await;
         app.settings.extra_tsc_flags = String::new();
-        let command = app
-            .get_tsc_call("--listFilesOnly")
-            .into_process(&reference.root);
-        let Some(output) = controller.run_command(command).await? else {
-            continue;
-        };
+        let output = app
+            .run_compiler(controller, "--listFilesOnly".to_string())
+            .await?;
         let files = output
             .stdout
             .lines()

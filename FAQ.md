@@ -104,13 +104,28 @@ a few things that are good to know:
 
 ## what about `Svelte` or `Vue`?
 
-TypeSlayer is built on top of the TypeScript compiler, which means it works with any framework or library that uses `tsc` to typecheck can use TypeSlayer.
+yes, both. since 7.1 the TypeScript compiler can read other kinds of files with something called a [content mapper](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/), and TypeSlayer runs that same compiler. install the one for your framework:
 
-that said it seems like it requires extra work to be able to directly call `tsc` with the `--generateTrace` flag. that's a prerequisites.
+```bash
+npm install --save-dev @sveltejs/ts-content-mapper
+npm install --save-dev @vue/content-mapper@alpha
+```
 
-for the case of Vue, there used to be an option to use `vue-tsc` instead of regular `tsc`. `vue-tsc` works by patching the JavaScript that TypeScript used to be made of though, so it can't run on top of TypeScript 7 (yet). if you need it, use an older version of TypeSlayer: `npx typeslayer@0.1.32`.
+and tell your `tsconfig.json` about it:
 
-as for Svelte, I don't know much about it so how about you tell me what it needs?
+```json
+{
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]
+}
+```
+
+for Vue that's `{ "package": "@vue/content-mapper", "extensions": [".vue"], "options": { "target": 3.5 } }`. it's still an alpha version, but our tests check a Vue and a Svelte component with every change, and both work.
+
+then run TypeSlayer like you always would. the compiler only uses content mappers with `--runExternalCode`, and TypeSlayer adds that by itself if your project needs it.
+
+one thing to know: for the code in a `.vue` or `.svelte` file, the compiler only says which file is slow, and not always which line. it looks at the TypeScript that the content mapper made of it, and the lines in there aren't yours.
+
+there are content mappers for Astro, MDX, Ember and CSS Modules too. we didn't try those, but they work the same way.
 
 ## where does TypeSlayer store my data?
 

@@ -315,7 +315,8 @@ export const DisplayRecursiveType: FC<{
                 key={reactKey}
                 title={`${key}:`}
                 absolutePath={value.path}
-                line={value.start.line}
+                // it's 0 if only the file is known
+                line={value.start.line || undefined}
                 character={value.start.character}
               />
             );
