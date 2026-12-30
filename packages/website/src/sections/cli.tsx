@@ -1,7 +1,60 @@
 import { Box, Link, Stack, Typography } from "@mui/material";
-import { Code, InlineCode } from "@typeslayer/common";
+import { InlineCode } from "@typeslayer/common";
 import { AnalyzeTraceComparison, analyzeTraceExtras } from "@typeslayer/docs";
-import { Columns, Output, Section, Subheading } from "../layout";
+import { Section, Subheading } from "../layout";
+import { Terminal } from "../terminal/terminal";
+
+/** One after the other, for the same project. All of the text is from the CLI, but there's more of it. */
+const sessions = [
+  {
+    text: "which package is the slow one?",
+    command: "npx @typeslayer/cli find-projects --measure",
+    progress: "type checking packages/api/tsconfig.json…",
+    output: `| project | check time |
+|---|---|
+| packages/api/tsconfig.json | 0.38s |
+| packages/web/tsconfig.json | 0.04s |
+| packages/shared/tsconfig.json | 0.03s |
+
+Run \`benchmark\` with the slowest one as \`project\` to find out why.`,
+  },
+  {
+    text: "what makes it slow?",
+    command: "npx @typeslayer/cli benchmark packages/api",
+    progress: "type checking the project, with a trace…",
+    output: `# Benchmark 1 (the baseline): packages/api/tsconfig.json
+
+Checking took **0.37s** (fastest of 3 runs), out of 0.39s in total. 5,146 types, 1,280 instantiations, 70 files, 24 MB.
+
+## Likely causes
+
+1. **Intersections of many types.** Those are checked member by member, every time again. An \`interface\` that \`extends\` the same types is checked once and compared by name, so prefer that where possible.
+   - 701 members: \`User700\` (packages/api/src/users.ts:701)`,
+  },
+  {
+    text: "what is that type?",
+    command: "npx @typeslayer/cli inspect User700",
+    output: `# \`User700\` (packages/api/src/users.ts:701) [id 5146]
+
+Declared at packages/api/src/users.ts:701  \`export type User700 = User699 & { field700: string };\`
+
+Made of:
+- intersectionTypes (701):
+  - \`User0\` (packages/api/src/users.ts:1)
+  - \`{ field1: string; }\` (packages/api/src/users.ts:2)
+  - \`{ field2: string; }\` (packages/api/src/users.ts:3)`,
+  },
+  {
+    text: "did the compiler give up on something?",
+    command: "npx @typeslayer/cli check packages/api",
+    output: `packages/api/tsconfig.json: the compiler gave up 9 times.
+It doesn't report an error, so that's easy to miss.
+
+packages/api/src/routes.ts:5
+  instantiateType (instantiationCount: 5,000,000, instantiationDepth: 38), 9 times
+  This means that a generic type recursed too deep, or was filled in too many times for a single expression.`,
+  },
+];
 
 export const Cli = () => (
   <Section
@@ -16,40 +69,14 @@ export const Cli = () => (
       </>
     }
   >
-    <Columns>
-      <Stack sx={{ gap: 2, minWidth: 0 }}>
-        <Code
-          value={`npx @typeslayer/cli benchmark
-npx @typeslayer/cli inspect src/users.ts:304
-npx @typeslayer/cli find-projects --measure
-npx @typeslayer/cli check
-npx @typeslayer/cli analyze-trace traces`}
-          disableSyntaxHighlighting
-        />
-        <Typography>
-          <Link href="/docs/cli#commands">all of its commands</Link>
-        </Typography>
-      </Stack>
-      <Stack sx={{ gap: 1, minWidth: 0 }}>
-        <Output title="npx @typeslayer/cli benchmark">
-          {`Checking took 0.53s, out of 0.55s in total.
-4,648 types, 1,280 instantiations, 70 files, 13 MB.
-
-Slowest code:
-- 161ms src/users.ts:304  \`u299 = u300;\`
-- 27ms src/users.ts:305  \`u296 = u297;\`
-
-Likely causes:
-1. Intersections of many types. Those are checked
-   member by member, every time again.
-   - 301 members: User300 (src/users.ts:302)
-   - 300 members: User299 (src/users.ts:301)`}
-        </Output>
-        <Typography variant="body2" color="textSecondary">
-          shortened. the whole report also says what to do about it.
-        </Typography>
-      </Stack>
-    </Columns>
+    <Stack sx={{ gap: 2 }}>
+      <Terminal sessions={sessions} />
+      <Typography variant="body2" color="textSecondary">
+        a small project that we made slow, and what it really printed, but
+        shortened. there's more:{" "}
+        <Link href="/docs/cli#commands">all of its commands</Link>
+      </Typography>
+    </Stack>
     <Stack sx={{ gap: 2 }}>
       <Subheading id="analyze-trace">
         it's analyze-trace, but 5 to 30 times as fast
