@@ -28,7 +28,7 @@ pnpm --filter @typeslayer/admin run deploy
 
 Every other branch that changes the site gets its own copy of it. It's named after the pull request, for example https://41.pr.admin.typeslayer.dev, and every push updates it. If there's no pull request yet, it's named after the branch until the next push.
 
-Cloudflare's bot names its previews after the branch, and that can't be changed. `scripts/deploy-preview.ts` makes the numbered ones instead, so the bot doesn't know that they belong together:
+Cloudflare's bot names its previews after the branch, and that can't be changed. [`scripts/deploy-preview.ts`](../../scripts/deploy-preview.ts) makes the numbered ones instead, so the bot doesn't know that they belong together:
 
 - The link in its comment goes to that exact commit, like `https://8cf42054.pr.admin.typeslayer.dev`, and not to the numbered address.
 - It doesn't delete them with the branch. Cloudflare deletes the oldest ones when there are too many, or you can run `cf previews delete 41 --worker typeslayer-admin`.

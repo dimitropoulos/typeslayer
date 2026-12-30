@@ -39,8 +39,7 @@
     "echarts": "6.1.0",
     "echarts-for-react": "3.1.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "shiki": "4.8.2"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.1",

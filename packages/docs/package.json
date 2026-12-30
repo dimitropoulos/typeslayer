@@ -1,6 +1,6 @@
 {
   "name": "@typeslayer/docs",
-  "version": "0.3.0",
+  "version": "0.0.0",
   "private": true,
   "description": "What the app and the website say about TypeSlayer",
   "type": "module",

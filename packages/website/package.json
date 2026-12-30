@@ -1,0 +1,38 @@
+{
+  "name": "@typeslayer/website",
+  "version": "0.0.0",
+  "private": true,
+  "description": "typeslayer.dev",
+  "type": "module",
+  "repository": "github:dimitropoulos/typeslayer",
+  "scripts": {
+    "dev:web": "vite",
+    "build": "tsc && cf build",
+    "deploy": "tsc && cf deploy",
+    "preview": "tsc && node ../../scripts/deploy-preview.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@emotion/react": "11.14.0",
+    "@emotion/styled": "11.14.1",
+    "@fontsource/roboto": "6.0.1",
+    "@mui/icons-material": "9.6.0",
+    "@mui/material": "9.6.0",
+    "@typeslayer/common": "workspace:*",
+    "@typeslayer/docs": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "cf": "1.4.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

@@ -3,3 +3,5 @@ packages/typeslayer/public/** linguist-vendored
 packages/rust-types/** linguist-vendored
 # These are compiled into the app, and that has to be the same text on Windows
 skills/** text eol=lf
+# A test compares these with what the Rust code says
+packages/docs/src/generated/** text eol=lf

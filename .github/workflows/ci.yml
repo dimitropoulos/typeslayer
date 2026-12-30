@@ -115,5 +115,5 @@ jobs:
       - name: Check the types
         uses: ./
         with:
-          projects: packages/admin packages/typeslayer packages/validate
+          projects: packages/admin packages/typeslayer packages/validate packages/website
           max-increase: 25%

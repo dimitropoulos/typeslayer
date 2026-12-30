@@ -106,7 +106,15 @@ export const Code = ({
         }}
       >
         {hideCopyButton ? null : (
-          <Box sx={{ position: "absolute", top: 8, right: 8 }}>
+          <Box
+            sx={{
+              position: "absolute",
+              top: 8,
+              right: 8,
+              // the code can be longer than the box, and then it's behind this
+              backgroundColor: "#0b0b0be6",
+            }}
+          >
             <Tooltip title={copied ? "Copied" : "Copy"} placement="left">
               <IconButton
                 size="small"

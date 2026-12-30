@@ -1,0 +1,7 @@
+# the names of these change with what is in them
+/assets/*
+  Cache-Control: public, max-age=31556952, immutable
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

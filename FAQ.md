@@ -296,13 +296,11 @@ for example you can do `npx @typeslayer/linux-x64` on Linux, `npx @typeslayer/da
 
 ## why isn't this a CLI tool?
 
+it is one, nowadays: [`@typeslayer/cli`](./packages/cli/README.md) is for your CI, for scripts, and for whoever wants it. but it's not what I'd start with.
+
 a goal of the project is show intuitive/beautiful interactive visualizations like treemaps and force graphs, inherently not something a terminal can provide.
 
 I don't like CLI tools. I view them as a last resort, at this point in engineering history. if you're someone that stays up late into the night staring at your dotfiles from neovim... I'm happy for you. be happy for me too?
-
-if what you want is the answer and not the pictures, [ask your agent](#how-do-i-use-this-with-my-ai-agent).
-
-that said, there is a CLI now: [`@typeslayer/cli`](./packages/cli/README.md). it's there for CI and for scripts, and it opens the pictures in the app.
 
 ## can it check my types in CI?
 
@@ -312,17 +310,13 @@ there's [an action for GitHub, a template for GitLab, and a command for everythi
 
 ## how do I use this with a monorepo?
 
-down, Lassie. one step at a time.
+one step at a time.
 
-right now, TypeSlayer is very single-package focused.
+down, Lassie. the app is very single-package focused, so pick one package in your monorepo to analyze at a time.
 
-that will have to change in the future for the very-simple reason that the people that need this tool the most are often the ones with monorepos.
+to find out which one, run `npx @typeslayer/cli find-projects --measure` in the root. it type checks all of them, and lists the slowest ones first. [your agent](#how-do-i-use-this-with-my-ai-agent) can do the same, if you ask it to.
 
-but for now, please just pick one package in your monorepo to analyze at a time.
-
-to find out which one, [ask your agent](#how-do-i-use-this-with-my-ai-agent). it can measure all of them for you.
-
-or do it yourself: don't forget that you can just as easily run `tsc --generateTrace` manually on every package in your monorepo, and then gather all the traces and sort them by file size. it's almost a guarantee that the ones at the top of that list are the ones you most care about anyway.
+and to keep an eye on all of them, [your CI can check several at once](#can-it-check-my-types-in-ci).
 
 ## what if I already have trace files?
 
