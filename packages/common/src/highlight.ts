@@ -5,6 +5,7 @@ import { shikiTheme } from "./shiki-theme";
 const languages = {
   bash: () => import("shiki/langs/bash.mjs"),
   json: () => import("shiki/langs/json.mjs"),
+  toml: () => import("shiki/langs/toml.mjs"),
   typescript: () => import("shiki/langs/typescript.mjs"),
   yaml: () => import("shiki/langs/yaml.mjs"),
 };

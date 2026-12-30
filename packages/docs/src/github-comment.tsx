@@ -10,14 +10,14 @@ export const GitHubComment = () => (
         media="(max-width: 600px)"
         srcSet={phoneComment}
         width={1040}
-        height={1460}
+        height={2783}
       />
       <Box
         component="img"
         src={comment}
-        alt="a pull request on GitHub, with a comment: the compiler gave up 9 times, and that's new. src/routes.ts hit the limit instantiateType in line 8, and type checking packages/api went from 1.84 to 6.27 seconds. the check failed."
+        alt="a pull request on GitHub, with a comment: the compiler gave up 9 times, and type checking got too expensive. for each of the two it says what's wrong, where it is with the code from src/routes.ts, and how to fix it. below that there's a prompt for an agent. the check failed."
         width={1840}
-        height={1900}
+        height={2414}
         loading="lazy"
         sx={{
           display: "block",
