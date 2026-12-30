@@ -27,10 +27,16 @@ pub fn for_command_line(text: &str) -> String {
         .unwrap()
     });
 
-    let text = text.replace(MCP_SERVER, COMMAND_LINE).replace(
-        "The description of the tool has all",
-        "`query --help` has all",
-    );
+    let text = text
+        .replace(MCP_SERVER, COMMAND_LINE)
+        .replace(
+            "The description of the tool has all",
+            "`query --help` has all",
+        )
+        .replace(
+            "Ask the user to close it, and then try again",
+            "Close it and try again",
+        );
     let text = topic.replace_all(&text, |captures: &Captures| {
         let topic = captures
             .get(1)
@@ -67,6 +73,10 @@ mod tests {
             (
                 "Call `benchmark` again with `new_baseline: true`, and",
                 "Run `benchmark` again with `--new-baseline`, and",
+            ),
+            (
+                "It's open. Ask the user to close it, and then try again.",
+                "It's open. Close it and try again.",
             ),
             (
                 "use `find_projects` with `measure: true` to see",

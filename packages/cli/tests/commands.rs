@@ -135,7 +135,7 @@ fn check_finds_what_the_compiler_hides() {
     project.write("large.ts", "export const fine = 1;\n");
     let found = project.succeeds(&["check"]);
     assert!(
-        found.contains("no limits of the compiler were hit"),
+        found.contains("the compiler didn't give up on anything"),
         "{found}"
     );
     // nothing is left of the compiler's files, which can be huge
@@ -175,6 +175,29 @@ fn check_follows_references() {
         .collect();
     assert_eq!(projects.len(), 2, "{found}");
     assert!(found.contains("b/large.ts"), "{found}");
+}
+
+/// The compiler does this for every type like it, so there's nothing wrong with the project.
+#[test]
+fn check_accepts_recursive_types() {
+    let Some(project) = Project::new(&[(
+        "recursive.ts",
+        "interface A<T> { value: T; next: A<A<T>> }
+interface B<T> { value: T; next: B<B<T>> }
+declare const a: A<string>;
+export const b: B<string> = a;
+",
+    )]) else {
+        return;
+    };
+    let found = project.succeeds(&["check"]);
+    assert!(
+        found.contains("and allowed: recursiveTypeRelatedTo ("),
+        "{found}"
+    );
+    let found = project.fails(1, &["check", "--strict"]);
+    // the line is only there if it was slow enough to be in the trace
+    assert!(found.contains("recursive.ts"), "{found}");
 }
 
 #[test]

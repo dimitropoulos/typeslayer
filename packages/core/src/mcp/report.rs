@@ -162,8 +162,8 @@ pub fn explain_limit(kind: DepthLimitKind) -> (&'static str, &'static str) {
             "Give the recursion a limit or make it tail-recursive, or give it smaller input. If there's a `@ts-ignore` or `@ts-expect-error` for \"excessively deep and possibly infinite\", then that's hiding this.",
         ),
         DepthLimitKind::RecursiveTypeRelatedTo => (
-            "two recursive types were compared up to the limit",
-            "Use a named `interface` for the recursive part, because those can be compared by name.",
+            "two recursive types were compared up to a depth where the compiler assumes that they're the same. That's normal, and any project with recursive types has it",
+            "Only look into it if the comparison is slow, or if something is accepted that shouldn't be. Then use a named `interface` for the recursive part, because those can be compared by name.",
         ),
         DepthLimitKind::RemoveSubtypes => (
             "a union was so large that simplifying it took too many comparisons",

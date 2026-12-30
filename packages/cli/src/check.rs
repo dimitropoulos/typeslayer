@@ -1,7 +1,12 @@
 use crate::{on_stage, open_session, print, print_json};
 use clap::{Args, builder::PossibleValuesParser};
 use serde::Serialize;
-use std::{collections::HashSet, fmt::Write, path::PathBuf, process::ExitCode};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt::Write,
+    path::PathBuf,
+    process::ExitCode,
+};
 use typeslayer_core::{
     analyze_trace::{AnalyzeTraceOptions, AnalyzeTraceResult, DepthLimitKind, analyze},
     mcp::{
@@ -21,7 +26,8 @@ pub struct CheckArguments {
     /// Don't fail for this limit. Can be there several times
     #[arg(long, value_name = "LIMIT", value_parser = PossibleValuesParser::new(limit_names()))]
     allow: Vec<String>,
-    /// Also fail when types were only slow to compare, and the compiler didn't give up
+    /// Also fail for the limits that are a normal part of comparing types: recursiveTypeRelatedTo and
+    /// traceUnionsOrIntersectionsTooLarge
     #[arg(long)]
     strict: bool,
     /// For a script
@@ -42,6 +48,15 @@ fn limit_names() -> Vec<&'static str> {
         .iter()
         .map(|kind| &*name_of(*kind).leak())
         .collect()
+}
+
+/// The first one is what the compiler does with every recursive type: it assumes that they're the same from some depth on. A
+/// project that uses something like Zod has hundreds of those. For the other one it doesn't stop, it's only slow.
+fn is_normal(kind: DepthLimitKind) -> bool {
+    matches!(
+        kind,
+        DepthLimitKind::RecursiveTypeRelatedTo | DepthLimitKind::TraceUnionsOrIntersectionsTooLarge
+    )
 }
 
 /// The same limit at the same place
@@ -77,9 +92,8 @@ impl Checked {
         let mut limits: Vec<Hit> = Vec::new();
         for (kind, hits) in result.depth_limits {
             let limit = name_of(kind);
-            let is_allowed = arguments.allow.contains(&limit)
-                || (kind == DepthLimitKind::TraceUnionsOrIntersectionsTooLarge
-                    && !arguments.strict);
+            let is_allowed =
+                arguments.allow.contains(&limit) || (is_normal(kind) && !arguments.strict);
             for hit in hits {
                 // the worst one is the first one
                 if let Some(same) = limits.iter_mut().find(|other| {
@@ -131,17 +145,20 @@ impl Checked {
             .map(|hit| hit.times)
             .sum();
         let _ = match failures {
-            0 if self.limits.is_empty() => writeln!(out, "no limits of the compiler were hit."),
-            0 => writeln!(out, "only limits that are allowed were hit."),
+            0 => writeln!(out, "the compiler didn't give up on anything."),
             1 => writeln!(out, "the compiler gave up once."),
-            _ => writeln!(out, "the compiler gave up {failures} times."),
+            _ => writeln!(
+                out,
+                "the compiler gave up {} times.",
+                count(failures as u64)
+            ),
         };
         if failures > 0 && self.type_errors == Some(0) {
             out += "It doesn't report an error, so that's easy to miss.\n";
         }
 
         let mut explained = HashSet::new();
-        for hit in &self.limits {
+        for hit in self.limits.iter().filter(|hit| hit.fails) {
             let place = match (&hit.path, hit.line, hit.character) {
                 (Some(path), Some(line), Some(character)) => {
                     format!("{}:{line}:{character}", paths.show(path))
@@ -156,26 +173,30 @@ impl Checked {
                 .filter(|(name, _)| !name.to_lowercase().ends_with("id"))
                 .filter_map(|(name, value)| Some(format!("{name}: {}", count(value.as_u64()?))))
                 .collect();
-            let _ = write!(
-                out,
-                "\n{} {place}\n  {}",
-                if hit.fails { "✗" } else { "·" },
-                hit.limit
-            );
+            let _ = write!(out, "\n{place}\n  {}", hit.limit);
             if !details.is_empty() {
                 let _ = write!(out, " ({})", details.join(", "));
             }
             if hit.times > 1 {
                 let _ = write!(out, ", {} times", count(hit.times as u64));
             }
-            if !hit.fails {
-                out += ", allowed";
-            }
             out.push('\n');
-            if hit.fails && explained.insert(hit.kind) {
+            if explained.insert(hit.kind) {
                 let (meaning, advice) = explain_limit(hit.kind);
                 let _ = writeln!(out, "  This means that {meaning}.\n  {advice}");
             }
+        }
+
+        let mut allowed: BTreeMap<&str, usize> = BTreeMap::new();
+        for hit in self.limits.iter().filter(|hit| !hit.fails) {
+            *allowed.entry(&hit.limit).or_default() += hit.times;
+        }
+        if !allowed.is_empty() {
+            let allowed: Vec<String> = allowed
+                .iter()
+                .map(|(limit, times)| format!("{limit} ({})", count(*times as u64)))
+                .collect();
+            let _ = writeln!(out, "\nAlso hit, and allowed: {}", allowed.join(", "));
         }
         for warning in &self.warnings {
             let _ = writeln!(out, "\n{warning}");
