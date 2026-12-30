@@ -96,15 +96,21 @@
         "values": []
       },
       {
-        "description": "Only fail for limits that aren't in the baseline\n\nIf there's no baseline yet then nothing is new, so the first time it only says what's there.",
+        "description": "Whether it's fine if something is in the baseline too [default: true]\n\nIf there's no baseline yet then nothing is new, so the first time it only says what's there.",
         "isOption": true,
-        "name": "--only-new",
+        "name": "--only-new[=<BOOL>]",
+        "values": ["true", "false"]
+      },
+      {
+        "description": "Fail if type checking needs this much more than in the baseline, like `20%` or `types=20%` [default: 10% for instantiations and types]\n\nWithout a name it's about the instantiations, which are how often the compiler filled in a generic type. They're the best measure of how much work it is, and always the same for the same code. The others are `types`, `memory` and `check-time`. The time depends on the computer and on what else it does, so give that one some room.\n\nAn increase that nobody would notice doesn't count: 1,000 instantiations or types, 10 MB, or 0.1 seconds.",
+        "isOption": true,
+        "name": "--max-increase <[METRIC=]PERCENT>",
         "values": []
       },
       {
-        "description": "Fail if type checking needs this much more than in the baseline, like `10%` or `types=10%`\n\nWithout a name it's about the instantiations, which are how often the compiler filled in a generic type. They're the best measure of how much work it is, and always the same for the same code. The others are `types`, `memory` and `check-time`. The time depends on the computer and on what else it does, so give that one some room.\n\nAn increase that nobody would notice doesn't count: 1,000 instantiations or types, 10 MB, or 0.1 seconds.",
+        "description": "Fail if it's ever more than this, like `instantiations=5000000`\n\nFor `memory` it's in MB, and for `check-time` in seconds. It's fine if it was more than that in the baseline already, and isn't more now.",
         "isOption": true,
-        "name": "--max-increase <[METRIC=]PERCENT>",
+        "name": "--max <METRIC=NUMBER>",
         "values": []
       },
       {
@@ -114,16 +120,10 @@
         "values": []
       },
       {
-        "description": "Comment on the pull request or merge request that this runs for, and update that comment the next time\n\nWith `changes` there's only a new comment if a limit was hit, if something was fixed, or if type checking is a lot more or less work than in the baseline. It doesn't fail if it can't comment.",
+        "description": "Give the pull request or merge request that this runs for a thumbs-up, or comment if something is wrong\n\nIf it's fixed later, then the comment goes away and there's a thumbs-up again. With `always`, there's a comment with the numbers also if everything is fine. It doesn't fail if it can't do that.",
         "isOption": true,
         "name": "--comment[=<WHEN>]",
-        "values": ["changes", "always"]
-      },
-      {
-        "description": "What's a lot, for `--comment`",
-        "isOption": true,
-        "name": "--comment-above <PERCENT>",
-        "values": []
+        "values": ["problems", "always"]
       },
       {
         "description": "Show the problems next to the code on GitHub",
