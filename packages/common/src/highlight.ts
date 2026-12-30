@@ -29,7 +29,7 @@ const createHighlighter = async () => {
 
 /** An error of the compiler, to show it like an editor does, or something to say about a line */
 export interface CodeError {
-  /** With an arrow to the text, and not as something that's wrong */
+  /** Above the line with an arrow to the text, and not as something that's wrong */
   isNote?: boolean;
   /** counted from 1, like the compiler does */
   line: number;
@@ -62,18 +62,23 @@ export const highlight = async (
     }),
     transformers: [
       {
-        line: (node, line) => {
-          for (const error of errors.filter(error => error.line === line)) {
-            node.children.push({
-              type: "element",
+        // after the lines and the decorations, which count the characters of a line
+        pre() {
+          for (const { line, isNote, message } of errors) {
+            const element = {
+              type: "element" as const,
               tagName: "span",
               properties: {
-                class: error.isNote
-                  ? "code-note-message"
-                  : "code-error-message",
+                class: isNote ? "code-note-message" : "code-error-message",
               },
-              children: [{ type: "text", value: error.message }],
-            });
+              children: [{ type: "text" as const, value: message }],
+            };
+            const { children } = this.lines[line - 1];
+            if (isNote) {
+              children.unshift(element);
+            } else {
+              children.push(element);
+            }
           }
         },
       },

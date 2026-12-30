@@ -25,15 +25,14 @@ const notes = [
     line: 7,
     text: "@ts-expect-error",
     isNote: true,
-    message:
-      "this only hides the message. the compiler still does all of the work.",
+    message: "this only hides the message",
   },
 ];
 
-/**
- * Measured with TypeScript 7.1: the same file takes 0.2 s and 33,996 instantiations without `Routes`, and 4.1 s and
- * 5,033,996 with it. The comment doesn't change either of them.
- */
+const LINE = "2px solid";
+/** On a phone, how far the line that connects them is next to the boxes */
+const RAIL = 9;
+
 const Scenario = ({
   title,
   badge,
@@ -45,7 +44,24 @@ const Scenario = ({
   isHidden?: boolean;
   children: ReactNode;
 }) => (
-  <Box sx={{ rowGap: 2, minWidth: 0 }}>
+  <Box
+    sx={{
+      position: "relative",
+      rowGap: 2,
+      minWidth: 0,
+      // on a phone, the line of the one above goes past this one
+      "&::before": {
+        content: isHidden ? '""' : "none",
+        display: { md: "none" },
+        position: "absolute",
+        left: -RAIL,
+        top: -32,
+        bottom: 0,
+        borderLeft: LINE,
+        borderColor: "primary.main",
+      },
+    }}
+  >
     <Stack
       direction="row"
       sx={{ gap: 1.5, alignItems: "center", flexWrap: "wrap" }}
@@ -63,8 +79,113 @@ const Scenario = ({
         {badge}
       </Typography>
     </Stack>
-    {children}
-    <Stack sx={{ gap: 1, alignSelf: "end" }}>
+    <Box
+      sx={{
+        position: "relative",
+        alignSelf: "stretch",
+        minWidth: 0,
+        "&::before": {
+          content: '""',
+          display: { md: "none" },
+          position: "absolute",
+          left: -RAIL,
+          width: RAIL,
+          top: "50%",
+          bottom: 0,
+          borderTop: LINE,
+          borderLeft: LINE,
+          borderColor: "primary.main",
+        },
+        // both are as high as the higher one, so that the arrows start next to each other
+        "& > div": { height: "100%", display: "flex", flexDirection: "column" },
+        "& > div > div:last-of-type": { flexGrow: 1 },
+      }}
+    >
+      {children}
+    </Box>
+  </Box>
+);
+
+/** From both of them to what's below */
+const Arrows = () => (
+  <Box aria-hidden sx={{ position: "relative", height: { xs: 48, md: 88 } }}>
+    <Box
+      component="svg"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      sx={{
+        display: { xs: "none", md: "block" },
+        width: "100%",
+        height: "calc(100% - 10px)",
+        fill: "none",
+        stroke: theme => theme.palette.primary.main,
+        strokeWidth: 2,
+      }}
+    >
+      {[25, 75].map(x => (
+        <path
+          key={x}
+          d={`M${x} 0C${x} 75 50 25 50 100`}
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+    </Box>
+    <Box
+      sx={{
+        display: { md: "none" },
+        position: "absolute",
+        left: -RAIL,
+        right: "50%",
+        top: 0,
+        height: 20,
+        borderLeft: LINE,
+        borderBottom: LINE,
+        borderColor: "primary.main",
+      }}
+    />
+    <Box
+      sx={{
+        display: { md: "none" },
+        position: "absolute",
+        left: "calc(50% - 2px)",
+        top: 18,
+        bottom: 10,
+        borderLeft: LINE,
+        borderColor: "primary.main",
+      }}
+    />
+    <Box
+      sx={{
+        position: "absolute",
+        bottom: 0,
+        left: { xs: "calc(50% - 10px)", md: "calc(50% - 9px)" },
+        borderInline: "9px solid transparent",
+        borderTop: "12px solid",
+        borderTopColor: "primary.main",
+      }}
+    />
+  </Box>
+);
+
+/**
+ * Measured with TypeScript 7.1: the same file takes 0.2 s and 33,996 instantiations without `Routes`, and 4.1 s and
+ * 5,033,996 with it. The comment doesn't change either of them.
+ */
+const Work = () => (
+  <Stack
+    sx={{
+      gap: 2,
+      width: "100%",
+      maxWidth: 860,
+      mx: "auto",
+      p: { xs: 2, md: 3 },
+      border: 1,
+      borderColor: "primary.main",
+      backgroundColor: metal[1],
+    }}
+  >
+    <Subheading>the compiler does the same work</Subheading>
+    <Stack sx={{ gap: 1 }}>
       <Stack
         direction="row"
         sx={{ justifyContent: "space-between", gap: 2, alignItems: "flex-end" }}
@@ -76,7 +197,13 @@ const Scenario = ({
       </Stack>
       <Bar share={1} isHot height={14} />
     </Stack>
-  </Box>
+    <Typography>
+      <strong>hiding the error doesn't stop the work.</strong> we measured both,
+      and without <InlineCode>Routes</InlineCode> the whole check takes 0.2
+      seconds. the type is still wrong too, and everybody who works on this
+      project waits for it, every time.
+    </Typography>
+  </Stack>
 );
 
 export const Ci = () => (
@@ -94,47 +221,38 @@ export const Ci = () => (
       </>
     }
   >
-    <Columns rows={3}>
-      <Scenario title="the compiler gives up" badge="you see an error">
-        <Code
-          lang="typescript"
-          hideCopyButton
-          title="src/routes.ts"
-          errors={errors}
-          value={`${TYPE}
+    <Box>
+      <Columns rows={2}>
+        <Scenario title="the compiler gives up" badge="you see an error">
+          <Code
+            lang="typescript"
+            hideCopyButton
+            title="src/routes.ts"
+            errors={errors}
+            value={`${TYPE}
 
 export type Routes = Paths<"home">;`}
-        />
-      </Scenario>
-      <Scenario
-        title="somebody tries to hide it"
-        badge="you see nothing"
-        isHidden
-      >
-        <Code
-          lang="typescript"
-          hideCopyButton
-          title="src/routes.ts"
-          errors={notes}
-          value={`${TYPE}
+          />
+        </Scenario>
+        <Scenario
+          title="somebody tries to hide it"
+          badge="you see nothing"
+          isHidden
+        >
+          <Code
+            lang="typescript"
+            hideCopyButton
+            title="src/routes.ts"
+            errors={notes}
+            value={`${TYPE}
 // @ts-expect-error it works fine
 export type Routes = Paths<"home">;`}
-        />
-      </Scenario>
-    </Columns>
-    <Typography
-      sx={{
-        maxWidth: 780,
-        pl: 2,
-        borderLeft: 3,
-        borderColor: "primary.main",
-      }}
-    >
-      <strong>it takes the same time, with the error and without it.</strong> we
-      measured both: without that one line, the whole check takes 0.2 seconds.
-      the type is still wrong too, and everybody who works on this project waits
-      for it, every time.
-    </Typography>
+          />
+        </Scenario>
+      </Columns>
+      <Arrows />
+      <Work />
+    </Box>
 
     <Stack sx={{ gap: { xs: 3, md: 4 }, mt: { xs: 2, md: 4 } }}>
       <Stack sx={{ gap: 2, maxWidth: 780 }}>

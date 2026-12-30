@@ -39,25 +39,24 @@ const errorStyles = {
   "& .code-note": { backgroundColor: "#E8A93A33" },
   "& .code-note-message": {
     ...message,
-    mt: "22px",
-    mb: 1.5,
+    mb: "22px",
     border: 1,
     borderColor: "secondary.main",
     backgroundColor: "#E8A93A1A",
     color: "secondary.light",
-    // an arrow from here to the text
+    // an arrow from here down to the text
     "&::before, &::after": { content: '""', position: "absolute" },
     "&::before": {
       left: "calc(9ch - 1px)",
-      top: -20,
-      height: 20,
+      top: "100%",
+      height: 16,
       borderLeft: "2px solid",
     },
     "&::after": {
       left: "calc(9ch - 6px)",
-      top: -21,
+      top: "calc(100% + 12px)",
       borderInline: "6px solid transparent",
-      borderBottom: "9px solid",
+      borderTop: "9px solid",
     },
   },
 } as const;
@@ -131,18 +130,22 @@ const withErrors = (value: string, errors: CodeError[]) =>
       return line + ending;
     }
     const start = line.indexOf(error.text);
+    const message = (
+      <span
+        className={error.isNote ? "code-note-message" : "code-error-message"}
+      >
+        {error.message}
+      </span>
+    );
     return (
       <Fragment key={index}>
+        {error.isNote && message}
         {line.slice(0, start)}
         <span className={error.isNote ? "code-note" : "code-error"}>
           {error.text}
         </span>
         {line.slice(start + error.text.length)}
-        <span
-          className={error.isNote ? "code-note-message" : "code-error-message"}
-        >
-          {error.message}
-        </span>
+        {!error.isNote && message}
         {ending}
       </Fragment>
     );
