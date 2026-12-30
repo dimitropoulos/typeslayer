@@ -406,6 +406,9 @@ mod tests {
                 }
             }
         }
+        // it began right after the second one, before the clock moved on
+        let library = json!({ "checkerId": 0, "path": "/lib/lib.dom.d.ts", "pos": 1, "end": 5 });
+        trace.took("checkExpression", 50.0, 1.0, library);
         trace.end();
         let result = trace.analyze();
         assert_eq!(result.depth_limits.len(), 8);

@@ -293,7 +293,16 @@ impl Collector {
         };
         waiting.retain(|index| {
             let hit = &mut self.hits[*index];
-            let is_inside = (start..=end).contains(&hit.ts);
+            // The clock of Windows can stand still for a while, so what has the same time can have begun after the limit. It's
+            // only worth believing for the file that's being checked, because everything else is just looked up from there.
+            let is_after = start > hit.ts
+                || (start == hit.ts
+                    && hit
+                        .hit
+                        .path
+                        .as_ref()
+                        .is_some_and(|checked| !checked.eq_ignore_ascii_case(&path)));
+            let is_inside = !is_after && hit.ts <= end;
             if is_inside {
                 hit.hit.path = Some(path.to_string());
                 hit.position = Some(pos);
