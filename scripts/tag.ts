@@ -39,6 +39,12 @@ const packages = [
     name: "@typeslayer/win32-x64",
     path: join(rootDir, "npm", "win32-x64", "package.json"),
   },
+  ...["cli", "cli-linux-x64", "cli-darwin-arm64", "cli-win32-x64"].map(
+    name => ({
+      name: `@typeslayer/${name}`,
+      path: join(rootDir, "npm", name, "package.json"),
+    }),
+  ),
   {
     name: "tauri.conf.json",
     path: join(

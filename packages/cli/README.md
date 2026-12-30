@@ -2,9 +2,13 @@
 
 Finds out why type checking a TypeScript project is slow, and fails your CI when the compiler gives up on a type without telling you.
 
-It can do everything that [TypeSlayer's MCP server](../../README.md) can, for people and for scripts. It works with TypeScript 7.1 and newer, and it never sends analytics.
+It can do everything that [TypeSlayer's MCP server](https://github.com/dimitropoulos/typeslayer#readme) can, for people and for scripts. It works with TypeScript 7.1 and newer, and it never sends analytics.
 
-> It isn't on npm yet. Until then, build it from this repository with `cargo build --profile cli -p typeslayer_cli`, which makes `target/cli/typeslayer-cli`.
+```bash
+npx @typeslayer/cli benchmark
+```
+
+Or add it to a project with `npm install --save-dev @typeslayer/cli`, and use it as `typeslayer-cli`. There are binaries for Linux (x64), macOS (arm64) and Windows (x64).
 
 ## Find out what's slow
 
@@ -103,8 +107,9 @@ Both tools on the same files, with `--forceMillis=50 --skipMillis=10`. They foun
 
 The memory is the most that one process used. The first trace is of TypeSlayer's own app, with 69 MB of types. The larger ones are the same events 20 and 200 times. With types it isn't exactly the same work: the original follows them further, and `typeslayer-cli` stops after two steps and 1,000 types per checker.
 
-This was version 0.11.1 of the original on Node.js 24, on a Threadripper 2950X with Linux. To run it yourself:
+This was version 0.11.1 of the original on Node.js 24, on a Threadripper 2950X with Linux. To run it yourself, in the repository of TypeSlayer:
 
 ```bash
+cargo build --profile cli --package typeslayer_cli
 node packages/cli/benchmarks/compare.ts <traces> target/cli/typeslayer-cli <path of analyze-trace/bin/analyze-trace> --no-expandTypes --forceMillis=50 --skipMillis=10
 ```

@@ -67,7 +67,28 @@ for (const pkgName of workspacePackages) {
   console.log(`  ✅ @typeslayer/${pkgName}: ${oldVersion} → ${newMainVersion}`);
 }
 
-const platforms = ["linux-x64", "darwin-arm64", "win32-x64"];
+// Bump the command line tool, which needs exactly the same version of its binaries
+const cliPackageJsonPath = join(rootDir, "npm", "cli", "package.json");
+const cliPackageJson = JSON.parse(readFileSync(cliPackageJsonPath, "utf-8"));
+const oldCliVersion = cliPackageJson.version;
+cliPackageJson.version = newMainVersion;
+for (const depName of Object.keys(cliPackageJson.optionalDependencies)) {
+  cliPackageJson.optionalDependencies[depName] = newMainVersion;
+}
+writeFileSync(
+  cliPackageJsonPath,
+  `${JSON.stringify(cliPackageJson, null, 2)}\n`,
+);
+console.log(`  ✅ @typeslayer/cli: ${oldCliVersion} → ${newMainVersion}`);
+
+const platforms = [
+  "linux-x64",
+  "darwin-arm64",
+  "win32-x64",
+  "cli-linux-x64",
+  "cli-darwin-arm64",
+  "cli-win32-x64",
+];
 
 for (const platform of platforms) {
   const buildPackageJsonPath = join(rootDir, "npm", platform, "package.json");

@@ -1,0 +1,44 @@
+{
+  "name": "@typeslayer/cli",
+  "version": "0.2.0",
+  "description": "Find out why type checking a TypeScript project is slow, and fail CI when the compiler gives up on a type",
+  "private": false,
+  "type": "module",
+  "keywords": [
+    "typescript",
+    "performance",
+    "types",
+    "trace",
+    "analyze-trace",
+    "cli",
+    "ci"
+  ],
+  "author": "Dimitri Mitropoulos",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dimitropoulos/typeslayer.git",
+    "directory": "npm/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/dimitropoulos/typeslayer/issues"
+  },
+  "homepage": "https://github.com/dimitropoulos/typeslayer/tree/main/packages/cli#readme",
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "typeslayer-cli": "bin/typeslayer-cli.js"
+  },
+  "files": [
+    "bin"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "optionalDependencies": {
+    "@typeslayer/cli-linux-x64": "0.2.0",
+    "@typeslayer/cli-darwin-arm64": "0.2.0",
+    "@typeslayer/cli-win32-x64": "0.2.0"
+  }
+}

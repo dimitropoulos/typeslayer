@@ -20,14 +20,21 @@ jobs:
             platform: linux-x64
             target: x86_64-unknown-linux-gnu
             binary: typeslayer
+            # without glibc, so that it runs in every container, also in Alpine and in older ones
+            cli_target: x86_64-unknown-linux-musl
+            cli_binary: typeslayer-cli
           - os: macos-latest
             platform: darwin-arm64
             target: aarch64-apple-darwin
             binary: typeslayer
+            cli_target: aarch64-apple-darwin
+            cli_binary: typeslayer-cli
           - os: windows-latest
             platform: win32-x64
             target: x86_64-pc-windows-msvc
             binary: typeslayer.exe
+            cli_target: x86_64-pc-windows-msvc
+            cli_binary: typeslayer-cli.exe
 
     runs-on: ${{ matrix.os }}
 
@@ -54,7 +61,7 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.target }},${{ matrix.cli_target }}
 
       - name: Install system deps (Linux)
         if: matrix.os == 'ubuntu-latest'
@@ -70,6 +77,8 @@ jobs:
             libegl1-mesa-dev libgbm-dev \
             libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
             libxkbcommon-dev libssl-dev
+          # for the command line tool
+          sudo apt-get install -y musl-tools
 
       - name: Install workspace dependencies
         env:
@@ -87,6 +96,20 @@ jobs:
         run: |
           cd packages/analytics
           pnpm wrangler deploy
+
+      - name: Build the command line tool (target=${{ matrix.cli_target }})
+        run: cargo build --locked --profile cli --package typeslayer_cli --target ${{ matrix.cli_target }}
+
+      - name: Try the command line tool
+        shell: bash
+        run: target/${{ matrix.cli_target }}/cli/${{ matrix.cli_binary }} --version
+
+      - name: Upload the command line tool
+        uses: actions/upload-artifact@v7
+        with:
+          name: cli-${{ matrix.platform }}
+          path: target/${{ matrix.cli_target }}/cli/${{ matrix.cli_binary }}
+          retention-days: 7
 
       - name: Build Tauri app (target=${{ matrix.target }})
         run: pnpm --filter @typeslayer/internal tauri build --target ${{ matrix.target }}
@@ -246,3 +269,64 @@ jobs:
             release-assets/linux/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # On its own, so that the app and this don't have to wait for each other if one of them can't be published
+  publish-cli:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Download the binaries
+        uses: actions/download-artifact@v8
+        with:
+          pattern: cli-*
+          path: npm
+
+      - name: Complete the packages
+        run: |
+          cp packages/cli/README.md npm/cli/README.md
+          chmod +x npm/cli-linux-x64/typeslayer-cli npm/cli-darwin-arm64/typeslayer-cli
+          ls -l npm/cli npm/cli-*
+
+      - name: Install it like someone would, and run it
+        run: |
+          mkdir "$RUNNER_TEMP/packages" "$RUNNER_TEMP/project"
+          npm pack ./npm/cli ./npm/cli-linux-x64 --pack-destination "$RUNNER_TEMP/packages"
+          cd "$RUNNER_TEMP/project"
+          npm init --yes > /dev/null
+          # the other binaries aren't on npm yet, and they aren't for this computer
+          npm install "$RUNNER_TEMP"/packages/*.tgz
+          npx typeslayer-cli --version
+
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/typeslayer-v') # a manual run only tests the build
+        run: |
+          for package in cli cli-linux-x64 cli-darwin-arm64 cli-win32-x64; do
+            VERSION=$(jq -r .version "npm/$package/package.json")
+            if [ "typeslayer-v$VERSION" != "$GITHUB_REF_NAME" ]; then
+              echo "Version mismatch: the tag is $GITHUB_REF_NAME but $package has $VERSION" >&2
+              exit 1
+            fi
+          done
+
+      # there's no token: npm trusts this workflow. The one that needs the others goes last.
+      - name: Publish to npm
+        if: startsWith(github.ref, 'refs/tags/typeslayer-v')
+        run: |
+          for package in cli-linux-x64 cli-darwin-arm64 cli-win32-x64 cli; do
+            # so that this can run again if it stopped halfway
+            if npm view "@typeslayer/$package@${GITHUB_REF_NAME#typeslayer-v}" version 2> /dev/null | grep -q .; then
+              echo "@typeslayer/$package is published already"
+            else
+              (cd "npm/$package" && npm publish --access public --tag latest)
+            fi
+          done
