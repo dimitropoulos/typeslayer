@@ -4,16 +4,12 @@ use super::{
     bench::Run,
     insights::{Place, SourceFiles},
 };
-use crate::{
-    analyze_trace::{EventSpanEvent, create_spans},
-    validate::trace_json::{EventPhase, TRACE_JSON_FILENAME, TraceEvent, parse_trace_json},
-};
-use std::{fs::File, io::BufReader};
+use crate::validate::trace_json::{EventPhase, TRACE_JSON_FILENAME, TraceEvent, parse_trace_json};
+use std::{collections::BTreeMap, fs::File, io::BufReader};
 
 /// One thing that the compiler did. It has no duration if it's something that happened, like a limit that was hit.
 pub struct Slice {
     pub event: TraceEvent,
-    thread: (u64, u64),
     /// these are in microseconds, like in the trace
     pub start: f64,
     pub end: f64,
@@ -67,59 +63,94 @@ pub fn read_trace(run: &Run) -> Result<Vec<TraceEvent>, String> {
     parse_trace_json(path, BufReader::new(file))
 }
 
-pub fn build(trace: &[TraceEvent]) -> Result<Vec<Slice>, String> {
-    let instants = trace
-        .iter()
-        .filter(|event| *event.ph() == EventPhase::Instant)
-        .filter(|event| !matches!(event, TraceEvent::TracingStartedInBrowser { .. }))
-        .map(|event| (event.clone(), event.common().ts, event.common().ts));
-    let spans = create_spans(trace)?.spans.into_iter().filter_map(|span| {
-        let EventSpanEvent::TraceEvent(event) = span.event else {
-            return None;
-        };
-        Some((event, span.start, span.end))
-    });
-    let mut slices: Vec<Slice> = spans
-        .chain(instants)
-        .map(|(event, start, end)| {
-            let common = event.common();
-            Slice {
-                thread: (common.pid, common.tid),
-                event,
-                start,
-                end,
-                parent: None,
-                depth: 0,
-            }
-        })
-        .collect();
-    // They're in the order in which they ended, so a parent comes after its children. That's what decides if the times
-    // are equal.
-    slices.reverse();
-    slices.sort_by(|a, b| {
-        a.thread
-            .cmp(&b.thread)
-            .then(a.start.total_cmp(&b.start))
-            .then(b.end.total_cmp(&a.end))
-    });
+/// A slice and everything in it, while the tree is being built
+struct Node {
+    event: TraceEvent,
+    start: f64,
+    end: f64,
+    children: Vec<Node>,
+}
 
-    let mut open: Vec<usize> = Vec::new();
-    for index in 0..slices.len() {
-        while let Some(last) = open.last() {
-            let last = &slices[*last];
-            if last.thread == slices[index].thread
-                && last.end >= slices[index].end
-                && last.end > last.start
-            {
-                break;
-            }
-            open.pop();
+/// It goes by the order of the events and not only by their times. The clock can be so coarse, on Windows for example,
+/// that one file ends at the same time as when something happens in it and the next file starts.
+pub fn build(trace: &[TraceEvent]) -> Result<Vec<Slice>, String> {
+    // for every thread, what has begun and not ended yet, and below that what isn't a part of anything
+    let mut threads: BTreeMap<(u64, u64), Vec<Node>> = BTreeMap::new();
+    for event in trace {
+        if matches!(event, TraceEvent::TracingStartedInBrowser { .. }) {
+            continue;
         }
-        slices[index].parent = open.last().copied();
-        slices[index].depth = open.len();
-        open.push(index);
+        let common = event.common();
+        let node = |end: f64| Node {
+            event: event.clone(),
+            start: common.ts,
+            end,
+            children: Vec::new(),
+        };
+        let open = threads
+            .entry((common.pid, common.tid))
+            .or_insert_with(|| vec![node(common.ts)]);
+        match event.ph() {
+            EventPhase::Metadata => {}
+            EventPhase::Begin => open.push(node(common.ts)),
+            EventPhase::End => {
+                if open.len() < 2 {
+                    return Err("Unmatched end event".to_string());
+                }
+                if let Some(mut ended) = open.pop() {
+                    ended.end = common.ts;
+                    add(open, ended);
+                }
+            }
+            EventPhase::Instant => add(open, node(common.ts)),
+            EventPhase::Complete => {
+                let Some(duration) = event.dur() else {
+                    continue;
+                };
+                // it's written when it ends, so what's in it was there already
+                let mut whole = node(common.ts + duration);
+                if let Some(around) = open.last_mut() {
+                    let first = around
+                        .children
+                        .iter()
+                        .rposition(|child| child.start < whole.start)
+                        .map_or(0, |last_before| last_before + 1);
+                    whole.children = around.children.split_off(first);
+                }
+                add(open, whole);
+            }
+        }
+    }
+
+    let mut slices = Vec::new();
+    for open in threads.into_values() {
+        // if something never ended, only what's in it is known
+        let mut remaining: Vec<(Node, Option<usize>, usize)> = open
+            .into_iter()
+            .flat_map(|node| node.children)
+            .map(|node| (node, None, 0))
+            .rev()
+            .collect();
+        while let Some((node, parent, depth)) = remaining.pop() {
+            let index = slices.len();
+            slices.push(Slice {
+                event: node.event,
+                start: node.start,
+                end: node.end,
+                parent,
+                depth,
+            });
+            let children = node.children.into_iter().rev();
+            remaining.extend(children.map(|child| (child, Some(index), depth + 1)));
+        }
     }
     Ok(slices)
+}
+
+fn add(open: &mut [Node], node: Node) {
+    if let Some(around) = open.last_mut() {
+        around.children.push(node);
+    }
 }
 
 /// Where the compiler was at that moment: the smallest piece of code around it
@@ -132,4 +163,49 @@ pub fn code_around(slices: &[Slice], index: usize, sources: &mut SourceFiles) ->
         current = slices[index].parent;
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn parents(trace: Value) -> Vec<(String, Option<usize>)> {
+        let trace: Vec<TraceEvent> = serde_json::from_value(trace).unwrap();
+        build(&trace)
+            .unwrap()
+            .iter()
+            .map(|slice| (slice.event.name().to_string(), slice.parent))
+            .collect()
+    }
+
+    fn check_file(ph: &str, ts: f64, path: &str) -> Value {
+        json!({ "pid": 1, "tid": 2, "ph": ph, "cat": "check", "ts": ts, "name": "checkSourceFile", "args": { "checkerId": 0, "path": path } })
+    }
+
+    #[test]
+    fn keeps_things_apart_that_happened_at_the_same_time() {
+        let limit = json!({ "pid": 1, "tid": 2, "ph": "I", "cat": "checkTypes", "ts": 20.0, "name": "checkCrossProductUnion_DepthLimit", "s": "g", "args": { "checkerId": 0, "size": 1_000_000 } });
+        let expression = json!({ "pid": 1, "tid": 2, "ph": "X", "cat": "check", "ts": 20.0, "dur": 15.0, "name": "checkExpression", "args": { "checkerId": 0, "kind": 1, "pos": 0, "end": 1, "path": "/b.ts" } });
+        let trace = json!([
+            check_file("B", 10.0, "/a.ts"),
+            limit,
+            check_file("E", 20.0, "/a.ts"),
+            check_file("B", 20.0, "/b.ts"),
+            limit,
+            expression,
+            check_file("E", 40.0, "/b.ts"),
+        ]);
+        let expected = [
+            ("checkSourceFile", None),
+            ("checkCrossProductUnion_DepthLimit", Some(0)),
+            ("checkSourceFile", None),
+            ("checkExpression", Some(2)),
+            ("checkCrossProductUnion_DepthLimit", Some(3)),
+        ];
+        assert_eq!(
+            parents(trace),
+            expected.map(|(name, parent)| (name.to_string(), parent))
+        );
+    }
 }
