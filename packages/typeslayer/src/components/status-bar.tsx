@@ -15,15 +15,11 @@ import { headingStyles, InlineCode, metal } from "@typeslayer/common";
 import { DimitropoulosAvatar } from "@typeslayer/docs";
 import { useState } from "react";
 import { useToast } from "../contexts/toast-context";
-import {
-  useProjectRoot,
-  useSelectedTsconfig,
-  useVersion,
-} from "../hooks/tauri-hooks";
+import { useVersion } from "../hooks/tauri-hooks";
 import { BugReport } from "./bug-report";
 import { MITS_DISCORD } from "./constants";
 import { LinkButton } from "./header";
-import { createOpenHandler, stripPackageJson } from "./utils";
+import { createOpenHandler } from "./utils";
 
 export const HelpDialog = ({
   open,
@@ -87,13 +83,10 @@ const Screenshot = () => {
   );
 };
 
-/** The project that's open, and everything that you can do on every page */
+/** Who made it, and everything that you can do on every page */
 export const StatusBar = () => {
   const [isHelpOpen, setIsHelpOpen] = useState(false);
-  const { data: projectRoot } = useProjectRoot();
-  const { data: tsconfig } = useSelectedTsconfig();
   const { data: version } = useVersion();
-  const path = tsconfig ?? (projectRoot && stripPackageJson(projectRoot));
 
   return (
     <Stack
@@ -121,18 +114,14 @@ export const StatusBar = () => {
         },
       }}
     >
-      <LinkButton to="/about" title="about TypeSlayer" sx={{ gap: 1 }}>
+      <LinkButton
+        to="/about"
+        title="about TypeSlayer"
+        sx={{ gap: 1, mr: "auto" }}
+      >
         <DimitropoulosAvatar size={20} />
         by dimitropoulos
       </LinkButton>
-      <Typography
-        noWrap
-        variant="body2"
-        title={path}
-        sx={{ color: "text.secondary", mr: "auto", px: 1, minWidth: 0 }}
-      >
-        {path || "no project yet"}
-      </Typography>
       <Screenshot />
       <BugReport />
       <BugReport isFeedback />

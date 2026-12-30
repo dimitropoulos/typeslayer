@@ -9,7 +9,7 @@ import {
   Stack,
 } from "@mui/material";
 import { createLink, useLocation, useNavigate } from "@tanstack/react-router";
-import { headingStyles, heat, metal } from "@typeslayer/common";
+import { headingStyles, metal, selectedTab } from "@typeslayer/common";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import typeslayerLogo from "../assets/typeslayer.png";
 import { useRun } from "../contexts/run-context";
@@ -33,25 +33,14 @@ const tabStyles = {
   position: "relative",
   flexShrink: 0,
   gap: 1,
-  px: 1.75,
-  height: "100%",
+  px: 1.5,
+  height: 32,
   fontSize: "1.12rem",
   fontWeight: 600,
   color: "text.secondary",
   "& .MuiSvgIcon-root": { fontSize: "1.1rem", opacity: 0.75 },
   "&:hover": { color: "text.primary", backgroundColor: metal[3] },
-  '&[aria-current="page"]': {
-    color: "common.white",
-    background: `linear-gradient(transparent, #A31D0EA0)`,
-    "&::after": {
-      content: '""',
-      position: "absolute",
-      inset: "auto 0 0 0",
-      height: 3,
-      backgroundColor: heat.high,
-      boxShadow: `0 0 14px 1px ${heat.high}`,
-    },
-  },
+  ...selectedTab,
 } as const;
 
 const isIn = (path: string, { root }: Page) =>
@@ -78,7 +67,9 @@ const Summary = () => {
         flexShrink: 0,
         alignItems: "center",
         gap: 1.75,
-        display: { xs: "none", lg: "flex" },
+        display: "none",
+        // next to all of the pages
+        "@media (min-width: 1360px)": { display: "flex" },
         color: "text.secondary",
         whiteSpace: "nowrap",
       }}
@@ -234,7 +225,7 @@ export const Header = () => {
           : {
               ...tabStyles,
               // the names are what matters, so in a small window there's only space for them
-              px: { xs: 1.25, lg: 1.75 },
+              px: { xs: 1.1, lg: 1.5 },
               "& > .MuiSvgIcon-root": {
                 display: { xs: "none", lg: "inline-block" },
                 fontSize: "1.1rem",
@@ -262,7 +253,7 @@ export const Header = () => {
       component="header"
       sx={{
         flexShrink: 0,
-        background: `linear-gradient(${metal[3]}, ${metal[1]})`,
+        backgroundColor: metal[1],
         borderBottom: `1px solid ${metal[4]}`,
       }}
     >
@@ -273,7 +264,6 @@ export const Header = () => {
           alignItems: "center",
           gap: 1,
           pl: 2,
-          borderBottom: `1px solid ${metal[0]}`,
         }}
       >
         <LinkButton to="/start" title="Start" sx={{ flexShrink: 0 }}>
@@ -289,7 +279,7 @@ export const Header = () => {
           component="nav"
           aria-label="more"
           direction="row"
-          sx={{ height: "100%", flexShrink: 0, ml: "auto" }}
+          sx={{ flexShrink: 0, ml: "auto", gap: 0.25, pr: 1 }}
         >
           {integrations.map(page => tab(page, true))}
         </Stack>
@@ -302,7 +292,9 @@ export const Header = () => {
           sx={{
             overflowX: "auto",
             scrollbarWidth: "none",
-            pl: 0.5,
+            alignItems: "center",
+            gap: 0.25,
+            pl: 1,
             mr: "auto",
           }}
         >

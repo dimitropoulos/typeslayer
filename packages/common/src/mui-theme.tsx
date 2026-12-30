@@ -5,16 +5,16 @@ const black = "#000000";
 const white = "#FFFFFF";
 
 /** Below code, tables and lists, so that the noise of the page doesn't get in the way of reading */
-export const panelBackground = "#0E0A09D9";
+export const panelBackground = "#0C0C0DD9";
 
-/** Metal, and warm: it's lit by a fire that's somewhere below */
+/** What everything is on. They're all flat and without a color, so that red is the only one. */
 export const metal = {
-  0: "#0A0807",
-  1: "#130E0D",
-  2: "#1B1412",
-  3: "#261C19",
-  4: "#362825",
-  5: "#4B3934",
+  0: "#080808",
+  1: "#0F0F10",
+  2: "#171718",
+  3: "#202022",
+  4: "#2D2D30",
+  5: "#47474B",
 };
 
 /** From what's glowing to what's white-hot. Only for problems, and for the one thing to press. */
@@ -26,7 +26,7 @@ export const heat = {
 };
 
 /** What isn't a problem, but still a number to look at */
-export const cold = "#6E5C56";
+export const cold = "#69696E";
 
 export const headingFont = [
   '"Saira Variable"',
@@ -68,12 +68,20 @@ export const plate = (cut: number) => ({
   clipPath: `polygon(0 0, calc(100% - ${cut}px) 0, 100% ${cut}px, 100% 100%, ${cut}px 100%, 0 calc(100% - ${cut}px))`,
 });
 
-/** A panel. It has light from above, because a border would end at the corners. */
+/** A panel */
 export const plateStyles = {
   ...plate(14),
-  background: `linear-gradient(165deg, ${metal[3]}, ${metal[1]} 70%)`,
-  boxShadow: `inset 0 1px ${metal[5]}`,
+  backgroundColor: metal[2],
 };
+
+/** Which one of the tabs it is, for `aria-selected` and `aria-current` */
+export const selectedTab = {
+  '&[aria-selected="true"], &[aria-current="page"]': {
+    color: white,
+    backgroundColor: metal[4],
+    "& .MuiSvgIcon-root": { color: heat.high, opacity: 1 },
+  },
+} as const;
 
 /** For the part of a headline that matters */
 export const moltenText = {
@@ -82,11 +90,6 @@ export const moltenText = {
   backgroundClip: "text",
   color: "transparent",
 };
-
-/** Like cast metal, without an image that would have to be loaded */
-const grain = `url("data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9 .35" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .6 0 0 0 0 .45 0 0 0 0 .4 0 0 0 .5 -.18"/></filter><rect width="240" height="240" filter="url(#n)" opacity=".2"/></svg>',
-)}")`;
 
 const doomRed = {
   main: "#D3301A",
@@ -104,9 +107,9 @@ const doomYellow = {
 };
 
 const text = {
-  primary: "#EFE7E1",
-  secondary: "#B8ABA4",
-  disabled: "#8B7B74",
+  primary: "#EDEBEA",
+  secondary: "#A9A7A6",
+  disabled: "#7F7D7C",
 };
 
 const error = {
@@ -123,7 +126,7 @@ const success = {
   contrastText: "#101010",
 };
 
-const divider = "#332724";
+const divider = "#2A2A2C";
 const border = {
   subtle: `${white}08`,
   subtleHover: `${white}1F`,
@@ -281,8 +284,6 @@ export const muiTheme: Theme = createTheme({
       styleOverrides: {
         body: {
           backgroundColor: metal[0],
-          backgroundImage: `${grain}, radial-gradient(90% 70% at 88% -12%, #3A0D06, #17080680 45%, transparent 75%)`,
-          backgroundAttachment: "fixed",
           minHeight: "100vh",
           WebkitFontSmoothing: "antialiased",
           MozOsxFontSmoothing: "grayscale",
@@ -376,21 +377,21 @@ export const muiTheme: Theme = createTheme({
         scrollButtons: "auto",
       },
       styleOverrides: {
-        indicator: {
-          height: 3,
-          backgroundColor: heat.high,
-          boxShadow: `0 0 12px ${heat.high}`,
-        },
+        root: { minHeight: 40 },
+        list: { gap: 4 },
+        // the selected one has a background
+        indicator: { display: "none" },
       },
     },
     MuiTab: {
       styleOverrides: {
         root: {
           fontSize: "1.1rem",
-          "&.Mui-selected": {
-            color: white,
-            background: `linear-gradient(transparent, ${doomRed.dark}90)`,
-          },
+          minHeight: 34,
+          padding: "5px 14px",
+          marginBottom: 6,
+          "&:hover": { color: text.primary, backgroundColor: metal[2] },
+          ...selectedTab,
         },
       },
     },
@@ -441,7 +442,7 @@ export const muiTheme: Theme = createTheme({
           backgroundImage: "none",
         },
         rounded: {
-          background: `linear-gradient(165deg, ${metal[3]}, ${metal[1]} 70%)`,
+          backgroundColor: metal[2],
           border: `1px solid ${divider}`,
         },
       },
@@ -454,7 +455,7 @@ export const muiTheme: Theme = createTheme({
     MuiDialog: {
       styleOverrides: {
         paper: {
-          background: `linear-gradient(165deg, ${metal[3]}, ${metal[1]} 60%)`,
+          backgroundColor: metal[1],
           border: 0,
           borderTop: `2px solid ${heat.mid}`,
           ...plate(20),
@@ -492,17 +493,15 @@ export const muiTheme: Theme = createTheme({
           lineHeight: 1.5,
           color: text.primary,
           transition: "filter 120ms",
-          "&:hover": { filter: "brightness(1.25)" },
+          "&:hover": { filter: "brightness(1.2)" },
           "&.Mui-disabled": { color: text.disabled },
         },
         contained: {
           ...plate(9),
           color: white,
-          backgroundImage: `linear-gradient(#E33A1E, ${doomRed.dark})`,
-          "&.Mui-disabled": {
-            backgroundImage: "none",
-            backgroundColor: metal[3],
-          },
+          backgroundColor: doomRed.main,
+          "&:hover": { backgroundColor: doomRed.main },
+          "&.Mui-disabled": { backgroundColor: metal[3] },
         },
         text: {
           padding: "7px 12px",
@@ -512,8 +511,8 @@ export const muiTheme: Theme = createTheme({
         outlined: {
           ...plate(9),
           border: 0,
-          backgroundImage: `linear-gradient(${metal[4]}, ${metal[3]})`,
-          "&:hover": { border: 0 },
+          backgroundColor: metal[4],
+          "&:hover": { border: 0, backgroundColor: metal[4] },
         },
         sizeSmall: { fontSize: "0.98rem", padding: "4px 14px" },
         sizeLarge: { fontSize: "1.3rem", padding: "10px 30px" },
@@ -527,7 +526,7 @@ export const muiTheme: Theme = createTheme({
           borderColor: metal[5],
           "&.Mui-selected, &.Mui-selected:hover": {
             color: white,
-            background: `linear-gradient(${doomRed.main}, ${doomRed.dark})`,
+            backgroundColor: doomRed.main,
           },
         },
       },

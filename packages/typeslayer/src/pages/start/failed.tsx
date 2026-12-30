@@ -9,6 +9,7 @@ import {
   Typography,
 } from "@mui/material";
 import {
+  metal,
   Code as CommonCode,
   Headline,
   InlineCode,
@@ -58,7 +59,7 @@ const CompilerError = ({
       py: 1.5,
       borderLeft: 4,
       borderColor: "primary.light",
-      background: "linear-gradient(90deg, #A31D0E60, #A31D0E18)",
+      background: "#A31D0E38",
     }}
   >
     <InlineCode primary>{code}</InlineCode>
@@ -111,7 +112,7 @@ const CompositeFix = () => {
             m: 0,
             p: 2,
             whiteSpace: "pre-wrap",
-            backgroundColor: "#0E0A09",
+            backgroundColor: metal[0],
             border: 1,
             borderColor: "divider",
           }}

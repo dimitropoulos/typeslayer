@@ -110,7 +110,7 @@ const Task = ({
         borderColor: "divider",
         position: "relative",
         ...(isRunning && {
-          background: "linear-gradient(90deg, #A31D0E45, transparent 70%)",
+          background: "#A31D0E30",
           boxShadow: `inset 3px 0 ${heat.high}`,
         }),
       }}

@@ -138,7 +138,7 @@ const Loaded = ({ files }: { files: TreemapNode[] }) => {
       tooltip: {
         backgroundColor: metal[2],
         borderColor: metal[5],
-        textStyle: { color: "#EFE7E1", fontFamily: textFont, fontSize: 14 },
+        textStyle: { color: "#EDEBEA", fontFamily: textFont, fontSize: 14 },
         extraCssText: "border-radius:0;max-width:440px;white-space:normal",
         formatter: params => {
           if (Array.isArray(params)) {
@@ -187,12 +187,12 @@ const Loaded = ({ files }: { files: TreemapNode[] }) => {
             position: "insideTopLeft",
             formatter: ({ name, value }) =>
               `${name}\n{time|${formatMicroseconds(value as number)}}`,
-            rich: { time: { fontSize: 12.5, color: "#EFE7E1C0" } },
+            rich: { time: { fontSize: 12.5, color: "#EDEBEAC0" } },
           },
           upperLabel: {
             show: true,
             height: 24,
-            color: "#EFE7E1",
+            color: "#EDEBEA",
             fontFamily: headingFont,
             fontSize: 15,
             fontWeight: 600,
@@ -226,19 +226,7 @@ const Loaded = ({ files }: { files: TreemapNode[] }) => {
               name: file.name,
               value: file.value,
               itemStyle: {
-                color: hot.has(file)
-                  ? {
-                      type: "linear" as const,
-                      x: 0,
-                      y: 0,
-                      x2: 0,
-                      y2: 1,
-                      colorStops: [
-                        { offset: 0, color: heat.mid },
-                        { offset: 1, color: heat.low },
-                      ],
-                    }
-                  : metal[4],
+                color: hot.has(file) ? heat.mid : metal[4],
               },
             })),
           })),

@@ -54,7 +54,7 @@ export const SourceExcerpt = ({
           right: 0,
           top: `calc(12px + ${row} * 22px)`,
           height: 22,
-          background: "linear-gradient(90deg, #A31D0EA0, #A31D0E30)",
+          background: "#A31D0E60",
           boxShadow: `inset 3px 0 ${heat.high}`,
         },
       }}

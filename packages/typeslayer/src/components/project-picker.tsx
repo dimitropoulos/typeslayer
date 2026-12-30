@@ -59,6 +59,11 @@ export const ProjectPicker = () => {
   }
 
   const directory = stripPackageJson(projectRoot.data);
+  const config = tsconfig.data ? fileName(tsconfig.data) : "no tsconfig";
+  // almost every project has only that one, and then its name says nothing
+  const isUsual =
+    config === "tsconfig.json" || (!tsconfig.data && !tsconfigPaths.length);
+  const name = directory && fileName(directory);
   const close = () => setAnchor(null);
   const attempt = async (action: () => Promise<unknown>) => {
     close();
@@ -75,31 +80,27 @@ export const ProjectPicker = () => {
       <ButtonBase
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
-        title={
-          directory ? `${directory}\n${tsconfig.data || "no tsconfig"}` : ""
-        }
+        title={directory ? `${directory}\n${tsconfig.data || config}` : ""}
         onClick={event => setAnchor(event.currentTarget)}
         sx={{
           gap: 1,
           px: 1.25,
-          height: 34,
-          minWidth: 0,
-          color: "text.secondary",
+          height: 32,
+          flexShrink: 0,
+          maxWidth: { xs: 240, lg: 420 },
+          border: 1,
+          borderColor: metal[4],
+          backgroundColor: metal[0],
           "&:hover, &[aria-expanded=true]": {
-            color: "text.primary",
-            backgroundColor: metal[3],
+            borderColor: metal[5],
+            backgroundColor: metal[2],
           },
         }}
       >
         <Folder fontSize="small" />
-        <Typography noWrap sx={{ color: "text.primary", fontWeight: 600 }}>
-          {directory ? fileName(directory) : "pick a project"}
+        <Typography noWrap sx={{ fontWeight: 600 }}>
+          {!name ? "pick a project" : isUsual ? name : `${name}, ${config}`}
         </Typography>
-        {directory && (
-          <Typography noWrap variant="body2">
-            {tsconfig.data ? fileName(tsconfig.data) : "no tsconfig"}
-          </Typography>
-        )}
         <ExpandMore fontSize="small" />
       </ButtonBase>
       <Menu
@@ -109,7 +110,19 @@ export const ProjectPicker = () => {
         slotProps={{ paper: { sx: { width: 460, maxWidth: "90vw" } } }}
       >
         {directory && [
-          <ListSubheader key="title">tsconfig</ListSubheader>,
+          <Box
+            component="li"
+            key="path"
+            sx={{ px: 2, pt: 1.5, overflowWrap: "anywhere" }}
+          >
+            <Typography variant="h6" component="p">
+              {name}
+            </Typography>
+            <Typography variant="body2" color="textSecondary">
+              {directory}
+            </Typography>
+          </Box>,
+          <ListSubheader key="title">check it with</ListSubheader>,
           ...["", ...tsconfigPaths].map(path => {
             const isSelected = path === (tsconfig.data ?? "");
             return (
@@ -153,21 +166,6 @@ export const ProjectPicker = () => {
           </ListItemIcon>
           <ListItemText primary="type a path, or set compiler flags" />
         </MenuItem>
-        {directory && (
-          <Box
-            component="li"
-            sx={{
-              px: 2,
-              pt: 1,
-              pb: 1.25,
-              color: "text.secondary",
-              fontSize: "0.85rem",
-              overflowWrap: "anywhere",
-            }}
-          >
-            {directory}
-          </Box>
-        )}
       </Menu>
     </>
   );
