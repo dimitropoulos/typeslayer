@@ -1,0 +1,105 @@
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Place {
+    pub path: String,
+    /// starts at 1
+    pub line: usize,
+}
+
+struct SourceFile {
+    text: String,
+    /// where every line but the first one starts
+    line_starts: Vec<usize>,
+}
+
+/// The text of source files, to go from the positions in a trace to lines
+#[derive(Default)]
+pub struct SourceFiles(HashMap<String, Option<SourceFile>>);
+
+impl SourceFiles {
+    fn file(&mut self, path: &str) -> Option<&SourceFile> {
+        if !self.0.contains_key(path) {
+            let file = std::fs::read(path).ok().map(|bytes| {
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                let line_starts = text.match_indices('\n').map(|(i, _)| i + 1).collect();
+                SourceFile { text, line_starts }
+            });
+            self.0.insert(path.to_string(), file);
+        }
+        self.0.get(path)?.as_ref()
+    }
+
+    pub fn get(&mut self, path: &str) -> Option<&str> {
+        self.file(path).map(|file| file.text.as_str())
+    }
+
+    /// `position` is a number of UTF-8 bytes. It's where the previous token ended, so there can be comments first.
+    pub fn line_at(&mut self, path: &str, position: usize) -> Option<usize> {
+        let text = self.get(path)?;
+        let start = skip_trivia(text, position)?;
+        self.line_of(path, start)
+    }
+
+    pub fn line_of(&mut self, path: &str, position: usize) -> Option<usize> {
+        let file = self.file(path)?;
+        if position > file.text.len() {
+            return None;
+        }
+        Some(file.line_starts.partition_point(|start| *start <= position) + 1)
+    }
+
+    /// The line and character of a position, which both start at 1
+    pub fn line_and_character(&mut self, path: &str, position: usize) -> Option<(usize, usize)> {
+        let file = self.file(path)?;
+        let before = file.text.get(..position)?;
+        let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
+        let line = file.line_starts.partition_point(|start| *start <= position) + 1;
+        // in UTF-16, because that's what editors count in
+        let character = before[line_start..].encode_utf16().count() + 1;
+        Some((line, character))
+    }
+
+    /// Where the code of something starts. The position of it can have comments first, like in [`Self::line_at`].
+    pub fn start_of_code(&mut self, path: &str, position: usize) -> Option<(usize, usize)> {
+        let start = skip_trivia(self.get(path)?, position)?;
+        self.line_and_character(path, start)
+    }
+
+    /// The code on a line, shortened to something that's nice to read
+    pub fn line(&mut self, place: &Place) -> Option<String> {
+        const MAX: usize = 140;
+        let line = self
+            .get(&place.path)?
+            .lines()
+            .nth(place.line.checked_sub(1)?)?;
+        let line = line.trim();
+        if line.is_empty() {
+            return None;
+        }
+        Some(match line.char_indices().nth(MAX) {
+            Some((end, _)) => format!("{}…", &line[..end]),
+            None => line.to_string(),
+        })
+    }
+}
+
+fn skip_trivia(text: &str, position: usize) -> Option<usize> {
+    let mut position = position;
+    loop {
+        let rest = text.get(position..)?;
+        let trimmed = rest.trim_start();
+        position += rest.len() - trimmed.len();
+        let comment = if trimmed.starts_with("//") {
+            trimmed.find('\n')
+        } else if trimmed.starts_with("/*") {
+            trimmed.find("*/").map(|end| end + 2)
+        } else {
+            None
+        };
+        match comment {
+            Some(length) => position += length,
+            None => return Some(position),
+        }
+    }
+}

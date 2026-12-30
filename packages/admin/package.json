@@ -42,7 +42,6 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@typeslayer/analytics": "workspace:*",
-    "@typeslayer/analyze-trace": "workspace:*",
     "@typeslayer/common": "workspace:*",
     "@typeslayer/feedback": "workspace:*",
     "@typeslayer/rust-types": "workspace:*",

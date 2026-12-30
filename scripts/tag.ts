@@ -28,10 +28,6 @@ const packages = [
     path: join(rootDir, "packages", "validate", "package.json"),
   },
   {
-    name: "@typeslayer/analyze-trace",
-    path: join(rootDir, "packages", "analyze-trace", "package.json"),
-  },
-  {
     name: "@typeslayer/linux-x64",
     path: join(rootDir, "npm", "linux-x64", "package.json"),
   },
@@ -43,6 +39,12 @@ const packages = [
     name: "@typeslayer/win32-x64",
     path: join(rootDir, "npm", "win32-x64", "package.json"),
   },
+  ...["cli", "cli-linux-x64", "cli-darwin-arm64", "cli-win32-x64"].map(
+    name => ({
+      name: `@typeslayer/${name}`,
+      path: join(rootDir, "npm", name, "package.json"),
+    }),
+  ),
   {
     name: "tauri.conf.json",
     path: join(
@@ -73,11 +75,7 @@ if (!allMatch) {
 
 console.log(`\n📝 Tags to create:\n`);
 
-const tags = [
-  `typeslayer-v${mainVersion}`,
-  `analyze-trace-v${mainVersion}`,
-  `validate-v${mainVersion}`,
-];
+const tags = [`typeslayer-v${mainVersion}`, `validate-v${mainVersion}`];
 
 for (const tag of tags) {
   console.log(`  - ${tag}`);

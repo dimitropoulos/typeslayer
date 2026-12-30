@@ -301,6 +301,8 @@ I don't like CLI tools. I view them as a last resort, at this point in engineeri
 
 if what you want is the answer and not the pictures, [ask your agent](#how-do-i-use-this-with-my-ai-agent).
 
+that said, there is a CLI now: [`@typeslayer/cli`](./packages/cli/README.md). it's there for CI and for scripts, and it opens the pictures in the app.
+
 ## how do I use this with a monorepo?
 
 down, Lassie. one step at a time.

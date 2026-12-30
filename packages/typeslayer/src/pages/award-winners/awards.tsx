@@ -2,7 +2,7 @@ import Diversity2 from "@mui/icons-material/Diversity2";
 import Expand from "@mui/icons-material/Expand";
 import Flag from "@mui/icons-material/Flag";
 import { Box, Typography } from "@mui/material";
-import { analyzeTraceInfo } from "@typeslayer/analyze-trace/browser";
+import { analyzeTraceInfo } from "../../types/analyze-trace";
 import { InlineCode } from "@typeslayer/common";
 import { depthLimitInfo, typeRelationInfo } from "@typeslayer/validate";
 import { useFriendlyPackageName } from "../../hooks/tauri-hooks";

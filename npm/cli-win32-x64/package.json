@@ -1,0 +1,29 @@
+{
+  "name": "@typeslayer/cli-win32-x64",
+  "version": "0.3.0",
+  "description": "The binary of @typeslayer/cli for Windows x64",
+  "private": false,
+  "author": "Dimitri Mitropoulos",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dimitropoulos/typeslayer.git",
+    "directory": "npm/cli-win32-x64"
+  },
+  "bugs": {
+    "url": "https://github.com/dimitropoulos/typeslayer/issues"
+  },
+  "homepage": "https://github.com/dimitropoulos/typeslayer/tree/main/packages/cli#readme",
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "typeslayer-cli.exe"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

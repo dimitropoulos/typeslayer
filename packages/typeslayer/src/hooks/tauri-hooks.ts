@@ -7,7 +7,6 @@ import {
 } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { AnalyzeTraceResult } from "@typeslayer/analyze-trace/browser";
 import type { StrippedLinkKindData } from "@typeslayer/rust-types";
 import {
   extractPackageName,
@@ -19,6 +18,7 @@ import {
 } from "@typeslayer/validate";
 import { useEffect } from "react";
 import { friendlyPath } from "../components/utils";
+import type { AnalyzeTraceResult } from "../types/analyze-trace";
 import type {
   GraphLink,
   GraphLinkStats,
@@ -432,20 +432,10 @@ export function useTypeGraphLimitedNodeAndLinkStats() {
   });
 }
 
-export type AnalyzeTraceRs = {
-  fileStatistics: {
-    totalFiles: number;
-    totalDuration: number;
-    meanDuration: number;
-    maxDuration: number;
-    minDuration: number;
-  };
-} & AnalyzeTraceResult;
-
 export function useAnalyzeTrace() {
   return useQuery({
     queryKey: ["analyze_trace"],
-    queryFn: () => invoke<AnalyzeTraceRs>("get_analyze_trace"),
+    queryFn: () => invoke<AnalyzeTraceResult>("get_analyze_trace"),
     staleTime: Number.POSITIVE_INFINITY,
   });
 }

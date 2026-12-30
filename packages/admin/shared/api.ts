@@ -19,7 +19,7 @@ export type EventName = (typeof EVENT_NAMES)[number];
 export const isEventName = (name: string): name is EventName =>
   (EVENT_NAMES as readonly string[]).includes(name);
 
-/** The tools of the MCP server, and its prompt `slay`. They're in `packages/typeslayer/src-tauri/src/mcp/mod.rs`. */
+/** The tools of the MCP server, and its prompt `slay`. They're in `packages/core/src/mcp/mod.rs`. */
 export const MCP_TOOLS = [
   "benchmark",
   "inspect",

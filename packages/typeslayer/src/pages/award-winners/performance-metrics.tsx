@@ -10,7 +10,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import type { HotSpot } from "@typeslayer/analyze-trace/browser";
+import type { HotSpot } from "../../types/analyze-trace";
 import { useCallback, useState } from "react";
 import { CenterLoader } from "../../components/center-loader";
 import { NoData } from "../../components/no-data";

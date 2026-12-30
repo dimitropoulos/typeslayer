@@ -3,13 +3,13 @@ use crate::{
     app_data::AppData,
     process_controller::ProcessController,
     type_graph::{CountAndMax, LinkKind, LinkKindData, NodeStatKind, NodeStatKindData},
-    utils::{compute_window_title, set_window_title},
+    utils::compute_window_title,
     validate::{trace_json::TraceEvent, utils::TypeId},
 };
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tokio::sync::Mutex;
 use tracing::debug;
 
@@ -21,6 +21,14 @@ pub async fn get_project_root(state: State<'_, &Mutex<AppData>>) -> Result<Strin
         .project_root
         .to_string_lossy()
         .to_string())
+}
+
+async fn set_window_title(app: &AppHandle, title: String) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    win.set_title(&title)
+        .map_err(|e| format!("failed to set title: {e}"))
 }
 
 #[tauri::command]

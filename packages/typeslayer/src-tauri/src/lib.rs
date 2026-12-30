@@ -1,41 +1,22 @@
-mod analytics;
-mod analyze_trace;
-pub mod app_data;
-mod bug_report;
 mod commands;
-mod feedback;
 mod http_server;
-mod layercake;
-pub mod log;
-mod mcp;
-mod process_controller;
-mod treemap;
-mod type_graph;
-pub mod utils;
-mod validate;
 
-#[cfg(test)]
-mod export_types;
+// so that everything in here can find them as `crate::…`
+use typeslayer_core::{
+    analytics, analyze_trace, bug_report, feedback, generate, layercake, mcp, process_controller,
+    treemap, type_graph, validate,
+};
+pub use typeslayer_core::{app_data, log, utils};
 
 use crate::process_controller::ProcessController;
 use tauri::Manager;
 use tokio::sync::Mutex;
 
 pub use http_server::run_http_server;
+use mcp::app::{START_PAGE, is_page};
 pub use mcp::run_mcp_server;
 
 use crate::utils::compute_window_title;
-
-/// The page that the app opens with, like `type-graph/123`. Without it that's the start.
-pub const START_PAGE: &str = "TYPESLAYER_START_PAGE";
-
-/// It can't lead out of the app
-fn is_page(page: &str) -> bool {
-    !page.starts_with('/')
-        && page
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '/')
-}
 
 pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
     let app = app_data.lock().await;
