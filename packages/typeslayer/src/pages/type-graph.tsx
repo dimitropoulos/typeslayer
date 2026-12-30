@@ -931,7 +931,7 @@ const TypeGraphUtilityPanel = ({
           startIcon={<FilterList />}
           onClick={e => setFilterAnchor(e.currentTarget)}
         >
-          Filter Relations
+          filter relations
         </Button>
         <Stack sx={{ flexDirection: "row", gap: 1 }}>
           <IconButton
@@ -959,13 +959,13 @@ const TypeGraphUtilityPanel = ({
                 graph.fitView();
               }
             }}
-            title="Fit All Nodes View"
+            title="fit all nodes in view"
           >
             <ZoomOutMap />
           </IconButton>
           <IconButton
             onClick={focusNode}
-            title="Focus Selected Type"
+            title="focus the selected type"
             disabled={selectedIndex === null}
           >
             <FilterCenterFocus />

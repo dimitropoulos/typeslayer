@@ -83,7 +83,7 @@ const EventRow = ({
               {event.mode} · v{version} · <InlineCode>{id}</InlineCode>
             </Typography>
             {event.firstOpen && (
-              <Tooltip title="The first time somebody opened TypeSlayer">
+              <Tooltip title="the first time somebody opened TypeSlayer">
                 <Cake sx={{ color: "secondary.light" }} />
               </Tooltip>
             )}
@@ -105,8 +105,8 @@ const useDebounced = (value: string) => {
 };
 
 const CALLS = [
-  { name: "mcp_tool_call_success", outcome: "success", label: "Worked" },
-  { name: "mcp_tool_call_fail", outcome: "fail", label: "Failed" },
+  { name: "mcp_tool_call_success", outcome: "success", label: "worked" },
+  { name: "mcp_tool_call_fail", outcome: "fail", label: "failed" },
 ] as const;
 
 /** For tool calls, because the menu has a row for each tool instead of these two */
@@ -124,7 +124,7 @@ const OutcomePicker = ({
       exclusive
       fullWidth
       size="small"
-      aria-label="Outcome"
+      aria-label="outcome"
       value={name}
       onChange={(_event, value: EventName | null) => {
         if (value !== null) {
@@ -174,11 +174,11 @@ const EventList = ({
         <TextField
           fullWidth
           type="search"
-          placeholder="Project, session, platform, version…"
+          placeholder="project, session, platform, version…"
           value={search}
           onChange={event => setSearch(event.target.value)}
           slotProps={{
-            htmlInput: { "aria-label": "Search these events" },
+            htmlInput: { "aria-label": "search these events" },
             input: {
               startAdornment: (
                 <InputAdornment position="start">
@@ -194,11 +194,11 @@ const EventList = ({
           const events = pages.flatMap(page => page.events);
           return events.length === 0 ? (
             <Typography color="textSecondary" sx={{ p: 2 }}>
-              {search ? "Nothing matches that." : "None so far."}
+              {search ? "nothing matches that." : "none so far."}
             </Typography>
           ) : (
             <>
-              <List aria-label="Events">
+              <List aria-label="events">
                 {events.map(event => (
                   <EventRow key={event.id} event={event} tool={tool} />
                 ))}
@@ -210,7 +210,7 @@ const EventList = ({
                   disabled={isFetchingNextPage}
                   onClick={() => fetchNextPage()}
                 >
-                  {isFetchingNextPage ? "Loading…" : "Show more"}
+                  {isFetchingNextPage ? "loading…" : "show more"}
                 </Button>
               )}
             </>
@@ -230,7 +230,7 @@ export const EventsPage = () => {
   const isToolCall = isKnown && EVENT_KINDS[name].page === "mcp";
   const selectedTool = useTool();
   const tool = isToolCall ? selectedTool : undefined;
-  useTitle(tool ?? (isKnown ? EVENT_KINDS[name].title : "Not found"));
+  useTitle(tool ?? (isKnown ? EVENT_KINDS[name].title : "not found"));
 
   if (!isKnown) {
     return <NotFoundPage />;
@@ -267,7 +267,7 @@ export const EventsPage = () => {
             {title}
           </Typography>
           <ButtonLink to={`/explore/${page}`} size="small" variant="text">
-            Statistics
+            statistics
           </ButtonLink>
         </Stack>
         {isToolCall && <OutcomePicker name={name} tool={tool} />}
@@ -300,6 +300,6 @@ export const EventsPage = () => {
 
 export const NoEventSelected = () => (
   <Typography color="textSecondary" sx={{ p: 3 }}>
-    Select an event to see what's in it.
+    select an event to see what's in it.
   </Typography>
 );

@@ -99,7 +99,7 @@ export const TypeLevelLimitAward = ({
             `${current.args.typeId}-${current.args.instantiationCount}-${current.args.instantiationDepth}:${current.ts}`
           }
           getListItemTypeId={current => current.args.typeId}
-          tabs={event => [{ tabName: "Type", content: event.args.typeId }]}
+          tabs={event => [{ tabName: "type", content: event.args.typeId }]}
         />
       );
 
@@ -119,8 +119,8 @@ export const TypeLevelLimitAward = ({
           }
           getListItemTypeId={current => current.args.sourceId}
           tabs={event => [
-            { tabName: "Source", content: event.args.sourceId },
-            { tabName: "Target", content: event.args.targetId },
+            { tabName: "source", content: event.args.sourceId },
+            { tabName: "target", content: event.args.targetId },
           ]}
         />
       );
@@ -144,8 +144,8 @@ export const TypeLevelLimitAward = ({
           }
           getListItemTypeId={current => current.args.sourceId}
           tabs={event => [
-            { tabName: "Source", content: event.args.sourceId },
-            { tabName: "Target", content: event.args.targetId },
+            { tabName: "source", content: event.args.sourceId },
+            { tabName: "target", content: event.args.targetId },
           ]}
         />
       );

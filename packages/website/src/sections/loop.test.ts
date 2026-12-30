@@ -1,11 +1,12 @@
 import { expect, it } from "vitest";
-import { wastedHours } from "./loop";
+import { savedHours } from "./loop";
 
-it("counts the hours of a year", () => {
-  // 21 seconds, 200 times a day, for 250 days
-  expect(wastedHours({ before: 30, after: 9, checksPerDay: 200 })).toBe(292);
+it("counts the hours of a week", () => {
+  // 21 seconds, 200 times a day, for 5 days
+  expect(savedHours({ before: 30, after: 9, checksPerDay: 200 })).toBe(5.8);
+  expect(savedHours({ before: 120, after: 9, checksPerDay: 2000 })).toBe(308);
 });
 
-it("never gives time back", () => {
-  expect(wastedHours({ before: 9, after: 30, checksPerDay: 200 })).toBe(0);
+it("never takes time away", () => {
+  expect(savedHours({ before: 9, after: 30, checksPerDay: 200 })).toBe(0);
 });

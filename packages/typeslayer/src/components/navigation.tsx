@@ -20,8 +20,8 @@ import {
   ListSubheader,
 } from "@mui/material";
 import { useLocation, useNavigate } from "@tanstack/react-router";
+import { DimitropoulosAvatar } from "@typeslayer/docs";
 import type { FC, JSX } from "react";
-import dimitropoulosAvatar from "../assets/dimitropoulos.png";
 import { StartProgress } from "../pages/start/start";
 import { ActionBar } from "./action-bar";
 
@@ -159,13 +159,7 @@ export const NAVIGATION = [
     kind: "segment",
     segment: "about",
     title: "by dimitropoulos",
-    icon: (
-      <img
-        src={dimitropoulosAvatar}
-        alt="dimitropoulos avatar"
-        style={{ width: 20, height: 20, borderRadius: "50%" }}
-      />
-    ),
+    icon: <DimitropoulosAvatar size={20} />,
   },
 ] as const satisfies NavigationItem[];
 

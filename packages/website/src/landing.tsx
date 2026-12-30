@@ -7,6 +7,7 @@ import { Ci } from "./sections/ci";
 import { Cli } from "./sections/cli";
 import { End } from "./sections/end";
 import { Hero } from "./sections/hero";
+import { Why } from "./sections/why";
 
 export const Landing = () => (
   <>
@@ -19,6 +20,7 @@ export const Landing = () => (
       <Ci />
       <Cli />
       <Awards />
+      <Why />
       <End />
     </main>
     <Footer />

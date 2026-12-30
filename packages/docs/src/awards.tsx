@@ -1,10 +1,11 @@
 import CopyAll from "@mui/icons-material/CopyAll";
 import Whatshot from "@mui/icons-material/Whatshot";
-import { Typography } from "@mui/material";
+import { Stack, Typography } from "@mui/material";
 import { typeRelationInfo } from "@typeslayer/validate";
 import type { ComponentType } from "react";
 import { type Doc, WithCode } from "./doc";
-import { Definition, Section, Text } from "./layout";
+import { Section, Text } from "./layout";
+import { lowercaseSentences } from "./lowercase";
 import { AppLink, DocLink } from "./platform";
 
 export interface AwardReason {
@@ -20,52 +21,55 @@ export const awardReasons: AwardReason[] = [
   {
     title: "Hot Spots",
     icon: Whatshot,
-    what: "The code that took the longest to check.",
-    why: "This is where the time goes. The cause is often somewhere else, but this is the place to start following it from.",
+    what: "the code that took the longest to check.",
+    why: "this is where the time goes. the cause is often somewhere else, but this is the place to start following it from.",
   },
   {
     title: typeRelationInfo.instantiatedType.target.title,
     icon: typeRelationInfo.instantiatedType.icon,
-    what: "The generic type that was filled in the most, with something new every time.",
-    why: "Each of those is a type of its own, and has to be worked out again. More than anything else, this is what makes a project slow.",
+    what: "the generic type that was filled in the most, with something new every time.",
+    why: "each of those is a type of its own, and has to be worked out again. more than anything else, this is what makes a project slow.",
   },
   {
     title: typeRelationInfo.unionTypes.source.title,
     icon: typeRelationInfo.unionTypes.icon,
-    what: "The union with the most members.",
-    why: "Comparing something with a union can take a comparison with each of its members. With two large ones, that's all of them times all of them.",
+    what: "the union with the most members.",
+    why: "comparing something with a union can take a comparison with each of its members. with two large ones, that's all of them times all of them.",
   },
   {
     title: typeRelationInfo.intersectionTypes.source.title,
     icon: typeRelationInfo.intersectionTypes.icon,
-    what: "The intersection of the most types.",
-    why: "The compiler compares it part by part. An `interface` that `extends` the same types has a name, so the result can be remembered.",
+    what: "the intersection of the most types.",
+    why: "the compiler compares it part by part. an `interface` that `extends` the same types has a name, so the result can be remembered.",
   },
   {
     title: typeRelationInfo.conditionalCheckType.target.title,
     icon: typeRelationInfo.conditionalCheckType.icon,
-    what: "The type that conditional types asked about the most: the `T` in `T extends U ? A : B`.",
-    why: "If it's a union, the question is asked for each of its members. Looking it up by key can be hundreds of times less work.",
+    what: "the type that conditional types asked about the most: the `T` in `T extends U ? A : B`.",
+    why: "if it's a union, the question is asked for each of its members. looking it up by key can be hundreds of times less work.",
   },
   {
     title: typeRelationInfo.typeArguments.source.title,
     icon: typeRelationInfo.typeArguments.icon,
-    what: "The type with the most type arguments. For a tuple, those are its elements.",
-    why: "A huge tuple is often a large array literal that nobody gave a type.",
+    what: "the type with the most type arguments. for a tuple, those are its elements.",
+    why: "a huge tuple is often a large array literal that nobody gave a type.",
   },
   {
     title: "Duplicate Packages",
     icon: CopyAll,
-    what: "The packages that are in your project more than once.",
-    why: "Two versions of the same type look the same and aren't, so the compiler compares them part by part. You also check, and maybe ship, all of it twice.",
+    what: "the packages that are in your project more than once.",
+    why: "two versions of the same type look the same and aren't, so the compiler compares them part by part. you also check, and maybe ship, all of it twice.",
   },
 ];
+
+const isReason = new Set(awardReasons.map(({ title }) => title));
 
 export const awards: Doc = {
   id: "awards",
   title: "what are the awards, and why do they matter?",
+  name: "what the awards mean",
   summary:
-    "Every project has a largest union and a most used type. The awards show if yours is out of proportion",
+    "every project has a largest union and a most used type. the awards show if yours is out of proportion, and what to do then.",
   body: (
     <Text>
       <Typography>
@@ -104,13 +108,17 @@ export const awards: Doc = {
           these show how your types refer to each other. most of the time
           they're only interesting if there's an outlier.
         </Typography>
-        {Object.entries(typeRelationInfo).map(([id, { target }]) => (
-          <Definition key={id} term={<strong>{target.title}</strong>}>
-            <Typography color="textSecondary">
-              <WithCode>{target.description}</WithCode>
-            </Typography>
-          </Definition>
-        ))}
+        <Stack sx={{ gap: 2, mt: 1 }}>
+          {Object.entries(typeRelationInfo)
+            .filter(([, { target }]) => !isReason.has(target.title))
+            .map(([id, { target }]) => (
+              <Section key={id} level={3} title={target.title}>
+                <Typography color="textSecondary">
+                  <WithCode>{lowercaseSentences(target.description)}</WithCode>
+                </Typography>
+              </Section>
+            ))}
+        </Stack>
       </Section>
     </Text>
   ),

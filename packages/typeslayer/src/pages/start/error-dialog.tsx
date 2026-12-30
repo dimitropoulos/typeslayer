@@ -63,7 +63,7 @@ const ErrorStreamSection = ({
         <IconButton
           size="small"
           onClick={handleCopy}
-          title="Copy to clipboard"
+          title="copy to clipboard"
           sx={{ ml: 1 }}
         >
           <ContentCopy fontSize="small" />
@@ -101,7 +101,7 @@ export const ErrorDialog = ({
   processingErrorStderr: string | null;
   processingError: string | null;
 }) => {
-  const errorDialogTitle = processingError ?? "Diagnostics failed";
+  const errorDialogTitle = processingError ?? "diagnostics failed";
 
   if (errorDialogTitle.includes(TYPESCRIPT_TOO_OLD)) {
     return (
@@ -111,7 +111,7 @@ export const ErrorDialog = ({
           <TypeScriptTooOldError processingError={errorDialogTitle} />
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose}>Close</Button>
+          <Button onClick={onClose}>close</Button>
         </DialogActions>
       </Dialog>
     );
@@ -120,7 +120,7 @@ export const ErrorDialog = ({
   if (!processingErrorStderr && !processingErrorStdout) {
     return (
       <Dialog open={open} onClose={onClose} maxWidth="xl" fullWidth>
-        <DialogTitle>Internal Error</DialogTitle>
+        <DialogTitle>internal error</DialogTitle>
         <DialogContent dividers>
           <ErrorStreamSection
             title="TypeSlayer System Error"
@@ -163,7 +163,7 @@ export const ErrorDialog = ({
           fullButton
           onClose={onClose}
         />
-        <Button onClick={onClose}>Close</Button>
+        <Button onClick={onClose}>close</Button>
       </DialogActions>
     </Dialog>
   );

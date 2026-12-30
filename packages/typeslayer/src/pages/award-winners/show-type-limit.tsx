@@ -105,7 +105,7 @@ export const ShowTypeLimit = <L extends LimitType>({
   const nonePresent = (
     <Alert severity="success" sx={{ mx: 1 }}>
       <AlertTitle>{notFound}</AlertTitle>
-      That's a good thing!
+      that's a good thing!
     </Alert>
   );
 
@@ -196,7 +196,7 @@ export const ShowTypeLimit = <L extends LimitType>({
             sx={{ mb: 2 }}
           >
             <Tab
-              label={<TabLabel label="Trace Event" count={null} />}
+              label={<TabLabel label="trace event" count={null} />}
               value="json"
             />
             {currentTabs.map(({ tabName }) => (
@@ -265,7 +265,7 @@ const LimitListItem = ({
     return (
       <ListItemText>
         <Typography color="error">
-          Type {typeId} not found in type registry
+          type {typeId} not found in type registry
         </Typography>
       </ListItemText>
     );

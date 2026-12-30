@@ -46,6 +46,9 @@ export const Hero = () => (
         <DoomText font="nightmare" pixel={{ xs: 2, sm: 4, md: 6, lg: 8 }}>
           TypeSlayer
         </DoomText>
+        <span className="visually-hidden">
+          : find out why your TypeScript is slow
+        </span>
       </Typography>
       <Typography
         component="p"
@@ -55,7 +58,7 @@ export const Hero = () => (
           textShadow: "0 2px 8px black",
         }}
       >
-        Your TypeScript is slow. Find out which types did it.
+        your TypeScript is suddenly slow. find out which types did it.
       </Typography>
       <Code
         value="npx typeslayer"
@@ -70,16 +73,22 @@ export const Hero = () => (
           },
         }}
       />
-      <Typography sx={{ maxWidth: 560, textShadow: "0 1px 6px black" }}>
-        That's all of it. It runs your own compiler, and opens an app that shows
-        you everything it did.
+      <Typography
+        sx={{
+          maxWidth: 560,
+          textShadow: "0 1px 6px black",
+          textWrap: "balance",
+        }}
+      >
+        it runs your own compiler, and opens an app that shows you everything it
+        did.
       </Typography>
       <Stack
         direction="row"
         sx={{ gap: 2, flexWrap: "wrap", justifyContent: "center" }}
       >
         <Button component="a" href="#app" size="large" variant="contained">
-          See what it shows
+          see what it shows
         </Button>
         <Button
           component="a"
@@ -88,7 +97,7 @@ export const Hero = () => (
           variant="outlined"
           sx={{ backgroundColor: "#000000b0" }}
         >
-          Let your agent do it
+          let your agent do it
         </Button>
       </Stack>
     </Stack>

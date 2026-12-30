@@ -3,15 +3,16 @@ import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
-  Box,
   Stack,
   Typography,
 } from "@mui/material";
 import { Code, InlineCode } from "@typeslayer/common";
 import type { ReactNode } from "react";
+import { AgentLogo, type AgentLogoName } from "./agent-logos";
 import type { Doc } from "./doc";
 import mcpTools from "./generated/mcp-tools.json";
-import { Text } from "./layout";
+import { Section, Text } from "./layout";
+import { lowercaseSentences } from "./lowercase";
 import { DocLink, ExternalLink } from "./platform";
 
 /** As the MCP server describes it to an agent */
@@ -29,69 +30,165 @@ const server = { command: "npx", args: ["-y", "typeslayer", "mcp"] };
 const commandLine = [server.command, ...server.args].join(" ");
 const toJson = (config: unknown) => JSON.stringify(config, null, 2);
 
-const clients = [
+interface Agent {
+  name: string;
+  logo: AgentLogoName;
+  url: string;
+  /** What to run in a terminal */
+  command?: string;
+  /** What to write into which file, for the agents that don't have a command, or for one project */
+  file?: { name: string; content: string };
+  note?: ReactNode;
+}
+
+const standardConfig = toJson({ mcpServers: { typeslayer: server } });
+
+export const agents: Agent[] = [
   {
     name: "Claude Code",
+    logo: "claudeCode",
     url: "https://code.claude.com/docs/en/mcp",
-    code: `claude mcp add typeslayer -- ${commandLine}`,
-    fileName: undefined,
+    command: `claude mcp add typeslayer -- ${commandLine}`,
   },
   {
     name: "Codex",
+    logo: "codex",
     url: "https://developers.openai.com/codex/mcp",
-    code: `codex mcp add typeslayer -- ${commandLine}`,
-    fileName: undefined,
+    command: `codex mcp add typeslayer -- ${commandLine}`,
+  },
+  {
+    name: "Cursor",
+    logo: "cursor",
+    url: "https://cursor.com/docs/context/mcp",
+    file: { name: ".cursor/mcp.json", content: standardConfig },
   },
   {
     name: "VS Code",
+    logo: "vsCode",
     url: "https://code.visualstudio.com/docs/copilot/customization/mcp-servers",
-    code: toJson({ servers: { typeslayer: server } }),
-    fileName: ".vscode/mcp.json",
+    file: {
+      name: ".vscode/mcp.json",
+      content: toJson({ servers: { typeslayer: server } }),
+    },
   },
   {
-    name: "Cursor and most others",
-    url: "https://cursor.com/docs/context/mcp",
-    code: toJson({ mcpServers: { typeslayer: server } }),
-    fileName: ".cursor/mcp.json",
+    name: "OpenCode",
+    logo: "openCode",
+    url: "https://opencode.ai/docs/mcp-servers/",
+    command: `opencode mcp add typeslayer -- ${commandLine}`,
+    note: (
+      <>
+        that's for this project. <InlineCode>--global</InlineCode> adds it to
+        all of them.
+      </>
+    ),
+  },
+  {
+    name: "Pi",
+    logo: "pi",
+    url: "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md",
+    command: `pi mcp add typeslayer -- ${commandLine}`,
+    note: (
+      <>
+        that's for all of your projects. <InlineCode>pi mcp add -l</InlineCode>{" "}
+        only adds it to this one. if Pi is running already,{" "}
+        <InlineCode>/reload</InlineCode> finds it.
+      </>
+    ),
+  },
+  {
+    name: "omp",
+    logo: "omp",
+    url: "https://github.com/can1357/oh-my-pi/blob/main/docs/mcp-config.md",
+    file: { name: ".omp/mcp.json", content: standardConfig },
+    note: (
+      <>
+        for all of your projects, that's{" "}
+        <InlineCode>~/.omp/agent/mcp.json</InlineCode>. then run{" "}
+        <InlineCode>/mcp reload</InlineCode>.
+      </>
+    ),
+  },
+  {
+    name: "Zed",
+    logo: "zed",
+    url: "https://zed.dev/docs/ai/mcp",
+    file: {
+      name: "settings.json",
+      content: toJson({ context_servers: { typeslayer: server } }),
+    },
+    note: (
+      <>
+        <InlineCode>zed: open settings file</InlineCode> in the command palette
+        opens that file.
+      </>
+    ),
+  },
+  {
+    name: "Grok Build",
+    logo: "grokBuild",
+    url: "https://docs.grok.com/build/features/mcp-servers",
+    command: `grok mcp add typeslayer -- ${commandLine}`,
+    note: (
+      <>
+        it also reads <InlineCode>.cursor/mcp.json</InlineCode>, so if you've
+        added TypeSlayer to Cursor in this project, you're done already.
+      </>
+    ),
   },
 ];
 
 export const McpSetup = () => (
-  <Stack sx={{ gap: 3 }}>
-    <Stack sx={{ gap: 2 }}>
-      <Typography variant="h4">1. Add it to your agent</Typography>
-      {clients.map(({ name, url, code, fileName }) => (
-        <Stack key={name} sx={{ gap: 1, alignItems: "flex-start" }}>
-          <ExternalLink href={url}>{name}</ExternalLink>
-          <Code
-            value={code}
-            disableSyntaxHighlighting={!fileName}
-            title={fileName}
-          />
-        </Stack>
-      ))}
-    </Stack>
+  <Stack sx={{ gap: 4 }}>
+    <Section title="1. add it to your agent" id="add">
+      <Stack sx={{ gap: 3 }}>
+        {agents.map(({ name, logo, url, command, file, note }) => (
+          <Section
+            key={name}
+            title={name}
+            level={3}
+            icon={<AgentLogo name={logo} />}
+          >
+            {command && <Code value={command} disableSyntaxHighlighting />}
+            {file && <Code title={file.name} value={file.content} />}
+            <Typography variant="body2" color="textSecondary">
+              {note}
+              {note && " "}
+              <ExternalLink href={url}>
+                what {name}'s docs say about it
+              </ExternalLink>
+            </Typography>
+          </Section>
+        ))}
+        <Section title="something else" level={3}>
+          <Typography>
+            anything that speaks MCP works. most agents have a file like this
+            one:
+          </Typography>
+          <Code title="mcp.json" value={standardConfig} />
+        </Section>
+      </Stack>
+    </Section>
 
-    <Stack sx={{ gap: 2, alignItems: "flex-start" }}>
-      <Typography variant="h4">2. Ask it</Typography>
-      <Typography>Open your project in your agent, and say:</Typography>
+    <Section title="2. ask it" id="ask">
+      <Typography>open your project in your agent, and say:</Typography>
       <Code
         disableSyntaxHighlighting
-        value="Use typeslayer to benchmark this project, and fix what makes type checking slow."
+        value="use typeslayer to benchmark this project, and fix what makes type checking slow."
       />
       <Typography>
-        In a monorepo you can say which package you mean, or ask it to find the
-        slowest one first. Clients that support MCP prompts also have this one
+        in a monorepo you can say which package you mean, or ask it to find the
+        slowest one first. clients that support MCP prompts also have this one
         ready to use, as <InlineCode>slay</InlineCode>.
       </Typography>
-    </Stack>
+    </Section>
   </Stack>
 );
 
 export const McpToolList = ({ tools }: { tools: ToolDefinition[] }) => (
   <Stack sx={{ gap: 2 }}>
     <Typography>
-      You don't have to know these: your agent picks them by itself.
+      you don't have to know these: your agent picks them by itself.
     </Typography>
     {tools.map(tool => (
       <ToolCard key={tool.name} tool={tool} />
@@ -107,46 +204,51 @@ const ToolCard = ({
   const parameters = Object.entries(inputSchema.properties ?? {});
 
   return (
-    <Accordion>
-      <AccordionSummary expandIcon={<ExpandMore />}>
-        <Stack sx={{ gap: 2, alignItems: "center", flexDirection: "row" }}>
-          <Typography variant="h4">
-            <InlineCode>{name}</InlineCode>
-          </Typography>
-          <Typography color="textSecondary">{title}</Typography>
-        </Stack>
-      </AccordionSummary>
-      <AccordionDetails>
-        <Stack sx={{ gap: 2 }}>
-          <Typography sx={{ whiteSpace: "pre-wrap" }}>{description}</Typography>
-          {parameters.length > 0 && (
-            <Typography variant="h6">Parameters</Typography>
-          )}
-          {parameters.map(([parameter, { description }]) => (
-            <Stack key={parameter}>
-              <Stack direction="row" sx={{ gap: 1 }}>
-                <InlineCode>{parameter}</InlineCode>
-                <Typography color="textSecondary">
-                  {inputSchema.required?.includes(parameter)
-                    ? "required"
-                    : "optional"}
-                </Typography>
-              </Stack>
-              <Typography>{description}</Typography>
+    <Section id={name} title={<InlineCode>{name}</InlineCode>}>
+      <Typography color="textSecondary">
+        {lowercaseSentences(title ?? "")}
+      </Typography>
+      <Typography sx={{ whiteSpace: "pre-wrap" }}>
+        {lowercaseSentences(description ?? "")}
+      </Typography>
+      {parameters.length > 0 && (
+        <Accordion disableGutters>
+          <AccordionSummary expandIcon={<ExpandMore />}>
+            {parameters.length === 1
+              ? "1 parameter"
+              : `${parameters.length} parameters`}
+          </AccordionSummary>
+          <AccordionDetails>
+            <Stack sx={{ gap: 2 }}>
+              {parameters.map(([parameter, { description }]) => (
+                <Stack key={parameter}>
+                  <Stack direction="row" sx={{ gap: 1 }}>
+                    <InlineCode>{parameter}</InlineCode>
+                    <Typography color="textSecondary">
+                      {inputSchema.required?.includes(parameter)
+                        ? "required"
+                        : "optional"}
+                    </Typography>
+                  </Stack>
+                  <Typography>
+                    {lowercaseSentences(description ?? "")}
+                  </Typography>
+                </Stack>
+              ))}
             </Stack>
-          ))}
-        </Stack>
-      </AccordionDetails>
-    </Accordion>
+          </AccordionDetails>
+        </Accordion>
+      )}
+    </Section>
   );
 };
 
 const problems: { title: string; answer: ReactNode }[] = [
   {
-    title: "The agent doesn't see TypeSlayer",
+    title: "the agent doesn't see TypeSlayer",
     answer: (
       <>
-        Restart the agent after adding it. Then run{" "}
+        restart the agent after adding it. then run{" "}
         <InlineCode>{commandLine}</InlineCode> in a terminal: if that says that
         it's TypeSlayer's MCP server, then it works, and the problem is in the
         configuration of the agent.
@@ -154,25 +256,25 @@ const problems: { title: string; answer: ReactNode }[] = [
     ),
   },
   {
-    title: "It takes too long to start",
+    title: "it takes too long to start",
     answer: (
       <>
-        The first time, <InlineCode>npx</InlineCode> has to download TypeSlayer.
-        Run <InlineCode>{commandLine}</InlineCode> once in a terminal, and try
+        the first time, <InlineCode>npx</InlineCode> has to download TypeSlayer.
+        run <InlineCode>{commandLine}</InlineCode> once in a terminal, and try
         again.
       </>
     ),
   },
   {
-    title: "It says that TypeScript is too old",
+    title: "it says that TypeScript is too old",
     answer:
       "TypeSlayer needs TypeScript 7.1 or later in the project that you want to benchmark.",
   },
   {
-    title: "It benchmarks the wrong project",
+    title: "it benchmarks the wrong project",
     answer: (
       <>
-        Tell the agent which directory or which{" "}
+        tell the agent which directory or which{" "}
         <InlineCode>tsconfig.json</InlineCode> you mean.
       </>
     ),
@@ -182,10 +284,9 @@ const problems: { title: string; answer: ReactNode }[] = [
 export const McpTroubleshooting = () => (
   <Stack sx={{ gap: 3 }}>
     {problems.map(({ title, answer }) => (
-      <Box key={title}>
-        <Typography variant="h6">{title}</Typography>
+      <Section key={title} title={title}>
         <Typography>{answer}</Typography>
-      </Box>
+      </Section>
     ))}
   </Stack>
 );
@@ -193,18 +294,19 @@ export const McpTroubleshooting = () => (
 export const mcp: Doc = {
   id: "mcp",
   title: "how do I use this with my AI agent?",
+  name: "setup",
   summary:
-    "Your agent benchmarks the project, fixes what's slow, and proves that it helped",
+    "add TypeSlayer to Claude Code, Codex, Cursor, VS Code, OpenCode, Pi, Zed or Grok Build, and let your agent fix slow types.",
   body: (
     <Text>
       <Typography>
-        TypeSlayer is an MCP server too. Your agent benchmarks your project,
+        TypeSlayer is an MCP server too. your agent benchmarks your project,
         finds out which types make it slow, fixes them, and benchmarks again to
-        prove that it worked. The app doesn't have to be open for that.
+        prove that it worked. the app doesn't have to be open for that.
       </Typography>
       <McpSetup />
       <Typography>
-        This is <DocLink id="mcp-tools">what it can do then</DocLink>.
+        this is <DocLink id="mcp-tools">what it can do then</DocLink>.
       </Typography>
     </Text>
   ),
@@ -213,13 +315,17 @@ export const mcp: Doc = {
 export const mcpToolsDoc: Doc = {
   id: "mcp-tools",
   title: "what can my agent do with it?",
-  summary: "The tools of the MCP server, and their parameters",
+  name: "tools",
+  summary:
+    "the tools of TypeSlayer's MCP server and their parameters: benchmark, inspect, awards, treemap, query, and more.",
   body: <McpToolList tools={mcpTools as unknown as ToolDefinition[]} />,
 };
 
 export const mcpTroubleshooting: Doc = {
   id: "mcp-troubleshooting",
   title: "what if my agent can't use it?",
-  summary: "What usually helps when the MCP server doesn't work",
+  name: "troubleshooting",
+  summary:
+    "what usually helps when your agent can't start TypeSlayer's MCP server, or can't find your project.",
   body: <McpTroubleshooting />,
 };

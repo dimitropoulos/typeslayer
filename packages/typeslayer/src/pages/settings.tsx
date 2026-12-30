@@ -143,10 +143,10 @@ export const SettingsPage = () => {
         </Typography>
       </Stack>
 
-      <Setting title="Path Display">
+      <Setting title="path display">
         <FormGroup>
           <FormControlLabel
-            label="Relative Paths"
+            label="relative paths"
             control={
               <Switch
                 checked={relativePaths.data ?? false}
@@ -156,7 +156,7 @@ export const SettingsPage = () => {
             }
           />
           <Typography variant="body2" color="textSecondary">
-            When enabled, any paths that match the root of your project will be
+            when enabled, any paths that match the root of your project will be
             trimmed.
           </Typography>
           <Typography
@@ -166,7 +166,7 @@ export const SettingsPage = () => {
               lineHeight: 2,
             }}
           >
-            For example, if your project root is
+            for example, if your project root is
             <br />
             <InlineCode primary>{projectRootDisplay}</InlineCode>
             <br />
@@ -184,10 +184,10 @@ export const SettingsPage = () => {
         </FormGroup>
       </Setting>
 
-      <Setting title="Editor Preferences">
+      <Setting title="editor preferences">
         <FormGroup>
           <FormControlLabel
-            label="Open in Editor"
+            label="open in editor"
             control={
               <Switch
                 checked={preferEditorOpen.data ?? false}
@@ -197,7 +197,7 @@ export const SettingsPage = () => {
             }
           />
           <Typography variant="body2" color="textSecondary">
-            When enabled, file open actions try your preferred editor.
+            when enabled, file open actions try your preferred editor.
           </Typography>
 
           {preferEditorOpen.data &&
@@ -205,13 +205,13 @@ export const SettingsPage = () => {
             availableEditors.data.length > 0 && (
               <FormControl sx={{ mt: 2 }}>
                 <InputLabel id="editor-preference-label">
-                  Preferred Editor
+                  preferred editor
                 </InputLabel>
                 <Select
                   value={preferredEditor.data || ""}
                   onChange={handleEditorChange}
                   labelId="editor-preference-label"
-                  label="Preferred Editor"
+                  label="preferred editor"
                   disabled={preferredEditor.isLoading}
                   sx={{
                     width: 200,
@@ -239,7 +239,7 @@ export const SettingsPage = () => {
         </FormGroup>
       </Setting>
 
-      <Setting title="Max Nodes in the Type Graph">
+      <Setting title="max nodes in the Type Graph">
         <Typography
           variant="body2"
           color="textSecondary"
@@ -264,7 +264,7 @@ export const SettingsPage = () => {
           <em>there are limits</em>, here.
         </Typography>
         <FormControl>
-          <InputLabel id="max-nodes-label">Max Nodes</InputLabel>
+          <InputLabel id="max-nodes-label">max nodes</InputLabel>
           <Select
             value={maxNodes?.toString() || ""}
             onChange={async event => {
@@ -272,7 +272,7 @@ export const SettingsPage = () => {
               await setMaxNodes(value);
             }}
             labelId="max-nodes-label"
-            label="Max Nodes"
+            label="max nodes"
             disabled={maxNodes === undefined}
             sx={{
               width: 300,
@@ -298,7 +298,7 @@ export const SettingsPage = () => {
         </FormControl>
       </Setting>
 
-      <Setting title="Award Limit">
+      <Setting title="award limit">
         <Typography
           variant="body2"
           color="textSecondary"
@@ -306,11 +306,11 @@ export const SettingsPage = () => {
             mb: 1,
           }}
         >
-          Controls how many entries are shown per award category on the Award
-          Winners page. A higher value means more results but heavier payloads.
+          controls how many entries are shown per award category on the Award
+          Winners page. a higher value means more results but heavier payloads.
         </Typography>
         <FormControl>
-          <InputLabel id="award-limit-label">Award Limit</InputLabel>
+          <InputLabel id="award-limit-label">award limit</InputLabel>
           <Select
             value={awardLimit?.toString() || ""}
             onChange={async event => {
@@ -318,7 +318,7 @@ export const SettingsPage = () => {
               await setAwardLimit(value);
             }}
             labelId="award-limit-label"
-            label="Award Limit"
+            label="award limit"
             disabled={awardLimit === undefined}
             sx={{
               width: 300,
@@ -344,7 +344,7 @@ export const SettingsPage = () => {
         </FormControl>
       </Setting>
 
-      <Setting title="Analytics">
+      <Setting title="analytics">
         <Typography variant="body2" color="textSecondary" gutterBottom>
           TypeSlayer collects anonymous usage data. you can control which events
           you consent to share (and see exactly what information each event
@@ -377,7 +377,7 @@ export const SettingsPage = () => {
         ) : null}
       </Setting>
 
-      <Setting title="Data Directory">
+      <Setting title="data directory">
         <Typography
           variant="body2"
           color="textSecondary"
@@ -393,10 +393,10 @@ export const SettingsPage = () => {
           sx={{ flexDirection: "row", alignItems: "center", gap: 2, mt: 1 }}
         >
           <Button size="small" variant="outlined" onClick={handleOpenDataDir}>
-            Open
+            open
           </Button>
           <InlineCode primary>
-            {dataDir.isLoading ? "Loading..." : dataDir.data || "Not set"}
+            {dataDir.isLoading ? "loading..." : dataDir.data || "not set"}
           </InlineCode>
         </Stack>
       </Setting>
@@ -418,8 +418,8 @@ const AnalyticsConsentTable = ({
       <TableHead>
         <TableRow>
           <TableCell>Event</TableCell>
-          <TableCell sx={{ pl: "10px" }}>Success</TableCell>
-          <TableCell sx={{ pl: "10px" }}>Fail</TableCell>
+          <TableCell sx={{ pl: "10px" }}>success</TableCell>
+          <TableCell sx={{ pl: "10px" }}>fail</TableCell>
         </TableRow>
       </TableHead>
       <TableBody>

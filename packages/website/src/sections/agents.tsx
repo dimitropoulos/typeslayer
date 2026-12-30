@@ -1,22 +1,23 @@
-import { Box, Link, Slider, Stack, Typography } from "@mui/material";
+import { Box, Button, Link, Slider, Stack, Typography } from "@mui/material";
 import { Code, InlineCode } from "@typeslayer/common";
-import { useId, useState } from "react";
+import { AgentLogo, agents, toId } from "@typeslayer/docs";
+import { type ReactNode, useId, useState } from "react";
 import { DoomText } from "../doom/doom-text";
-import { Columns, Section } from "../layout";
-import { WORKING_DAYS, wastedHours } from "./loop";
+import { Columns, Section, Subheading } from "../layout";
+import { savedHours } from "./loop";
 
 const steps = [
   {
-    title: "It benchmarks",
-    text: "Checking takes 0.53 seconds, and 94% of that is one file. The likely cause is an intersection of 301 types.",
+    title: "it benchmarks",
+    text: "checking takes 0.53 seconds, and 94% of that is one file. the likely cause is an intersection of 301 types.",
   },
   {
-    title: "It fixes one thing",
-    text: "It turns the chain of intersections into interfaces that extend each other. The types stay just as strict.",
+    title: "it fixes one thing",
+    text: "it turns the chain of intersections into interfaces that extend each other. the types stay just as strict.",
   },
   {
-    title: "It proves it",
-    text: "It benchmarks again: 0.07 seconds, 87% less. If a change doesn't help, it undoes it.",
+    title: "it proves it",
+    text: "it benchmarks again: 0.07 seconds, 87% less. if a change doesn't help, it undoes it.",
   },
 ];
 
@@ -27,7 +28,7 @@ const Setting = ({
   max,
   onChange,
 }: {
-  label: string;
+  label: ReactNode;
   value: number;
   unit: string;
   max: number;
@@ -55,7 +56,7 @@ const Loop = () => {
   const [before, setBefore] = useState(30);
   const [after, setAfter] = useState(9);
   const [checksPerDay, setChecksPerDay] = useState(200);
-  const hours = wastedHours({ before, after, checksPerDay });
+  const hours = savedHours({ before, after, checksPerDay });
 
   return (
     <Stack
@@ -67,25 +68,27 @@ const Loop = () => {
         background: t => t.palette.background.paper,
       }}
     >
-      <Typography variant="h5" component="h3">
-        What the loop costs you
-      </Typography>
+      <Subheading>what you could save</Subheading>
       <Setting
-        label="Type checking takes"
+        label="type checking takes"
         value={before}
         unit=" s"
         max={120}
         onChange={setBefore}
       />
       <Setting
-        label="It could take"
+        label={
+          <>
+            but it <em>could</em> take
+          </>
+        }
         value={after}
         unit=" s"
         max={120}
         onChange={setAfter}
       />
       <Setting
-        label="Checks a day, by all of your agents and people"
+        label="checks a day, by all of your agents and people"
         value={checksPerDay}
         unit=""
         max={2000}
@@ -95,9 +98,7 @@ const Loop = () => {
         <DoomText font="status-red" pixel={{ xs: 2, sm: 3 }}>
           {`${hours.toLocaleString("en-US")} hours`}
         </DoomText>
-        <Typography color="textSecondary">
-          of waiting in a year with {WORKING_DAYS} working days
-        </Typography>
+        <Typography color="textSecondary">of waiting, every week</Typography>
       </Box>
     </Stack>
   );
@@ -106,11 +107,11 @@ const Loop = () => {
 export const Agents = () => (
   <Section
     id="agents"
-    title="Or let your agent do it"
+    title="or let your agent do it"
     lead={
       <>
-        TypeSlayer is an MCP server too. Your agent finds the types that make
-        your project slow, fixes them one by one, and proves that it helped. And
+        TypeSlayer is an MCP server too. your agent finds the types that make
+        your project slow, fixes them one by one, and proves that it helped. and
         it's the one who gains the most from that, because agents type check all
         day long.
       </>
@@ -119,25 +120,42 @@ export const Agents = () => (
     <Columns>
       <Stack sx={{ gap: 3, minWidth: 0 }}>
         <Stack sx={{ gap: 1 }}>
-          <Typography variant="h5" component="h3">
-            Add it once
-          </Typography>
+          <Subheading>add it once</Subheading>
           <Code
             value="claude mcp add typeslayer -- npx -y typeslayer mcp"
             disableSyntaxHighlighting
           />
+          <Typography>and it's just as short for the others:</Typography>
+          <Stack
+            component="ul"
+            direction="row"
+            sx={{ flexWrap: "wrap", gap: 1, m: 0, p: 0, listStyle: "none" }}
+          >
+            {agents.map(({ name, logo }) => (
+              <li key={name}>
+                <Button
+                  component="a"
+                  href={`/docs/mcp#${toId(name)}`}
+                  size="small"
+                  variant="outlined"
+                  color="inherit"
+                  startIcon={<AgentLogo name={logo} />}
+                >
+                  {name}
+                </Button>
+              </li>
+            ))}
+          </Stack>
           <Typography variant="body2" color="textSecondary">
-            It works with{" "}
-            <Link href="/docs/mcp">
-              Codex, VS Code, Cursor and everything else
-            </Link>{" "}
-            that speaks MCP.
+            and{" "}
+            <Link href="/docs/mcp#something-else">
+              everything else that speaks MCP
+            </Link>
+            .
           </Typography>
         </Stack>
         <Stack sx={{ gap: 1 }}>
-          <Typography variant="h5" component="h3">
-            Then just ask
-          </Typography>
+          <Subheading>then just ask</Subheading>
           <Typography
             component="blockquote"
             sx={{
@@ -148,7 +166,7 @@ export const Agents = () => (
               fontSize: "1.1rem",
             }}
           >
-            Use typeslayer to benchmark this project, and fix what makes type
+            use typeslayer to benchmark this project, and fix what makes type
             checking slow.
           </Typography>
         </Stack>
@@ -175,9 +193,9 @@ export const Agents = () => (
           ))}
         </Stack>
         <Typography variant="body2" color="textSecondary">
-          Those numbers are from an example that we measured.{" "}
+          those numbers are from an example that we measured.{" "}
           <Link href="/docs/fixes">
-            There are more of them, with the code, in the docs
+            there are more of them, with the code, in the docs
           </Link>
           .
         </Typography>

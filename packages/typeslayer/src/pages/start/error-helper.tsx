@@ -22,7 +22,7 @@ const CompositeProjectsError = ({
 
   return (
     <Alert severity="error" sx={{ maxWidth: maxWidth + 100 }}>
-      <AlertTitle>There's an easy fix!</AlertTitle>
+      <AlertTitle>there's an easy fix!</AlertTitle>
 
       <Stack sx={{ gap: 1 }}>
         <Typography>

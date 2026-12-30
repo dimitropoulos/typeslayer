@@ -1,4 +1,4 @@
-import { docs, withoutCode } from "@typeslayer/docs";
+import { docGroups, withoutCode } from "@typeslayer/docs";
 import type { ReactNode } from "react";
 import { DocsPage } from "./docs-page";
 import { Landing } from "./landing";
@@ -11,12 +11,12 @@ export interface Page {
   title: string;
   description: string;
   content: ReactNode;
+  /** The docs, with what they are a part of */
+  doc?: { name: string; group: string };
 }
 
 const DESCRIPTION =
-  "Find out which types make your TypeScript slow, and fix them. Run npx typeslayer, or let your agent do it.";
-
-const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
+  "find out which types make your TypeScript slow, and fix them. run npx typeslayer, let your AI agent do it, or have your CI stop them.";
 
 export const pages: Page[] = [
   {
@@ -25,18 +25,21 @@ export const pages: Page[] = [
     description: DESCRIPTION,
     content: <Landing />,
   },
-  ...docs.map((doc, index) => ({
-    // the first one is what the docs start with
-    path: index === 0 ? "/docs" : `/docs/${doc.id}`,
-    title: `${capitalize(withoutCode(doc.title))} | TypeSlayer`,
-    description: doc.summary ?? DESCRIPTION,
-    content: <DocsPage doc={doc} />,
-  })),
+  ...docGroups
+    .flatMap(group => group.docs.map(doc => ({ doc, group })))
+    .map(({ doc, group }, index) => ({
+      // the first one is what the docs start with
+      path: index === 0 ? "/docs" : `/docs/${doc.id}`,
+      title: `${withoutCode(doc.name)} | ${group.title} | TypeSlayer`,
+      description: doc.summary,
+      doc: { name: withoutCode(doc.name), group: group.title },
+      content: <DocsPage doc={doc} />,
+    })),
 ];
 
 export const notFound: Page = {
   path: "/404",
-  title: "Not found | TypeSlayer",
+  title: "not found | TypeSlayer",
   description: DESCRIPTION,
   content: <NotFound />,
 };

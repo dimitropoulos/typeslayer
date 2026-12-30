@@ -41,7 +41,7 @@ export const Step0Prerequisites = () => {
         </DialogTitle>
         <DialogContent>{prerequisites}</DialogContent>
         <DialogActions>
-          <Button onClick={toggleDialog}>Close</Button>
+          <Button onClick={toggleDialog}>close</Button>
         </DialogActions>
       </Dialog>
     </Step>

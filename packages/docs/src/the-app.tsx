@@ -1,61 +1,63 @@
 import { Typography } from "@mui/material";
 import { Code, InlineCode } from "@typeslayer/common";
 import { type Doc, WithCode } from "./doc";
-import { Definition, Section, Text } from "./layout";
-import { AppLink, DocLink } from "./platform";
+import { Section, Text } from "./layout";
+import { DocLink, OpenPage } from "./platform";
 
 const pages: { title: string; path: string; what: string }[] = [
   {
     title: "Start",
     path: "/start",
-    what: "Runs your compiler and makes everything that the other pages show. If your project needs special flags, this is where they go.",
+    what: "runs your compiler and makes everything that the other pages show. if your project needs special flags, this is where they go.",
   },
   {
     title: "Search Types",
     path: "/search",
-    what: "Shows what a type is made of and where it's declared. You find it by its id, the number that the compiler gave it.",
+    what: "shows what a type is made of and where it's declared. you find it by its id, the number that the compiler gave it.",
   },
   {
     title: "Award Winners",
     path: "/award-winners",
-    what: "The largest types, the ones that are used the most, the slowest code, and every limit that the compiler hit.",
+    what: "the largest types, the ones that are used the most, the slowest code, and every limit that the compiler hit.",
   },
   {
     title: "Type Graph",
     path: "/type-graph",
-    what: "All of your types, and how they refer to each other. A type that everything hangs on is easy to spot in there.",
+    what: "all of your types, and how they refer to each other. a type that everything hangs on is easy to spot in there.",
   },
   {
     title: "Treemap",
     path: "/treemap",
-    what: "How long each file and package took. The larger the rectangle, the longer it took.",
+    what: "how long each file and package took. the larger the rectangle, the longer it took.",
   },
   {
     title: "Perfetto",
     path: "/perfetto",
-    what: "Everything the compiler did, on a timeline. For when you want to know exactly what happened, and when.",
+    what: "everything the compiler did, on a timeline. for when you want to know exactly what happened, and when.",
   },
   {
     title: "SpeedScope",
     path: "/speedscope",
-    what: "The CPU profile of the compiler: which of its functions the time went to.",
+    what: "the CPU profile of the compiler: which of its functions the time went to.",
   },
   {
     title: "Raw Data",
     path: "/raw-data/trace-json",
-    what: "The files behind all of this. You can save them, or upload ones that you made somewhere else.",
+    what: "the files behind all of this. you can save them, or upload ones that you made somewhere else.",
   },
   {
     title: "Leaderboard",
     path: "/leaderboard",
-    what: "How your project compares with everybody else's.",
+    what: "how your project compares with everybody else's.",
   },
 ];
 
 export const theApp: Doc = {
   id: "the-app",
   title: "what's in the app",
-  summary: "The type graph, the treemap, the timeline and the award winners",
+  name: "what's in the app",
+  summary:
+    "the type graph, the treemap, the timeline and the award winners: what every page of TypeSlayer shows you.",
   body: (
     <Text>
       <Typography>
@@ -63,9 +65,11 @@ export const theApp: Doc = {
         sides:
       </Typography>
       {pages.map(({ title, path, what }) => (
-        <Definition key={path} term={<AppLink to={path}>{title}</AppLink>}>
-          {what}
-        </Definition>
+        <Section key={path} id={path.split("/")[1]} title={title}>
+          <Typography>
+            {what} <OpenPage to={path} />
+          </Typography>
+        </Section>
       ))}
     </Text>
   ),
@@ -74,8 +78,9 @@ export const theApp: Doc = {
 export const slowTypes: Doc = {
   id: "slow-types",
   title: "what makes types slow?",
+  name: "what makes types slow",
   summary:
-    "The compiler makes too many types, compares large ones, or has to work out what nobody wrote down",
+    "the compiler makes too many types, compares large ones, or has to work out what nobody wrote down. here's how to tell which.",
   body: (
     <Text>
       <Typography>
@@ -184,7 +189,9 @@ export const items: Item[] = [ … ];`,
 export const howToFix: Doc = {
   id: "fixes",
   title: "how do I make them faster?",
-  summary: "The changes that help, with measurements, and the ones that don't",
+  name: "how to make them faster",
+  summary:
+    "the changes that make TypeScript types faster, with measurements before and after, and the ones that don't help.",
   body: (
     <Text>
       <Typography>

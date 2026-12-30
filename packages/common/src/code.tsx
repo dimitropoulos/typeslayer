@@ -1,9 +1,56 @@
 import ContentCopy from "@mui/icons-material/ContentCopy";
 import Done from "@mui/icons-material/Done";
 import { Box, type BoxProps, IconButton, Tooltip } from "@mui/material";
-import { type ReactNode, useEffect, useState } from "react";
-import { type CodeLanguage, highlight } from "./highlight";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { type CodeError, type CodeLanguage, highlight } from "./highlight";
 import { panelBackground } from "./mui-theme";
+
+/** Like an editor, and like the code on typescriptlang.org */
+const errorStyles = {
+  "& .code-error": {
+    textDecoration: "underline wavy",
+    textDecorationColor: "#F07A7A",
+    textDecorationThickness: "1.5px",
+    textUnderlineOffset: "4px",
+    textDecorationSkipInk: "none",
+  },
+  "& .code-error-message": {
+    display: "block",
+    my: 1,
+    px: 1.5,
+    py: 0.75,
+    borderLeft: 3,
+    borderColor: "error.main",
+    backgroundColor: "#D34F4F26",
+    color: "error.light",
+    whiteSpace: "pre-wrap",
+    // the code can be wider than its box, and this shouldn't be
+    position: "sticky",
+    left: 0,
+    maxWidth: "100%",
+    boxSizing: "border-box",
+  },
+} as const;
+
+/** What `highlight` makes of it, for before the colors are there */
+const withErrors = (value: string, errors: CodeError[]) =>
+  value.split("\n").map((line, index, lines) => {
+    const ending = index < lines.length - 1 ? "\n" : "";
+    const error = errors.find(error => error.line === index + 1);
+    if (!error) {
+      return line + ending;
+    }
+    const start = line.indexOf(error.text);
+    return (
+      <Fragment key={index}>
+        {line.slice(0, start)}
+        <span className="code-error">{error.text}</span>
+        {line.slice(start + error.text.length)}
+        <span className="code-error-message">{error.message}</span>
+        {ending}
+      </Fragment>
+    );
+  });
 
 export const Code = ({
   value,
@@ -14,6 +61,7 @@ export const Code = ({
   copyThisInstead,
   hideCopyButton = false,
   footer,
+  errors,
   ...boxProps
 }: {
   value: string;
@@ -28,6 +76,8 @@ export const Code = ({
   hideCopyButton?: boolean | undefined;
   /** below the code, in the same box */
   footer?: ReactNode;
+  /** What the compiler says about it. Has to be the same array every time. */
+  errors?: CodeError[];
 } & Omit<BoxProps, "title">) => {
   const [html, setHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -37,7 +87,7 @@ export const Code = ({
 
     const render = async () => {
       try {
-        const rendered = await highlight(value, lang);
+        const rendered = await highlight(value, lang, errors);
 
         if (!cancelled) {
           setHtml(rendered);
@@ -60,9 +110,10 @@ export const Code = ({
     return () => {
       cancelled = true;
     };
-  }, [value, lang, disableSyntaxHighlighting]);
+  }, [value, lang, disableSyntaxHighlighting, errors]);
 
   const { sx: boxPropsSx, ...boxPropsRest } = boxProps;
+  const isOneLine = !value.trimEnd().includes("\n") && !footer;
 
   return (
     <Box
@@ -103,14 +154,18 @@ export const Code = ({
           overflow: "auto",
           maxHeight,
           position: "relative",
+          ...errorStyles,
         }}
       >
         {hideCopyButton ? null : (
           <Box
             sx={{
               position: "absolute",
-              top: 8,
               right: 8,
+              // in the middle of a single line, however large its text is
+              ...(isOneLine
+                ? { top: "50%", transform: "translateY(-50%)" }
+                : { top: 8 }),
               // the code can be longer than the box, and then it's behind this
               backgroundColor: "#0b0b0be6",
             }}
@@ -150,7 +205,7 @@ export const Code = ({
           />
         ) : (
           <Box component="pre" sx={{ m: 0 }}>
-            {value}
+            {errors ? withErrors(value, errors) : value}
           </Box>
         )}
         {footer}

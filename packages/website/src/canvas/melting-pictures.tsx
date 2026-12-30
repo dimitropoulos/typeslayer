@@ -1,10 +1,13 @@
 import { Box, type SxProps } from "@mui/material";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Melt, STEP } from "./melt";
+import { MovingPicture, type Video } from "./moving-picture";
 
 export interface Picture {
   src: string;
   alt: string;
+  /** What's shown instead of it, for everybody who doesn't mind if things move */
+  video?: Video;
 }
 
 /** What's on the cover */
@@ -25,11 +28,12 @@ export const MeltingPictures = ({
   /** null for the cover */
   current: number | null;
   cover?: ReactNode;
+  /** Loads all of them now, and not when they're needed */
   isEager?: boolean;
   sx?: SxProps;
 }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const images = useRef(new Map<number, HTMLImageElement>());
+  const images = useRef(new Map<number, HTMLImageElement | HTMLVideoElement>());
   const previous = useRef(current);
 
   useEffect(() => {
@@ -59,7 +63,11 @@ export const MeltingPictures = ({
       oldContext.fillText(`$ ${COMMAND}`, WIDTH * 0.03, HEIGHT * 0.09);
     }
     const image = from === null ? undefined : images.current.get(from);
-    if (image?.complete && image.naturalWidth > 0) {
+    const isLoaded =
+      image instanceof HTMLVideoElement
+        ? image.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+        : image?.complete && image.naturalWidth > 0;
+    if (image && isLoaded) {
       oldContext.drawImage(image, 0, 0, WIDTH, HEIGHT);
     }
 
@@ -96,33 +104,53 @@ export const MeltingPictures = ({
         ...sx,
       }}
     >
-      {pictures.map(({ src, alt }, index) => (
-        <Box
-          key={src}
-          component="img"
-          ref={(image: HTMLImageElement | null) => {
-            if (image) {
-              images.current.set(index, image);
-            }
-          }}
-          src={src}
-          alt={alt}
-          width={1920}
-          height={1200}
-          loading={isEager ? "eager" : "lazy"}
-          // so that the next one is there in time
-          decoding="async"
-          sx={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            objectPosition: "top left",
-            visibility: index === current ? "visible" : "hidden",
-          }}
-        />
-      ))}
+      {pictures.map(({ src, alt, video }, index) => {
+        const isShown = index === current;
+        const remember = (
+          element: HTMLImageElement | HTMLVideoElement | null,
+        ) => {
+          if (element) {
+            images.current.set(index, element);
+          }
+        };
+        const image = (
+          <Box
+            key={src}
+            component="img"
+            ref={video ? undefined : remember}
+            src={src}
+            alt={alt}
+            width={1920}
+            height={1200}
+            loading={isEager ? "eager" : "lazy"}
+            // so that the next one is there in time
+            decoding="async"
+            sx={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              objectPosition: "top left",
+              visibility: isShown ? "visible" : "hidden",
+            }}
+          />
+        );
+        return video ? (
+          <MovingPicture
+            key={src}
+            video={video}
+            label={alt}
+            isShown={isShown}
+            isEager={isEager}
+            onVideo={remember}
+          >
+            {image}
+          </MovingPicture>
+        ) : (
+          image
+        );
+      })}
       {current === null && (
         <Box sx={{ position: "absolute", inset: 0 }}>{cover}</Box>
       )}

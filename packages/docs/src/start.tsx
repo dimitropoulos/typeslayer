@@ -2,19 +2,22 @@ import Flag from "@mui/icons-material/Flag";
 import { Alert, Stack, Typography } from "@mui/material";
 import { Code, InlineCode, Step } from "@typeslayer/common";
 import type { Doc } from "./doc";
-import { Section, Text } from "./layout";
+import { Heading, Section, Text } from "./layout";
 import { AppLink, DocLink } from "./platform";
 
-export const mindset = (
+/** `level` is the one of its heading */
+export const mindset = (level: 2 | 3) => (
   <Step step={4}>
     <Stack
       sx={{
         gap: 0.5,
       }}
     >
-      <Typography variant="h5">
-        mindset: after a build, all code is "your code"
-      </Typography>
+      <Heading
+        level={level}
+        id="mindset"
+        title={<>mindset: after a build, all code is "your code"</>}
+      />
       <Typography>
         the point of a tool like this is to diagnose performance problems...{" "}
         <em>and it's perfectly possible your project doesn't have any!</em> but
@@ -41,9 +44,15 @@ export const prerequisites = (
           gap: 0.5,
         }}
       >
-        <Typography variant="h5">
-          plain ol' <InlineCode>tsc</InlineCode> can run
-        </Typography>
+        <Heading
+          level={3}
+          id="tsc-can-run"
+          title={
+            <>
+              plain ol' <InlineCode>tsc</InlineCode> can run
+            </>
+          }
+        />
         <Typography>
           lots of projects do lots of fancy things. sure. that's fine. that's
           normal... but ultimately you need to provide TypeSlayer{" "}
@@ -73,9 +82,15 @@ export const prerequisites = (
           gap: 0.5,
         }}
       >
-        <Typography variant="h5">
-          prepare <em>your project's</em> prerequisites
-        </Typography>
+        <Heading
+          level={3}
+          id="prepare"
+          title={
+            <>
+              prepare <em>your project's</em> prerequisites
+            </>
+          }
+        />
         <Typography>
           you need to do all the things like{" "}
           <InlineCode>npm install</InlineCode> or prebuild any required assets.
@@ -88,7 +103,7 @@ export const prerequisites = (
           gap: 0.5,
         }}
       >
-        <Typography variant="h5">no type errors</Typography>
+        <Heading level={3} id="no-type-errors" title={<>no type errors</>} />
         <Typography>
           TypeScript's internal tooling simply can't do a full type analysis if
           there are errors. counter-intuitively, though, ignoring the error via{" "}
@@ -103,14 +118,16 @@ export const prerequisites = (
       you can run <InlineCode>tsc --generateTrace</InlineCode> and process all
       your code without errors.
     </Alert>
-    {mindset}
+    {mindset(3)}
   </Stack>
 );
 
 export const start: Doc = {
   id: "start",
   title: "getting started",
-  summary: "One command opens the whole thing: npx typeslayer",
+  name: "getting started",
+  summary:
+    "one command opens the whole thing: npx typeslayer. here's what you need, and what happens after that.",
   body: (
     <Text>
       <Typography>

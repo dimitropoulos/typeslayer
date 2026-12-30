@@ -126,12 +126,12 @@ export const Step2Tsconfig = () => {
             </Select>
             <Button
               onClick={() => setIsFlagsDialogOpen(true)}
-              title="Customize Compiler Flags"
+              title="customize compiler flags"
               variant="text"
               startIcon={<Flag fontSize="large" />}
               sx={{ px: 2, flexShrink: 0 }}
             >
-              Customize Flags
+              customize flags
             </Button>
             <CustomizeFlagsDialog
               open={isFlagsDialogOpen}

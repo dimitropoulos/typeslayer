@@ -2,43 +2,50 @@ import { Box, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { InlineCode, muiTheme } from "@typeslayer/common";
 import { useEffect, useRef, useState } from "react";
 import awards from "../assets/awards.webp";
+import graphMp4 from "../assets/graph.mp4";
+import graphWebm from "../assets/graph.webm";
 import graph from "../assets/graph.webp";
 import perfetto from "../assets/perfetto.webp";
 import start from "../assets/start.webp";
 import treemap from "../assets/treemap.webp";
-import { COMMAND, MeltingPictures } from "../canvas/melting-pictures";
+import {
+  COMMAND,
+  MeltingPictures,
+  type Picture,
+} from "../canvas/melting-pictures";
 import { Section } from "../layout";
 
-const views = [
+const views: (Picture & { label: string; text: string })[] = [
   {
     label: "Start",
     src: start,
-    alt: "The Start page of TypeSlayer, while it runs the compiler",
-    text: "It knows which package you're in and finds the tsconfig. Press the button, and your own compiler gets to work.",
+    alt: "the Start page of TypeSlayer, while it runs the compiler",
+    text: "it knows which package you're in and finds the tsconfig. press the button, and your own compiler gets to work.",
   },
   {
     label: "Type Graph",
     src: graph,
-    alt: "The type graph of a project, as a ball of red, green, blue and yellow lines",
-    text: "All of your types, and what they have to do with each other. This is TypeSlayer's own app: 112,464 types with 493,031 relations. Anything that everything hangs on is easy to spot.",
+    video: { webm: graphWebm, mp4: graphMp4 },
+    alt: "the type graph of a project, as a ball of red, green, blue and yellow lines",
+    text: "all of your types, and what they have to do with each other. this is TypeSlayer's own app: 112,464 types with 493,031 relations. anything that everything hangs on is easy to spot.",
   },
   {
     label: "Treemap",
     src: treemap,
-    alt: "The treemap, with a rectangle for each file",
-    text: "How long every file took. If one rectangle is much larger than the others, you know where to go first.",
+    alt: "the treemap, with a rectangle for each file",
+    text: "how long every file took. if one rectangle is much larger than the others, you know where to go first.",
   },
   {
     label: "Award Winners",
     src: awards,
-    alt: "The award winners, with a list of the largest unions",
-    text: "The largest union, the most instantiated type, the slowest code, and every limit that the compiler hit without telling you.",
+    alt: "the award winners, with a list of the largest unions",
+    text: "the largest union, the most instantiated type, the slowest code, and every limit that the compiler hit without telling you.",
   },
   {
     label: "Perfetto",
     src: perfetto,
-    alt: "The timeline of a type check in Perfetto",
-    text: "Everything the compiler did, on a timeline. The deep ones are where a comparison went on and on.",
+    alt: "the timeline of a type check in Perfetto",
+    text: "everything the compiler did, on a timeline. the deep ones are where a comparison went on and on.",
   },
 ];
 
@@ -48,6 +55,7 @@ const FIRST = 1;
 export const App = () => {
   const [current, setCurrent] = useState<number | null>(null);
   const [typed, setTyped] = useState(COMMAND.length);
+  const [isSeen, setIsSeen] = useState(false);
   const screen = useRef<HTMLDivElement>(null);
   const hasStarted = useRef(false);
 
@@ -66,6 +74,7 @@ export const App = () => {
       ([entry]) => {
         if (entry.isIntersecting && !hasStarted.current) {
           hasStarted.current = true;
+          setIsSeen(true);
           if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
             open();
           } else {
@@ -91,11 +100,11 @@ export const App = () => {
   return (
     <Section
       id="app"
-      title="One command"
+      title="one command"
       lead={
         <>
-          Run <InlineCode>npx typeslayer</InlineCode> next to your{" "}
-          <InlineCode>package.json</InlineCode>. There's nothing to configure
+          run <InlineCode>npx typeslayer</InlineCode> next to your{" "}
+          <InlineCode>package.json</InlineCode>. there's nothing to configure
           and nothing to add to your project, and a few seconds later you can
           walk around in your types.
         </>
@@ -127,6 +136,7 @@ export const App = () => {
           <MeltingPictures
             pictures={views}
             current={current}
+            isEager={isSeen}
             cover={
               <Box
                 sx={{

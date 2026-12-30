@@ -6,7 +6,7 @@ export const NotFoundPage = () => (
   <Page title="There's nothing here">
     <Box>
       <ButtonLink to="/" variant="contained">
-        Go to the overview
+        go to the overview
       </ButtonLink>
     </Box>
   </Page>

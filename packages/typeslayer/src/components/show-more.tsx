@@ -37,7 +37,7 @@ export const ShowMore = ({
         size="small"
         onClick={() => setDisplayLimit(prev => prev + incrementsOf)}
       >
-        Show {Math.min(incrementsOf, remaining).toLocaleString()} more
+        show {Math.min(incrementsOf, remaining).toLocaleString()} more
       </Button>
       <Typography
         variant="body2"

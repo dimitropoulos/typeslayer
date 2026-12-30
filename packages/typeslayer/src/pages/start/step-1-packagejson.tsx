@@ -76,7 +76,7 @@ export const Step1PackageJson = () => {
           }}
         >
           <Button onClick={locatePackageJson} variant="outlined">
-            Locate
+            locate
           </Button>
           <TextField
             size="small"

@@ -1,3 +1,4 @@
+import { lowercaseSentences } from "@typeslayer/docs";
 import {
   Alert,
   AlertTitle,
@@ -120,7 +121,7 @@ const ShowHotSpots = () => {
 
   const nonePresent = (
     <Alert severity="success" sx={{ mx: 1 }}>
-      <AlertTitle>No hot spots found.</AlertTitle>
+      <AlertTitle>no hot spots found.</AlertTitle>
       That's a good thing!
     </Alert>
   );
@@ -150,7 +151,7 @@ const ShowHotSpots = () => {
       >
         <TitleSubtitle
           title="Hot Spots"
-          subtitle="This is a list of files that took longer than other files (relatively speaking) for TypeScript to analyze.  It's not always a guarantee that it's because something wrong (for example, it could just legit be a big big file with lots going on), but it's something to look into to confirm."
+          subtitle="this is a list of files that took longer than other files (relatively speaking) for TypeScript to analyze. it's not always a guarantee that it's because something wrong (for example, it could just legit be a big big file with lots going on), but it's something to look into to confirm."
           icon={<Icon fontSize="large" />}
         />
         {isLoading ? (
@@ -233,7 +234,7 @@ const Span = ({
           whiteSpace: "nowrap",
         }}
       >
-        {hotSpot.description}
+        {lowercaseSentences(hotSpot.description)}
       </Box>
       {hasChildren && (
         <Box
@@ -275,7 +276,7 @@ const HotSpotItem = ({ hotSpot: rootHotSpot }: { hotSpot: HotSpot }) => {
       navigator.clipboard.writeText(path).then(() => {
         showToast({
           message:
-            "Path copied to clipboard.  Now search it in Perfetto to explore further.",
+            "path copied to clipboard. now search it in Perfetto to explore further.",
           severity: "success",
         });
       });
@@ -301,7 +302,7 @@ const HotSpotItem = ({ hotSpot: rootHotSpot }: { hotSpot: HotSpot }) => {
         >
           <Typography variant="h5">{getFilename(path)}</Typography>
           <Button variant="outlined" size="small" onClick={onCopyPath}>
-            Copy Path
+            copy path
           </Button>
         </Stack>
 
@@ -331,7 +332,7 @@ const HotSpotItem = ({ hotSpot: rootHotSpot }: { hotSpot: HotSpot }) => {
           gap: 1,
         }}
       >
-        <Typography variant="h6">Execution Tree</Typography>
+        <Typography variant="h6">execution tree</Typography>
         <Box sx={{ position: "relative" }}>
           <Span
             hotSpot={rootHotSpot as CircularHotSpot}

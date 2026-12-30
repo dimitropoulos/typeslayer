@@ -22,10 +22,10 @@ export const NotFound = () => (
         </DoomText>
       </Typography>
       <Typography>
-        This page hides from TypeSlayer. Or it was never here.
+        this page hides from TypeSlayer. or it was never here.
       </Typography>
       <Button component="a" href="/">
-        Back to the start
+        back to the start
       </Button>
     </Stack>
     <Footer />

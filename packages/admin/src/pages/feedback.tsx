@@ -29,31 +29,31 @@ import {
 import { formatAgo, formatBytes, formatTime } from "../utils";
 
 const FILTER_LABELS: Record<FeedbackFilter, string> = {
-  open: "To look at",
-  done: "Done",
+  open: "to look at",
+  done: "done",
 };
 
 const OUTCOMES: Record<Outcome, { label: string; icon: ReactNode }> = {
   solved: {
-    label: "Solved",
+    label: "solved",
     icon: <CheckCircleOutlined color="success" fontSize="small" />,
   },
   partly: {
-    label: "Partly solved",
+    label: "partly solved",
     icon: <RemoveCircleOutlined color="warning" fontSize="small" />,
   },
   not_solved: {
-    label: "Not solved",
+    label: "not solved",
     icon: <ErrorOutlineOutlined color="error" fontSize="small" />,
   },
 };
 
 const TEXT_LABELS: Partial<Record<(typeof TEXTS)[number], string>> = {
-  didNotWork: "What didn't work",
-  missing: "What was missing or confusing",
-  suggestion: "Suggestion",
-  worked: "What worked",
-  contact: "Contact",
+  didNotWork: "what didn't work",
+  missing: "what was missing or confusing",
+  suggestion: "suggestion",
+  worked: "what worked",
+  contact: "contact",
 };
 
 type Change = ReturnType<typeof useChangeFeedback>;
@@ -155,7 +155,7 @@ const FeedbackItem = ({
                   : undefined
               }
             >
-              Bug report ({formatBytes(reportSize)})
+              bug report ({formatBytes(reportSize)})
             </Button>
           )}
           {canChange && (
@@ -166,7 +166,7 @@ const FeedbackItem = ({
                 disabled={isPending}
                 onClick={() => mutate({ kind: "done", id, isDone: !doneAt })}
               >
-                {doneAt ? "Not done yet" : "Done"}
+                {doneAt ? "not done yet" : "done"}
               </Button>
               <Button
                 size="small"
@@ -175,24 +175,24 @@ const FeedbackItem = ({
                 disabled={isPending}
                 onClick={() => setIsDeleting(true)}
               >
-                Delete
+                delete
               </Button>
             </>
           )}
         </Stack>
       </Stack>
       <Dialog open={isDeleting} onClose={() => setIsDeleting(false)}>
-        <DialogTitle>Delete this feedback?</DialogTitle>
+        <DialogTitle>delete this feedback?</DialogTitle>
         <DialogContent>
           <DialogContentText>
             {reportSize === null
-              ? "It can't be brought back."
-              : "Its bug report is deleted too. They can't be brought back."}
+              ? "it can't be brought back."
+              : "its bug report is deleted too. they can't be brought back."}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button variant="text" onClick={() => setIsDeleting(false)}>
-            Cancel
+            cancel
           </Button>
           <Button
             color="error"
@@ -201,7 +201,7 @@ const FeedbackItem = ({
               mutate({ kind: "delete", id });
             }}
           >
-            Delete
+            delete
           </Button>
         </DialogActions>
       </Dialog>
@@ -218,13 +218,13 @@ export const FeedbackPage = () => {
 
   return (
     <Page
-      title="Feedback"
+      title="feedback"
       actions={
         <ToggleButtonGroup
           exclusive
           size="small"
           value={filter}
-          aria-label="Which feedback"
+          aria-label="which feedback"
           onChange={(_event, value: FeedbackFilter | null) => {
             if (value) {
               setFilter(value);
@@ -241,10 +241,10 @@ export const FeedbackPage = () => {
       }
     >
       <Typography color="textSecondary" sx={{ maxWidth: "80ch" }}>
-        What people sent from the app, and what agents sent with the{" "}
-        <code>feedback</code> tool after their user agreed to it. To look into a
+        what people sent from the app, and what agents sent with the{" "}
+        <code>feedback</code> tool after their user agreed to it. to look into a
         bug report, choose “Upload A Bug Report” behind the bug icon in
-        TypeSlayer. That replaces what's in your app.
+        TypeSlayer. that replaces what's in your app.
       </Typography>
       {change.error && <Alert severity="error">{change.error.message}</Alert>}
       <QueryView query={{ ...query, isPlaceholderData: false }}>
@@ -255,8 +255,8 @@ export const FeedbackPage = () => {
               {items.length === 0 && (
                 <Typography>
                   {filter === "open"
-                    ? "There's nothing to look at."
-                    : "Nothing is done yet."}
+                    ? "there's nothing to look at."
+                    : "nothing is done yet."}
                 </Typography>
               )}
               {items.map(feedback => (
@@ -274,7 +274,7 @@ export const FeedbackPage = () => {
                   onClick={() => query.fetchNextPage()}
                   sx={{ alignSelf: "center" }}
                 >
-                  Show more
+                  show more
                 </Button>
               )}
             </>

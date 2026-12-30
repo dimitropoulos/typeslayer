@@ -3,14 +3,62 @@ import Pause from "@mui/icons-material/Pause";
 import { Divider, Stack, Typography } from "@mui/material";
 import { Code, InlineCode, Step } from "@typeslayer/common";
 import type { Doc } from "./doc";
-import { AppLink, DocLink, ExternalLink } from "./platform";
+import { Heading, Section, Table } from "./layout";
+import { AppLink, DocLink, ExternalLink, useFeedbackForm } from "./platform";
 import { mindset } from "./start";
 import { UsefulLinks } from "./useful-links";
+
+const contentMappers = (contentMapper: object) =>
+  JSON.stringify({ contentMappers: [contentMapper] }, null, 2);
+
+const Feedback = () => {
+  const form = useFeedbackForm();
+  return (
+    <Stack sx={{ gap: 3 }}>
+      {form}
+      <Section title={form ? "other ways" : "how"} id="ways">
+        <Typography>
+          the speech bubble icon in the bottom left of the app, or telling your
+          agent "send feedback about typeslayer". what didn't work is the most
+          useful for me.
+        </Typography>
+        {!form && (
+          <Typography>
+            if the app doesn't even start for somebody you know,{" "}
+            <ExternalLink href="https://typeslayer.dev/docs/feedback">
+              there's a form on the website
+            </ExternalLink>{" "}
+            too.
+          </Typography>
+        )}
+        <Typography>
+          or{" "}
+          <ExternalLink href="https://github.com/dimitropoulos/typeslayer/issues">
+            open an issue on GitHub
+          </ExternalLink>
+          , if others should see it too.
+        </Typography>
+      </Section>
+      <Section title="what I get">
+        <Typography>
+          what you wrote, your version of TypeSlayer, and your operating system.
+          from your agent also which agent it is, and how large your project is
+          and how long it took to check. a bug report is only sent along if you
+          want that, and those get deleted after 180 days. I don't store your IP
+          address.
+        </Typography>
+      </Section>
+    </Stack>
+  );
+};
 
 export const questions: Doc[] = [
   {
     id: "my-code",
     title: '"but I just want to see my code"',
+    name: "only your own code",
+    summary:
+      "why TypeSlayer also shows types from your dependencies and from TypeScript itself, and how to look at only yours.",
     body: (
       <Stack
         sx={{
@@ -21,7 +69,7 @@ export const questions: Doc[] = [
           here's a reminder from step 4 of the prerequisites in{" "}
           <AppLink to="/start">Start</AppLink>
         </Typography>
-        {mindset}
+        {mindset(2)}
         <Divider sx={{ my: 2 }} />
         <Typography>
           in the context of diagnosing performance problems wanting to filter by
@@ -71,6 +119,9 @@ export const questions: Doc[] = [
   {
     id: "anonymous",
     title: "why do I see lots of `<anonymous>` everywhere?",
+    name: "`<anonymous>` types",
+    summary:
+      "why so many TypeScript types show up as <anonymous> in a trace, and how to find out where they're from.",
     body: (
       <Stack
         sx={{
@@ -136,6 +187,9 @@ export const questions: Doc[] = [
   {
     id: "typescript-versions",
     title: "which versions of TypeScript does it work with?",
+    name: "TypeScript versions",
+    summary:
+      "TypeSlayer needs TypeScript 7.1 or later. here's why, and what to do if other tools of yours aren't ready for that.",
     body: (
       <Stack
         sx={{
@@ -160,7 +214,7 @@ export const questions: Doc[] = [
           quickly, but not so great for finding out what's slow. if you want to
           see what it looks like with more of them, add something like{" "}
           <InlineCode>--checkers 4</InlineCode> to the flags in{" "}
-          <InlineCode>Customize Flags</InlineCode>. TypeSlayer will merge the
+          <InlineCode>customize flags</InlineCode>. TypeSlayer will merge the
           results, but the same type can then be in there more than once.
         </Typography>
         <Typography>
@@ -194,6 +248,9 @@ export const questions: Doc[] = [
   {
     id: "botique-frameworks",
     title: "what about `Svelte` or `Vue`?",
+    name: "Svelte and Vue",
+    summary:
+      "which parts of Svelte and Vue projects TypeSlayer can check, and what your tsconfig needs for that.",
     body: (
       <Stack
         sx={{
@@ -201,27 +258,53 @@ export const questions: Doc[] = [
         }}
       >
         <Typography>
-          TypeSlayer is built on top of the TypeScript compiler, which means it
-          works with any framework or library that uses{" "}
-          <InlineCode>tsc</InlineCode> to typecheck can use TypeSlayer.
+          yes, both. since 7.1 the TypeScript compiler can read other kinds of
+          files with something called a{" "}
+          <ExternalLink href="https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/">
+            content mapper
+          </ExternalLink>
+          , and TypeSlayer runs that same compiler. install the one for your
+          framework:
+        </Typography>
+        <Code
+          disableSyntaxHighlighting
+          value={`npm install --save-dev @sveltejs/ts-content-mapper
+npm install --save-dev @vue/content-mapper@alpha`}
+        />
+        <Typography>
+          and tell your <InlineCode>tsconfig.json</InlineCode> about it:
+        </Typography>
+        <Code
+          title="tsconfig.json, for Svelte"
+          value={contentMappers({ package: "@sveltejs/ts-content-mapper" })}
+        />
+        <Code
+          title="tsconfig.json, for Vue"
+          value={contentMappers({
+            package: "@vue/content-mapper",
+            extensions: [".vue"],
+            options: { target: 3.5 },
+          })}
+        />
+        <Typography>
+          the one for Vue is still an alpha version, but our tests check a Vue
+          and a Svelte component with every change, and both work.
         </Typography>
         <Typography>
-          that said it seems like it requires extra work to be able to directly
-          call <InlineCode>tsc</InlineCode> with the{" "}
-          <InlineCode>--generateTrace</InlineCode> flag. that's a prerequisites.
+          then run TypeSlayer like you always would. the compiler only uses
+          content mappers with <InlineCode>--runExternalCode</InlineCode>, and
+          TypeSlayer adds that by itself if your project needs it.
         </Typography>
         <Typography>
-          for the case of Vue, there used to be an option to use{" "}
-          <InlineCode>vue-tsc</InlineCode> instead of regular{" "}
-          <InlineCode>tsc</InlineCode>. <InlineCode>vue-tsc</InlineCode> works
-          by patching the JavaScript that TypeScript used to be made of though,
-          so it can't run on top of TypeScript 7 (yet). if you need it, use an
-          older version of TypeSlayer:{" "}
-          <InlineCode>npx typeslayer@0.1.32</InlineCode>.
+          one thing to know: for the code in a <InlineCode>.vue</InlineCode> or{" "}
+          <InlineCode>.svelte</InlineCode> file, the compiler only says which
+          file is slow, and not always which line. it looks at the TypeScript
+          that the content mapper made of it, and the lines in there aren't
+          yours.
         </Typography>
         <Typography>
-          as for Svelte, I don't know much about it so how about you tell me
-          what it needs?
+          there are content mappers for Astro, MDX, Ember and CSS Modules too.
+          we didn't try those, but they work the same way.
         </Typography>
       </Stack>
     ),
@@ -229,6 +312,9 @@ export const questions: Doc[] = [
   {
     id: "data-storage",
     title: "where does TypeSlayer store my data?",
+    name: "where the data is stored",
+    summary:
+      "the directories where TypeSlayer keeps its traces and everything else that it made, on Linux, macOS and Windows.",
     body: (
       <Stack
         sx={{
@@ -255,41 +341,11 @@ export const questions: Doc[] = [
     ),
   },
   {
-    id: "data-sensitivity",
-    title: "how sensitive is the data in the outputs?",
-    body: (
-      <Stack
-        sx={{
-          gap: 1,
-        }}
-      >
-        <Typography>
-          it's about as tame as data can get. if you're worried about your
-          source code being exposed, you can rest easy. the trace files are
-          generated by the TypeScript compiler, which means they contain only
-          information about the types in your code, not the actual code itself.
-        </Typography>
-        <Typography>
-          for that matter, too, all the data is stored in plaintext json so you
-          can easily take a peek and see what exactly is in there
-        </Typography>
-        <Typography>
-          playing devil's advocate: the only even-potentially sensitive
-          information in the trace files is the file paths of your source code
-          files and the names of your types.
-        </Typography>
-        <Typography>
-          so if you're submitting a bug report and worried about getting in
-          trouble with your employer, please ask first. that'd be a mondo bummer
-          if you lost your job over trying to improve type performance, of all
-          things.
-        </Typography>
-      </Stack>
-    ),
-  },
-  {
     id: "bug-report-contents",
     title: "what's in a bug report?",
+    name: "what's in a bug report",
+    summary:
+      "every file in a TypeSlayer bug report, and how sensitive that is if your code isn't public.",
     body: (
       <Stack sx={{ gap: 1 }}>
         <Typography>
@@ -310,32 +366,50 @@ export const questions: Doc[] = [
           your computer. you decide if you want to send it to me: with the
           feedback form, through your agent, or by email.
         </Typography>
+        <Section
+          title="how sensitive is the data in the outputs?"
+          id="sensitivity"
+        >
+          <Typography>
+            it's about as tame as data can get. if you're worried about your
+            source code being exposed, you can rest easy. the trace files are
+            generated by the TypeScript compiler, which means they contain only
+            information about the types in your code, not the actual code
+            itself.
+          </Typography>
+          <Typography>
+            for that matter, too, all the data is stored in plaintext json so
+            you can easily take a peek and see what exactly is in there
+          </Typography>
+          <Typography>
+            playing devil's advocate: the only even-potentially sensitive
+            information in the trace files is the file paths of your source code
+            files and the names of your types.
+          </Typography>
+          <Typography>
+            so if you're submitting a bug report and worried about getting in
+            trouble with your employer, please ask first. that'd be a mondo
+            bummer if you lost your job over trying to improve type performance,
+            of all things.
+          </Typography>
+        </Section>
       </Stack>
     ),
   },
   {
     id: "feedback",
     title: "how do I send feedback?",
-    body: (
-      <Stack sx={{ gap: 1 }}>
-        <Typography>
-          with the speech bubble icon in the bottom left of the app, or by
-          telling your agent "send feedback about typeslayer". what didn't work
-          is the most useful for me.
-        </Typography>
-        <Typography>
-          I get what you wrote, your version of TypeSlayer, and your operating
-          system. from your agent also which agent it is, and how large your
-          project is and how long it took to check. a bug report is only sent
-          along if you want that, and those get deleted after 180 days. I don't
-          store your IP address.
-        </Typography>
-      </Stack>
-    ),
+    name: "sending feedback",
+    summary:
+      "tell me what worked and what didn't, right here on the website, in the app, or through your agent.",
+    body: <Feedback />,
   },
   {
     id: "data-tracking",
     title: "does TypeSlayer track me?",
+    name: "analytics",
+    summary:
+      "what TypeSlayer and this website count, what they don't, and how to turn it off.",
     body: (
       <Stack
         sx={{
@@ -363,12 +437,29 @@ export const questions: Doc[] = [
           project) (??????) then in this case you really can "shut that whole
           thing down" (as the politicians say).
         </Typography>
+        <Section title="and this website?" id="website">
+          <Typography>
+            typeslayer.dev counts visits on its server: which page, which
+            website you came from, your country and city, your internet
+            provider, and your browser. there are no cookies, there's no script
+            for it, and nobody else gets to see it.
+          </Typography>
+          <Typography>
+            your IP address isn't stored. to know that two pages were the same
+            visit, it keeps a hash of it with a random text that gets deleted
+            after a day. so nobody can tell that you came back tomorrow, me
+            included.
+          </Typography>
+        </Section>
       </Stack>
     ),
   },
   {
     id: "type-graph-moving",
     title: "why does the Type Graph keep moving?",
+    name: "why the Type Graph moves",
+    summary:
+      "the Type Graph is a physics simulation of your types and how they're related. here's why it never stops.",
     body: (
       <Stack
         sx={{
@@ -420,6 +511,9 @@ export const questions: Doc[] = [
   {
     id: "testing-libraries",
     title: "how is testing a library different?",
+    name: "testing a library",
+    summary:
+      "why the types of a library have to be measured with code that uses them, and how to do that.",
     body: (
       <Stack
         sx={{
@@ -464,6 +558,9 @@ export const questions: Doc[] = [
   {
     id: "overwhelmed",
     title: "this is a lot. where do I start?",
+    name: "where to look first",
+    summary:
+      "five steps to find out if your types are slow at all, and then which ones do it: treemap, Perfetto, awards, and the manual.",
     body: (
       <Stack
         sx={{
@@ -478,9 +575,14 @@ export const questions: Doc[] = [
               gap: 1,
             }}
           >
-            <Typography variant="h5">
-              is there <em>actually</em> a problem?
-            </Typography>
+            <Heading
+              id="is-there-a-problem"
+              title={
+                <>
+                  is there <em>actually</em> a problem?
+                </>
+              }
+            />
             <Typography>
               don't walk into any performance or analysis tool with preconceived
               notions. your goal is the pursuit of data and evidence. granted
@@ -503,10 +605,15 @@ export const questions: Doc[] = [
               gap: 1,
             }}
           >
-            <Typography variant="h5">
-              is there an outlier in the{" "}
-              <AppLink to="/treemap">Treemap</AppLink>?
-            </Typography>
+            <Heading
+              id="treemap"
+              title={
+                <>
+                  is there an outlier in the{" "}
+                  <AppLink to="/treemap">Treemap</AppLink>?
+                </>
+              }
+            />
             <Typography>
               the treemap view is a great place to start. if there's one (or a
               few) rectangles that are <em>much larger</em> than the rest..
@@ -529,10 +636,15 @@ export const questions: Doc[] = [
               gap: 1,
             }}
           >
-            <Typography variant="h5">
-              does anything look weird in{" "}
-              <AppLink to="/perfetto">Perfetto</AppLink>?
-            </Typography>
+            <Heading
+              id="perfetto"
+              title={
+                <>
+                  does anything look weird in{" "}
+                  <AppLink to="/perfetto">Perfetto</AppLink>?
+                </>
+              }
+            />
             <Typography>
               yes, flamegraphs (which is the name of the graph Perfetto shows)
               can be intimidating - but they're such a powerful tool because you
@@ -563,10 +675,16 @@ export const questions: Doc[] = [
               gap: 1,
             }}
           >
-            <Typography variant="h5">
-              are there any <AppLink to="/award-winners">Award Winners</AppLink>{" "}
-              that stand out?
-            </Typography>
+            <Heading
+              id="award-winners"
+              title={
+                <>
+                  are there any{" "}
+                  <AppLink to="/award-winners">Award Winners</AppLink> that
+                  stand out?
+                </>
+              }
+            />
             <Typography>
               what does "stand out" mean? don't ask yourself "how big is a union
               that's <em>too big</em>" ask yourself "is there a union that's
@@ -592,9 +710,7 @@ export const questions: Doc[] = [
               gap: 1,
             }}
           >
-            <Typography variant="h5">
-              sometimes, you still gotta RTFM
-            </Typography>
+            <Heading id="rtfm" title={<>sometimes, you still gotta RTFM</>} />
             <Typography>
               if you feel lost <em>conceptually speaking</em>, you might need to
               take a few minutes and read through TypeScript's own documentation
@@ -609,6 +725,9 @@ export const questions: Doc[] = [
   {
     id: "consulting",
     title: "can I pay you to help me? 💸",
+    name: "consulting",
+    summary:
+      "if your TypeScript is still slow, you can hire the person who made TypeSlayer to look at it.",
     body: (
       <Stack
         sx={{
@@ -645,60 +764,49 @@ export const questions: Doc[] = [
   {
     id: "postinstall",
     title: "but I refuse to run postinstall scripts..",
+    name: "postinstall scripts",
+    summary:
+      "how to run the TypeSlayer app and its CLI without postinstall scripts on Linux, macOS and Windows.",
     body: (
-      <Stack
-        sx={{
-          gap: 1,
-        }}
-      >
+      <Stack sx={{ gap: 2 }}>
         <Typography>
-          well lucky you, because although the{" "}
-          <InlineCode>npx typeslayer</InlineCode> command does run a tiny
-          postinstall script - all it does is download the TypeSlayer binary for
-          your platform.
+          well lucky you, because you don't need them. the only one there is
+          belongs to <InlineCode>typeslayer</InlineCode> (the app), and all it
+          does is download the binary for your platform if your package manager
+          didn't install that already. <InlineCode>@typeslayer/cli</InlineCode>{" "}
+          doesn't have any.
         </Typography>
+        <Table
+          head={["how", "the app", "the CLI"]}
+          rows={[
+            ["the usual way", "`npx typeslayer`", "`npx @typeslayer/cli`"],
+            ["has a postinstall script", "yes", "no"],
+            [
+              "without scripts",
+              "`npx --ignore-scripts typeslayer`",
+              "`npx --ignore-scripts @typeslayer/cli`",
+            ],
+            [
+              "on Linux, directly",
+              "`npx @typeslayer/linux-x64`",
+              "`npx @typeslayer/cli-linux-x64`",
+            ],
+            [
+              "on macOS, directly",
+              "`npx @typeslayer/darwin-arm64`",
+              "`npx @typeslayer/cli-darwin-arm64`",
+            ],
+            [
+              "on Windows, directly",
+              "`npx @typeslayer/win32-x64`",
+              "`npx @typeslayer/cli-win32-x64`",
+            ],
+          ]}
+        />
         <Typography>
-          if you don't want to run that script, you can always just run the
-          platform-specific binary directly. you can find the download links for
-          all platforms by{" "}
-          <ExternalLink href="https://www.npmjs.com/search?q=%40typeslayer">
-            searching <InlineCode>@typeslayer</InlineCode> on npm.
-          </ExternalLink>
-        </Typography>
-        <Typography>
-          for example you can do{" "}
-          <InlineCode>npx @typeslayer/linux-x64</InlineCode> on Linux,{" "}
-          <InlineCode>npx @typeslayer/darwin-arm64</InlineCode> on Apple
-          Silicon, or <InlineCode>npx @typeslayer/win32-x64</InlineCode> on
-          Windows.
-        </Typography>
-      </Stack>
-    ),
-  },
-  {
-    id: "y-not-cli",
-    title: "why isn't this a CLI tool?",
-    body: (
-      <Stack
-        sx={{
-          gap: 1,
-        }}
-      >
-        <Typography>
-          it is one, nowadays: <DocLink id="cli">the CLI</DocLink> is for your
-          CI, for scripts, and for whoever wants it. but it's not what I'd start
-          with.
-        </Typography>
-        <Typography>
-          a goal of the project is show intuitive/beautiful interactive
-          visualizations like treemaps and force graphs, inherently not
-          something a terminal can provide.
-        </Typography>
-        <Typography>
-          I don't like CLI tools. I view them as a last resort, at this point in
-          engineering history. if you're someone that stays up late into the
-          night staring at your dotfiles from neovim... I'm happy for you. be
-          happy for me too?
+          without the script, the binary has to come from an optional
+          dependency, so don't leave those out (like with{" "}
+          <InlineCode>--omit=optional</InlineCode>).
         </Typography>
       </Stack>
     ),
@@ -706,6 +814,9 @@ export const questions: Doc[] = [
   {
     id: "monorepo",
     title: "how do I use this with a monorepo?",
+    name: "monorepos",
+    summary:
+      "how to find the slowest package in a monorepo, and look at each of them in TypeSlayer.",
     body: (
       <Stack
         sx={{
@@ -733,6 +844,9 @@ export const questions: Doc[] = [
   {
     id: "manual-mode",
     title: "what if I already have trace files?",
+    name: "your own trace files",
+    summary:
+      "how to open the trace.json, types.json and CPU profile that you already have in TypeSlayer.",
     body: (
       <Stack
         sx={{
@@ -747,13 +861,13 @@ export const questions: Doc[] = [
           TypeScript 7.1 or later, you can still use TypeSlayer. I'm reluctant
           to give you these instructions because if <em>the reason</em> you
           didn't use TypeSlayer to generate the trace is that something is wrong
-          with TypeSlayer, I'd really like to know about it. Consider these
+          with TypeSlayer, I'd really like to know about it. consider these
           instructions a last resort.
         </Typography>
         <Typography>
           so whatch'yer gonna do is take your trace files and navigate to{" "}
           <AppLink to="/raw-data/trace-json">Raw Data | trace.json</AppLink> .
-          there, you'll find an <InlineCode>Upload</InlineCode> button. those
+          there, you'll find an <InlineCode>upload</InlineCode> button. those
           files always belong together, so if you upload one of them, TypeSlayer
           will find the others that are next to it.
         </Typography>
@@ -766,7 +880,7 @@ export const questions: Doc[] = [
           <AppLink to="/raw-data/type-graph">
             Raw Data | type-graph.json
           </AppLink>{" "}
-          and hit the <InlineCode>Regenerate</InlineCode> button on both of
+          and hit the <InlineCode>regenerate</InlineCode> button on both of
           those pages.
         </Typography>
         <Typography>
@@ -780,6 +894,9 @@ export const questions: Doc[] = [
   {
     id: "going-for-a-while",
     title: "what if it's been going for a long time?",
+    name: "when it takes too long",
+    summary:
+      "what to do when generating a trace doesn't finish, and how to find out if it's TypeSlayer or the TypeScript compiler.",
     body: (
       <Stack
         sx={{
@@ -792,7 +909,7 @@ export const questions: Doc[] = [
         </Typography>
         <Typography>
           in this situation, the very first debugging step is to go to the
-          "Customize Flags" button in the <AppLink to="/start">Start</AppLink>{" "}
+          "customize flags" button in the <AppLink to="/start">Start</AppLink>{" "}
           module and copy the example script you see there. then open a terminal
           (completely outside of TypeSlayer) and run that command (make sure
           it's from the path shown in TypeSlayer). this will tell you if it's a

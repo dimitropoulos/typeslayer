@@ -21,12 +21,12 @@ export const SOURCE_KEYS: ChartKey<Source>[] = [
 ];
 
 const OUTCOME_KEYS: ChartKey<Outcome>[] = [
-  { key: "success", label: "Worked", color: COLORS.success },
-  { key: "fail", label: "Failed", color: COLORS.fail },
+  { key: "success", label: "worked", color: COLORS.success },
+  { key: "fail", label: "failed", color: COLORS.fail },
 ];
 
 export const OutcomesPanel = ({ series }: { series: Series<Outcome> }) => (
-  <Panel title="Over time">
+  <Panel title="over time">
     <TimeChart series={series} keys={OUTCOME_KEYS} />
   </Panel>
 );
@@ -55,7 +55,7 @@ const EventLink = ({
 );
 
 export const FailuresPanel = ({
-  title = "Why it failed",
+  title = "why it failed",
   name,
   failures,
   limit = 12,
@@ -65,9 +65,9 @@ export const FailuresPanel = ({
   name: EventName;
   failures: FailureKind[];
 }) => (
-  <Panel title={title} note="Each one opens its latest example.">
+  <Panel title={title} note="each one opens its latest example.">
     {failures.length === 0 ? (
-      <Typography>Nothing failed.</Typography>
+      <Typography>nothing failed.</Typography>
     ) : (
       <BarList
         limit={limit}
@@ -95,7 +95,7 @@ export const BiggestPanel = ({
   name: EventName;
   items: BigOne[];
 }) => (
-  <Panel title={title} note="Only the biggest one of each project.">
+  <Panel title={title} note="only the biggest one of each project.">
     <BarList
       items={items.map(({ id, projectRoot, value }) => ({
         label: String(id),
@@ -103,7 +103,7 @@ export const BiggestPanel = ({
         content: (
           <Box title={projectRoot ?? undefined}>
             <EventLink name={name} id={id}>
-              {projectRoot ? baseName(projectRoot) : "Unknown project"}
+              {projectRoot ? baseName(projectRoot) : "unknown project"}
             </EventLink>
           </Box>
         ),

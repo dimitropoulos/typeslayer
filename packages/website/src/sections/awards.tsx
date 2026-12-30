@@ -5,12 +5,12 @@ import { Section } from "../layout";
 export const Awards = () => (
   <Section
     id="awards"
-    title="And the award goes to"
+    title="and the award goes to"
     lead={
       <>
-        Every project has a largest union. The question is if yours is out of
+        every project has a largest union. the question is if yours is out of
         proportion, so TypeSlayer shows you the winners of dozens of categories
-        and how far behind the others are. These are the ones that most often
+        and how far behind the others are. these are the ones that most often
         lead to something you can fix.
       </>
     }
@@ -55,12 +55,12 @@ export const Awards = () => (
         sx={{ p: 2.5, border: 1, borderColor: "primary.dark" }}
       >
         <Typography variant="h5" component="h3" sx={{ mb: 1 }}>
-          And all of the others
+          and all of the others
         </Typography>
         <Typography>
-          Eight of them are for the limits of the compiler. Those are the ones
+          eight of them are for the limits of the compiler. those are the ones
           you don't want to win.{" "}
-          <Link href="/docs/limits">This is what they mean</Link>, and{" "}
+          <Link href="/docs/limits">this is what they mean</Link>, and{" "}
           <Link href="/docs/awards">these are the rest</Link>.
         </Typography>
       </Box>

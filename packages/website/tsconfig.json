@@ -4,7 +4,7 @@
     "rootDir": "..",
     "target": "ES2022",
     "useDefineForClassFields": true,
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "skipLibCheck": true,
     /* Bundler mode */
@@ -14,12 +14,20 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "types": ["vite/client", "node"],
+    "types": ["vite/client", "node", "@cloudflare/workers-types"],
     /* Linting */
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "cloudflare.config.ts", "prerender.ts", "vite.config.ts"]
+  "include": [
+    "src",
+    "worker",
+    "test",
+    "vitest.config.ts",
+    "cloudflare.config.ts",
+    "prerender.ts",
+    "vite.config.ts"
+  ]
 }

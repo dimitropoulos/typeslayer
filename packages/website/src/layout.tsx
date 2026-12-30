@@ -7,6 +7,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { DimitropoulosAvatar, HeadingLink, toId } from "@typeslayer/docs";
 import type { ReactNode } from "react";
 import { DoomText } from "./doom/doom-text";
 
@@ -14,7 +15,16 @@ export const REPOSITORY = "https://github.com/dimitropoulos/typeslayer";
 
 export const HEADER_HEIGHT = 60;
 
-export const Header = ({ children }: { children?: ReactNode }) => (
+export const Logo = () => (
+  <Box component="a" href="/" sx={{ display: "flex" }}>
+    <DoomText font="nightmare" pixel={{ xs: 1, sm: 2 }}>
+      TypeSlayer
+    </DoomText>
+  </Box>
+);
+
+/** `children` replace the logo */
+export const Header = ({ children = <Logo /> }: { children?: ReactNode }) => (
   <Stack
     component="header"
     direction="row"
@@ -31,14 +41,14 @@ export const Header = ({ children }: { children?: ReactNode }) => (
       borderColor: "divider",
     }}
   >
-    {children}
-    <Box component="a" href="/" sx={{ display: "flex", mr: "auto" }}>
-      <DoomText font="nightmare" pixel={{ xs: 1, sm: 2 }}>
-        TypeSlayer
-      </DoomText>
-    </Box>
+    <Stack
+      direction="row"
+      sx={{ alignItems: "center", gap: 2, mr: "auto", minWidth: 0 }}
+    >
+      {children}
+    </Stack>
     <Link href="/docs" sx={{ color: "text.primary" }}>
-      Docs
+      docs
     </Link>
     <IconButton
       component="a"
@@ -51,11 +61,11 @@ export const Header = ({ children }: { children?: ReactNode }) => (
 );
 
 const footerLinks = [
-  { title: "Docs", href: "/docs" },
-  { title: "Agents", href: "/docs/mcp" },
+  { title: "docs", href: "/docs" },
+  { title: "agents", href: "/docs/mcp" },
   { title: "CI", href: "/docs/ci" },
   { title: "CLI", href: "/docs/cli" },
-  { title: "What it sends", href: "/docs/data-tracking" },
+  { title: "what it sends", href: "/docs/data-tracking" },
   { title: "GitHub", href: REPOSITORY },
   { title: "npm", href: "https://www.npmjs.com/package/typeslayer" },
 ];
@@ -76,7 +86,7 @@ export const Footer = () => (
   >
     <Stack
       component="nav"
-      aria-label="More"
+      aria-label="more"
       direction="row"
       sx={{ gap: 3, flexWrap: "wrap", justifyContent: "center" }}
     >
@@ -86,9 +96,15 @@ export const Footer = () => (
         </Link>
       ))}
     </Stack>
+    <Link
+      href="/#why-i-made-it"
+      sx={{ display: "inline-flex", alignItems: "center", gap: 1 }}
+    >
+      <DimitropoulosAvatar size={28} />
+      by dimitropoulos
+    </Link>
     <Typography variant="body2" color="textSecondary">
-      Made by <Link href="https://github.com/dimitropoulos">dimitropoulos</Link>
-      . Not made by, or connected with, id Software.
+      not made by, or connected with, id Software.
     </Typography>
   </Stack>
 );
@@ -113,7 +129,9 @@ export const Section = ({
     <Stack sx={{ gap: { xs: 3, md: 4 } }}>
       <Stack sx={{ gap: 2 }}>
         <Typography variant="h2" sx={{ lineHeight: 1 }}>
-          <DoomText pixel={{ xs: 2, md: 3 }}>{title}</DoomText>
+          <HeadingLink id={id}>
+            <DoomText pixel={{ xs: 2, md: 3 }}>{title}</DoomText>
+          </HeadingLink>
         </Typography>
         <Typography
           component="div"
@@ -131,10 +149,38 @@ export const Section = ({
   </Container>
 );
 
-export const Columns = ({ children }: { children: ReactNode }) => (
+/** A part of a section. It can be linked to as well. */
+export const Subheading = ({
+  children,
+  id = toId(children),
+}: {
+  children: string;
+  id?: string;
+}) => (
+  <Typography variant="h5" component="h3" id={id}>
+    <HeadingLink id={id}>{children}</HeadingLink>
+  </Typography>
+);
+
+/** With `rows`, every column has that many parts, and each is next to the same part of the other */
+export const Columns = ({
+  rows,
+  children,
+}: {
+  rows?: number;
+  children: ReactNode;
+}) => (
   <Box
     sx={{
       display: "grid",
+      ...(rows && {
+        "& > *": {
+          display: "grid",
+          gridRow: `span ${rows}`,
+          gridTemplateRows: "subgrid",
+          alignContent: "start",
+        },
+      }),
       gridTemplateColumns: {
         xs: "minmax(0, 1fr)",
         md: "repeat(2, minmax(0, 1fr))",

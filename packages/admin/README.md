@@ -1,6 +1,6 @@
 # @typeslayer/admin
 
-What we know from TypeSlayer's analytics, at [admin.typeslayer.dev](https://admin.typeslayer.dev). One Cloudflare Worker serves the site (`src`) and its API (`worker`, under `/api`).
+What we know from TypeSlayer's analytics and about the visitors of its website, at [admin.typeslayer.dev](https://admin.typeslayer.dev). One Cloudflare Worker serves the site (`src`) and its API (`worker`, under `/api`).
 
 ## Run it
 
@@ -13,6 +13,8 @@ It's at http://localhost:1994, with the real events, which it can only read. The
 You need to be signed in with `cf auth login` for the events.
 
 The feedback is a local one too. To make its tables, run `pnpm --filter @typeslayer/admin migrate:feedback:local` once. The Worker that receives it is in [`packages/feedback`](../feedback/README.md).
+
+The visits of the website are the real ones. To see those of its previews instead, start it with `PREVIEW_VISITS=1`. [`packages/website`](../website/README.md#who-looks-at-it) counts them, and `worker/visits.ts` turns them into numbers.
 
 ## Deploy it
 
@@ -37,6 +39,7 @@ To make one yourself, push your commit and run `pnpm --filter @typeslayer/admin 
 
 - Cloudflare Access is in front of the previews too, with the same policy as the real site.
 - They show the real events, but not the real feedback. That has a database of its own for all previews.
+- The visits are the ones of the previews of the website, and there are some made-up ones between them. Their `visitor` begins with `example-`.
 - They all share one list of people, and it's not the real one. So somebody you add on the real site can't use the previews until you add them there too, and it's the same for removing.
 - If there's something new in `migrations`, run `pnpm --filter @typeslayer/admin migrate:preview` before you push.
 

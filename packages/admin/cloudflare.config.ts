@@ -61,6 +61,19 @@ export default defineConfig(({ isPreview }) => ({
             name: "typeslayer-feedback",
             id: "d1e8e916-ee3f-45ba-9537-853a2a5c72ce",
           }),
+      // Where the website counts who looks at it. To see the ones of its previews in `cf dev`, set PREVIEW_VISITS.
+      VISITS:
+        isPreview || process.env.PREVIEW_VISITS
+          ? bindings.d1({
+              name: "typeslayer-website-preview",
+              id: "e00eb977-00fa-4fac-a885-e411f103d06f",
+              dev: { remote: true },
+            })
+          : bindings.d1({
+              name: "typeslayer-website",
+              id: "25fbf09c-c797-4ff0-972b-54ae8d115b90",
+              dev: { remote: true },
+            }),
       BUG_REPORTS: bindings.kv({
         id: isPreview
           ? "1f8efb32368f4ba784a94a0005984c46"

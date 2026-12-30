@@ -1,4 +1,5 @@
 import type { StoredFeedback } from "@typeslayer/feedback";
+import type { BotKind } from "@typeslayer/website/agent";
 
 /** What the Worker and the site tell each other */
 
@@ -38,7 +39,7 @@ export type McpTool = (typeof MCP_TOOLS)[number];
 export const isMcpTool = (tool: unknown): tool is McpTool =>
   (MCP_TOOLS as readonly unknown[]).includes(tool);
 
-export const RANGES = ["30d", "90d", "1y", "all"] as const;
+export const RANGES = ["7d", "30d", "90d", "1y", "all"] as const;
 export type Range = (typeof RANGES)[number];
 
 export const isRange = (range: unknown): range is Range =>
@@ -146,6 +147,43 @@ export interface EventDetail extends EventBase {
   session: Pick<EventSummary, "id" | "name" | "timestamp" | "tool">[];
 }
 
+/** What the visits of the website can be filtered by. Each is a column of `views` in `packages/website`. */
+export const DIMENSIONS = [
+  "path",
+  "status",
+  "referrer_host",
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "country",
+  "city",
+  "network",
+  "language",
+  "browser",
+  "os",
+  "device",
+  "bot_kind",
+  "bot",
+  // only good for a single day, see `packages/website`
+  "visitor",
+] as const;
+export type Dimension = (typeof DIMENSIONS)[number];
+export type VisitFilters = Partial<Record<Dimension, string>>;
+
+export const readFilters = (
+  input: Partial<Record<Dimension, unknown>>,
+): VisitFilters =>
+  Object.fromEntries(
+    DIMENSIONS.flatMap(dimension => {
+      const value = input[dimension];
+      // the router reads `status=404` as a number
+      const text = typeof value === "number" ? String(value) : value;
+      return typeof text === "string" && text !== "" && text.length <= 200
+        ? [[dimension, text]]
+        : [];
+    }),
+  );
+
 export interface Bucket<K extends string> {
   /** the first day, like `2026-04-01` */
   start: string;
@@ -153,7 +191,7 @@ export interface Bucket<K extends string> {
 }
 
 export interface Series<K extends string> {
-  unit: "day" | "week" | "month";
+  unit: "hour" | "day" | "week" | "month";
   buckets: Bucket<K>[];
 }
 
@@ -275,6 +313,153 @@ export interface TypeGraphStats {
   /** all links of all graphs, by their kind */
   linkKinds: Tally[];
   biggest: (BigOne & { sessionId: string })[];
+}
+
+export interface VisitCounts {
+  /** browsers on a day: somebody who comes back tomorrow counts again */
+  visitors: number;
+  /** pages without half an hour of nothing between them */
+  visits: number;
+  views: number;
+  /** visits with only one page */
+  bounces: number;
+}
+
+export interface VisitOverview {
+  counts: VisitCounts;
+  /** for the equally long time before that */
+  previous: VisitCounts | null;
+  /** how long visits with more than one page were, until the last one was opened */
+  length: Spread | null;
+  /** how long the server took */
+  duration: Spread | null;
+  notFound: number;
+  bots: number;
+  overTime: Series<"visitors" | "views">;
+  /** visitors in the last half hour */
+  now: number;
+  /** the last 24 hours, whatever the range is */
+  hours: Series<"views">;
+  pages: Tally[];
+  sources: Tally[];
+  countries: Tally[];
+}
+
+export interface PageVisits {
+  path: string;
+  views: number;
+  visitors: number;
+  /** visits that began here, ended here, and did both without anything else */
+  entries: number;
+  exits: number;
+  bounces: number;
+}
+
+export interface VisitPages {
+  pages: PageVisits[];
+  /** from one page of the website to another */
+  steps: { from: string; to: string; count: number }[];
+  notFound: { path: string; count: number; from: string | null }[];
+}
+
+export const CHANNELS = [
+  "direct",
+  "search",
+  "ai",
+  "social",
+  "code",
+  "website",
+  "campaign",
+] as const;
+export type Channel = (typeof CHANNELS)[number];
+
+/** Few enough to tell them apart in a chart */
+export const CHANNEL_GROUPS = ["links", "search", "ai", "direct"] as const;
+export type ChannelGroup = (typeof CHANNEL_GROUPS)[number];
+
+/** All of these are visits, by how they began */
+export interface VisitSources {
+  visits: number;
+  channels: { channel: Channel; count: number }[];
+  overTime: Series<ChannelGroup>;
+  referrers: Tally[];
+  /** with the path, for the websites that send it */
+  referrerPages: Tally[];
+  campaigns: Record<"utm_source" | "utm_medium" | "utm_campaign", Tally[]>;
+  /** what the visits of each website began with */
+  landings: { referrer: string; path: string; count: number }[];
+}
+
+/** All of these are visitors */
+export interface VisitVisitors {
+  visitors: number;
+  countries: Tally[];
+  cities: Tally[];
+  networks: Tally[];
+  languages: Tally[];
+  browsers: Tally[];
+  versions: Tally[];
+  systems: Tally[];
+  devices: Tally[];
+  /** data centers of Cloudflare */
+  colos: Tally[];
+}
+
+/** All of these are views */
+export interface VisitBots {
+  views: number;
+  kinds: { kind: BotKind; count: number }[];
+  overTime: Series<"answers" | "training" | "search" | "rest">;
+  bots: { bot: string; kind: BotKind; count: number; lastTime: number }[];
+  pages: Tally[];
+  /** what the ones that work for a person or train a model read */
+  aiPages: Tally[];
+  /** robots.txt and so on */
+  files: { path: string; bot: string; count: number }[];
+}
+
+export interface StatsByVisitPage {
+  overview: VisitOverview;
+  pages: VisitPages;
+  sources: VisitSources;
+  visitors: VisitVisitors;
+  bots: VisitBots;
+}
+export type VisitPage = keyof StatsByVisitPage;
+
+export interface View {
+  id: number;
+  time: number;
+  path: string;
+  status: number;
+  /** the same for one browser on one day */
+  visitor: string | null;
+  referrer: string | null;
+  from: string | null;
+  campaign: string | null;
+  country: string | null;
+  region: string | null;
+  city: string | null;
+  network: string | null;
+  language: string | null;
+  browser: string | null;
+  version: string | null;
+  os: string | null;
+  device: string | null;
+  bot: string | null;
+  botKind: BotKind | null;
+}
+
+/** Who the list of views has in it */
+export const AUDIENCES = ["people", "bots", "all"] as const;
+export type Audience = (typeof AUDIENCES)[number];
+
+export const isAudience = (audience: unknown): audience is Audience =>
+  (AUDIENCES as readonly unknown[]).includes(audience);
+
+export interface ViewsResponse {
+  views: View[];
+  next: string | null;
 }
 
 export interface StatsByPage {

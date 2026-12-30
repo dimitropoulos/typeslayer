@@ -1,3 +1,4 @@
+import { lowercaseSentences } from "@typeslayer/docs";
 import {
   Alert,
   Box,
@@ -152,7 +153,7 @@ export function TypeMetricsAward({ awardId }: { awardId: TypeMetricsAwardId }) {
 
   const noneFound = (
     <Alert severity="info">
-      No {unit} found. That's unusual but not impossible.
+      no {unit} found. that's unusual but not impossible.
     </Alert>
   );
 
@@ -182,7 +183,7 @@ export function TypeMetricsAward({ awardId }: { awardId: TypeMetricsAwardId }) {
       >
         <TitleSubtitle
           title={title}
-          subtitle={description}
+          subtitle={lowercaseSentences(description)}
           icon={<Icon fontSize="large" />}
         />
 

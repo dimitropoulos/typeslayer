@@ -45,7 +45,7 @@ export const OutcomeList = ({
   items: ({ label: string; icon?: ReactNode } & Outcomes)[];
 }) =>
   items.length === 0 ? (
-    <Typography color="textSecondary">Nothing in this time.</Typography>
+    <Typography color="textSecondary">nothing in this time.</Typography>
   ) : (
     <Stack sx={{ gap: 1.5 }}>
       {items.map(({ label, icon, success, fail }) => (
@@ -98,7 +98,7 @@ export const SpreadTile = ({
     note={
       spread
         ? `90% under ${format(spread.p90)}, most ${format(spread.max)}`
-        : "Nothing in this time"
+        : "nothing in this time"
     }
   />
 );

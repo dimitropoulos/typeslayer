@@ -1,9 +1,11 @@
 import {
+  isAudience,
   isEventName,
   isFeedbackFilter,
   isMcpTool,
   isRange,
   isSource,
+  readFilters,
 } from "../shared/api";
 import { findMe, signedInEmail } from "./auth";
 import type { Env } from "./env";
@@ -25,6 +27,7 @@ import {
   syncPeople,
 } from "./people";
 import { getStats, isStatsPage } from "./stats";
+import { getVisits, isVisitPage, listViews } from "./visits";
 
 const readBody = async (request: Request): Promise<unknown> => {
   try {
@@ -92,6 +95,25 @@ const handle = async (request: Request, env: Env, ctx: ExecutionContext) => {
       throw new HttpError(400, "That's not a source.");
     }
     return json(await getStats(env, first, range, source));
+  }
+
+  if (route === "GET website" && second === undefined) {
+    const range = searchParams.get("range") ?? "30d";
+    if (!isRange(range)) {
+      throw new HttpError(400, "That's not a range.");
+    }
+    const filters = readFilters(Object.fromEntries(searchParams));
+    if (first === "views") {
+      const audience = searchParams.get("audience") ?? "people";
+      if (!isAudience(audience)) {
+        throw new HttpError(400, "That's not an audience.");
+      }
+      const before = searchParams.get("before");
+      return json(await listViews(env, range, filters, audience, before));
+    }
+    if (isVisitPage(first)) {
+      return json(await getVisits(env, first, range, filters));
+    }
   }
 
   if (route === "GET events" && first !== undefined && isEventName(first)) {

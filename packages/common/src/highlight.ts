@@ -26,14 +26,50 @@ const createHighlighter = async () => {
   });
 };
 
+/** An error of the compiler, to show it like an editor does */
+export interface CodeError {
+  /** counted from 1, like the compiler does */
+  line: number;
+  /** what the squiggle is below */
+  text: string;
+  message: string;
+}
+
 /** The code as HTML, with colors */
-export const highlight = async (code: string, lang: CodeLanguage) => {
+export const highlight = async (
+  code: string,
+  lang: CodeLanguage,
+  errors: CodeError[] = [],
+) => {
   highlighter ??= createHighlighter();
   const [shiki, grammar] = await Promise.all([highlighter, languages[lang]()]);
   await shiki.loadLanguage(grammar.default);
+  const lines = code.split("\n");
   return shiki.codeToHtml(code, {
     lang,
     theme: shikiTheme,
     rootStyle: "background-color: transparent; margin: 0;",
+    decorations: errors.map(({ line, text }) => {
+      const character = lines[line - 1].indexOf(text);
+      return {
+        start: { line: line - 1, character },
+        end: { line: line - 1, character: character + text.length },
+        properties: { class: "code-error" },
+      };
+    }),
+    transformers: [
+      {
+        line: (node, line) => {
+          for (const error of errors.filter(error => error.line === line)) {
+            node.children.push({
+              type: "element",
+              tagName: "span",
+              properties: { class: "code-error-message" },
+              children: [{ type: "text", value: error.message }],
+            });
+          }
+        },
+      },
+    ],
   });
 };

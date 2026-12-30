@@ -36,7 +36,7 @@ const UsagePanel = ({
     >
       <StatTiles>
         <StatTile
-          label="Sessions that used it"
+          label="sessions that used it"
           value={formatNumber(used)}
           note={
             <>
@@ -49,8 +49,8 @@ const UsagePanel = ({
             </>
           }
         />
-        <StatTile label="Projects" value={formatNumber(projects)} />
-        <SuccessTile label="Traces generated" outcomes={traces} />
+        <StatTile label="projects" value={formatNumber(projects)} />
+        <SuccessTile label="traces generated" outcomes={traces} />
         {children}
       </StatTiles>
     </Panel>
@@ -70,8 +70,8 @@ export const OverviewPage = () => (
       }) => (
         <>
           <Panel
-            title="Sessions that used it"
-            note="Something was done: a trace, an analysis, a type graph or an MCP tool call. Just starting it doesn't count, because agents start the MCP server with every session."
+            title="sessions that used it"
+            note="something was done: a trace, an analysis, a type graph or an MCP tool call. just starting it doesn't count, because agents start the MCP server with every session."
           >
             <TimeChart series={usedOverTime} keys={SOURCE_KEYS} />
           </Panel>
@@ -81,15 +81,15 @@ export const OverviewPage = () => (
               usage={usage.GUI}
               before={previouslyUsed?.GUI}
             >
-              <SuccessTile label="Traces analyzed" outcomes={analyzeTrace} />
-              <SuccessTile label="Type graphs built" outcomes={typeGraph} />
+              <SuccessTile label="traces analyzed" outcomes={analyzeTrace} />
+              <SuccessTile label="type graphs built" outcomes={typeGraph} />
             </UsagePanel>
             <UsagePanel
               source="MCP"
               usage={usage.MCP}
               before={previouslyUsed?.MCP}
             >
-              <SuccessTile label="Tool calls" outcomes={toolCalls} />
+              <SuccessTile label="tool calls" outcomes={toolCalls} />
             </UsagePanel>
           </Grid>
         </>
@@ -99,7 +99,7 @@ export const OverviewPage = () => (
       <QueryView query={useStats("generate-trace")}>
         {({ failures }) => (
           <FailuresPanel
-            title="Why generating traces failed"
+            title="why generating traces failed"
             name="generate_trace_fail"
             failures={failures}
             limit={6}

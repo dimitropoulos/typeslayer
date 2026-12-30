@@ -10,7 +10,7 @@ const doesNotError = (
     variant="body2"
     sx={{ fontStyle: "italic", color: "text.secondary" }}
   >
-    This is not currently considered a hard error by the compiler and therefore
+    this is not currently considered a hard error by the compiler and therefore
     does not report to the user (unless you're a TypeSlayer user 😉).
   </Typography>
 );
@@ -20,12 +20,12 @@ export const limitDescriptions = {
   instantiateType_DepthLimit: (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Typography>
-        The <InlineCode>instantiateType_DepthLimit</InlineCode> is hit when more
+        the <InlineCode>instantiateType_DepthLimit</InlineCode> is hit when more
         than 100 recursive type instantiations or 5,000,000 instantiations are
         caused by the same statement or expression.
       </Typography>
       <Typography>
-        There is a very high likelihood you're dealing with a combination of
+        there is a very high likelihood you're dealing with a combination of
         infinite generic types that perpetually generate new type identities, so
         TypeScript stops and throws this error.
       </Typography>
@@ -33,7 +33,7 @@ export const limitDescriptions = {
         variant="body2"
         sx={{ fontStyle: "italic", color: "text.secondary" }}
       >
-        This triggers the error{" "}
+        this triggers the error{" "}
         <InlineCode primary>
           TS(2589) Type instantiation is excessively deep and possibly infinite.
         </InlineCode>{" "}
@@ -52,7 +52,7 @@ export const limitDescriptions = {
   recursiveTypeRelatedTo_DepthLimit: (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Typography>
-        The <InlineCode>recursiveTypeRelatedTo_DepthLimit</InlineCode> limit is
+        the <InlineCode>recursiveTypeRelatedTo_DepthLimit</InlineCode> limit is
         hit when the sourceDepth or targetDepth of a type check exceeds 100
         during recursive type comparison, indicating a runaway recursion from
         deeply nested generics or type instantiations.
@@ -63,18 +63,18 @@ export const limitDescriptions = {
   typeRelatedToDiscriminatedType_DepthLimit: (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Typography>
-        The <InlineCode>typeRelatedToDiscriminatedType_DepthLimit</InlineCode>{" "}
+        the <InlineCode>typeRelatedToDiscriminatedType_DepthLimit</InlineCode>{" "}
         limit is hit when comparing a source object to a discriminated-union
         target type with more than 25 constituent types.
       </Typography>
       <Typography>
-        When this occurs, the type checker will just return{" "}
+        when this occurs, the type checker will just return{" "}
         <InlineCode>false</InlineCode> for the type comparison to avoid
         excessive computation.
       </Typography>
       <Typography>
-        This limit is hit when exploring discriminated union combinations causes
-        too many branches to analyze. The limit prevents exhaustive exploration
+        this limit is hit when exploring discriminated union combinations causes
+        too many branches to analyze. the limit prevents exhaustive exploration
         of a union where discriminant properties create too many unique type
         variations.
       </Typography>
@@ -84,7 +84,7 @@ export const limitDescriptions = {
   checkCrossProductUnion_DepthLimit: (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Typography>
-        The <InlineCode>checkCrossProductUnion_DepthLimit</InlineCode> limit is
+        the <InlineCode>checkCrossProductUnion_DepthLimit</InlineCode> limit is
         hit when the cross-product of two types exceeds 100,000 combinations
         while expanding intersections into a union.
       </Typography>
@@ -92,7 +92,7 @@ export const limitDescriptions = {
         variant="body2"
         sx={{ fontStyle: "italic", color: "text.secondary" }}
       >
-        This triggers the error{" "}
+        this triggers the error{" "}
         <InlineCode primary>
           TS(2590) Expression produces a union type that is too complex to
           represent.
@@ -103,21 +103,21 @@ export const limitDescriptions = {
   checkTypeRelatedTo_DepthLimit: (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Typography>
-        The <InlineCode>checkTypeRelatedTo_DepthLimit</InlineCode> limit is hit
+        the <InlineCode>checkTypeRelatedTo_DepthLimit</InlineCode> limit is hit
         when comparing two types takes so many steps that it exhausts the
         relation-complexity budget.
       </Typography>
       <Typography>
-        An invocation of <InlineCode>checkTypeRelatedTo</InlineCode> can add up
+        an invocation of <InlineCode>checkTypeRelatedTo</InlineCode> can add up
         to 1/8th of what's left of the 16,000,000 entries that a relation may
-        have. This limit being hit means the relation will be recorded as
+        have. this limit being hit means the relation will be recorded as
         failing.
       </Typography>
       <Typography
         variant="body2"
         sx={{ fontStyle: "italic", color: "text.secondary" }}
       >
-        This triggers the error{" "}
+        this triggers the error{" "}
         <InlineCode primary>
           TS(2859) Excessive complexity comparing types
         </InlineCode>
@@ -127,9 +127,9 @@ export const limitDescriptions = {
   getTypeAtFlowNode_DepthLimit: (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Typography>
-        The <InlineCode>getTypeAtFlowNode_DepthLimit</InlineCode> limit is hit
+        the <InlineCode>getTypeAtFlowNode_DepthLimit</InlineCode> limit is hit
         when resolving the control flow type for a reference causes more than
-        2,000 recursions. To avoid overflowing the call stack, TypeScript
+        2,000 recursions. to avoid overflowing the call stack, TypeScript
         reports an error and disables further control flow analysis in the
         containing function or module body.
       </Typography>
@@ -137,7 +137,7 @@ export const limitDescriptions = {
         variant="body2"
         sx={{ fontStyle: "italic", color: "text.secondary" }}
       >
-        This triggers the error{" "}
+        this triggers the error{" "}
         <InlineCode primary>
           TS(2563) The containing function or module body is too large for
           control flow analysis.
@@ -148,7 +148,7 @@ export const limitDescriptions = {
   removeSubtypes_DepthLimit: (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Typography>
-        The <InlineCode>removeSubtypes_DepthLimit</InlineCode> limit is hit when
+        the <InlineCode>removeSubtypes_DepthLimit</InlineCode> limit is hit when
         the subtype removal algorithm encounters limits in complex
         union/intersection simplification cases.
       </Typography>
@@ -157,7 +157,7 @@ export const limitDescriptions = {
         variant="body2"
         sx={{ fontStyle: "italic", color: "text.secondary" }}
       >
-        This triggers the error{" "}
+        this triggers the error{" "}
         <InlineCode primary>
           TS(2590) Expression produces a union type that is too complex to
           represent.
@@ -180,8 +180,9 @@ export const limitDescriptions = {
 export const limits: Doc = {
   id: "limits",
   title: "why is `@ts-ignore` not a fix?",
+  name: "`@ts-ignore` isn't a fix",
   summary:
-    "It hides the message. The compiler still does all of the work, and the type is still wrong",
+    "@ts-ignore hides the message. the compiler still does all of the work, and the type is still wrong. here are all of its limits.",
   body: (
     <Text>
       <Typography>

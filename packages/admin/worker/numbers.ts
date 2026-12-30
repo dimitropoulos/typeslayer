@@ -3,6 +3,7 @@ import type { Bucket, Range, Series, Spread } from "../shared/api";
 export const DAY = 24 * 60 * 60 * 1000;
 
 const DAYS: Record<Range, number | null> = {
+  "7d": 7,
   "30d": 30,
   "90d": 90,
   "1y": 365,
@@ -29,15 +30,18 @@ export const spreadOf = (values: number[]): Spread | null => {
 
 const toDay = (date: Date) => date.toISOString().slice(0, 10);
 
-const UNITS = {
+type Unit = "day" | "week" | "month";
+
+const UNITS: Record<Range, Unit> = {
+  "7d": "day",
   "30d": "day",
   "90d": "week",
   "1y": "month",
   all: "month",
-} as const;
+};
 
 /** The first day of the bucket that a day is in */
-const bucketOf = (day: string, unit: Series<string>["unit"]) => {
+const bucketOf = (day: string, unit: Unit) => {
   if (unit === "month") {
     return `${day.slice(0, 7)}-01`;
   }
@@ -50,7 +54,7 @@ const bucketOf = (day: string, unit: Series<string>["unit"]) => {
   return toDay(date);
 };
 
-const nextBucket = (start: string, unit: Series<string>["unit"]) => {
+const nextBucket = (start: string, unit: Unit) => {
   const date = new Date(start);
   if (unit === "month") {
     date.setUTCMonth(date.getUTCMonth() + 1);

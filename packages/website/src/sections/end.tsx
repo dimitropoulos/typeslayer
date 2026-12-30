@@ -23,7 +23,7 @@ export const End = () => (
     >
       <Typography variant="h2" sx={{ lineHeight: 1 }}>
         <DoomText font="nightmare" pixel={{ xs: 2, sm: 4, md: 5 }}>
-          Rip and tear
+          rip and tear
         </DoomText>
       </Typography>
       <Code
@@ -40,7 +40,7 @@ export const End = () => (
         }}
       />
       <Typography sx={{ px: 1.5, py: 0.5, backgroundColor: "#000000b0" }}>
-        It needs TypeScript 7.1 or later, and it's open source.
+        it needs TypeScript 7.1 or later, and it's open source.
       </Typography>
     </Stack>
   </Box>

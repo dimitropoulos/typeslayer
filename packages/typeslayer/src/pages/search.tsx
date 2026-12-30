@@ -40,7 +40,7 @@ export const SearchTypes = () => {
   const typeString = JSON.stringify(resolvedType, null, 2);
 
   const callout = (
-    <Callout title="What's a type id?">
+    <Callout title="what's a type id?">
       <Typography>
         During typechecking, the TypeScript compiler assigns a unique{" "}
         <InlineCode primary>id</InlineCode> to every type it encounters. To
@@ -82,7 +82,7 @@ export const SearchTypes = () => {
       >
         <Typography variant="h2">Search</Typography>
         {appStats ? (
-          <StatPill label="Types" value={appStats.typesCount} />
+          <StatPill label="types" value={appStats.typesCount} />
         ) : null}
       </Stack>
       <Stack
@@ -127,7 +127,7 @@ export const SearchTypes = () => {
             }}
           >
             <Stack>
-              <Typography variant="h5">Type Definition</Typography>
+              <Typography variant="h5">type definition</Typography>
 
               <Typography
                 sx={{
@@ -165,7 +165,7 @@ export const SearchTypes = () => {
               <>
                 <Divider />
                 <Typography variant="h5">
-                  Raw Type Definition{" "}
+                  Raw type definition{" "}
                   <Typography
                     sx={{
                       fontSize: 12,
@@ -201,7 +201,7 @@ export const SearchTypes = () => {
             {validSearch ? (
               <>
                 <Stack>
-                  <Typography variant="h5">Types Relations</Typography>
+                  <Typography variant="h5">relations of this type</Typography>
 
                   <Typography
                     sx={{

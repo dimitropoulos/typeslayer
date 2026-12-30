@@ -7,6 +7,8 @@ export interface Platform {
   externalLinkProps: (url: string) => Record<string, unknown>;
   /** The address of what the app has at this path */
   appHref: (path: string) => string;
+  /** The app has it behind the speech bubble icon, so only the website has it here */
+  feedbackForm?: ReactNode;
 }
 
 const PlatformContext = createContext<Platform>({
@@ -50,3 +52,11 @@ export const DocLink = ({
   id: string;
   children: ReactNode;
 }) => <Link href={`/docs/${id}`}>{children}</Link>;
+
+/** Only where that page is, so in the app */
+export const OpenPage = ({ to }: { to: string }) => {
+  const { appHref } = useContext(PlatformContext);
+  return appHref(to) === to ? <Link href={to}>open it</Link> : null;
+};
+
+export const useFeedbackForm = () => useContext(PlatformContext).feedbackForm;

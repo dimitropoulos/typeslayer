@@ -22,8 +22,8 @@ const DuplicatePackages = () => {
 
   const noneFound = (
     <Alert severity="success" sx={{ mx: 1 }}>
-      <AlertTitle>No duplicate packages found.</AlertTitle>
-      That's a good thing!
+      <AlertTitle>no duplicate packages found.</AlertTitle>
+      that's a good thing!
     </Alert>
   );
 
@@ -92,9 +92,9 @@ const DuplicatePackages = () => {
         title="Duplicate Packages"
         subtitle={
           <Typography>
-            Packages that are duplicated in the bundle. TypeScript doesn't keep
+            packages that are duplicated in the bundle. TypeScript doesn't keep
             track of where these were included from, but at least now you know
-            they're there. What you should do next is run something lke{" "}
+            they're there. what you should do next is run something like{" "}
             <InlineCode>pnpm why</InlineCode> (or just look at your lockfile) to
             see why these packages are being included.
           </Typography>

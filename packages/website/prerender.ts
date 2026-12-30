@@ -42,7 +42,7 @@ export const prerender = (): Plugin => {
         ssr: { noExternal: true },
       });
       try {
-        const { renderPages, sitemap } = (await import(
+        const { llmsTxt, renderPages, sitemap } = (await import(
           pathToFileURL(join(directory, "render.mjs")).href
         )) as typeof import("./src/render");
 
@@ -56,11 +56,12 @@ export const prerender = (): Plugin => {
             this.emitFile({ type: "asset", fileName, source });
           }
         }
-        this.emitFile({
-          type: "asset",
-          fileName: "sitemap.xml",
-          source: sitemap(),
-        });
+        for (const [fileName, source] of [
+          ["sitemap.xml", sitemap()],
+          ["llms.txt", llmsTxt()],
+        ]) {
+          this.emitFile({ type: "asset", fileName, source });
+        }
       } finally {
         rmSync(directory, { recursive: true, force: true });
       }

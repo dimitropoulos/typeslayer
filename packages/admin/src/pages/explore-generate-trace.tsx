@@ -41,24 +41,24 @@ export const ExploreGenerateTracePage = () => (
       }) => (
         <>
           <StatTiles>
-            <SuccessTile label="Worked" outcomes={outcomes} />
+            <SuccessTile label="worked" outcomes={outcomes} />
             <SpreadTile
-              label="Usual duration"
+              label="usual duration"
               spread={duration}
               format={formatDuration}
             />
             <SpreadTile
-              label="Usual number of types"
+              label="usual number of types"
               spread={typeCount}
               format={formatNumber}
             />
             <SpreadTile
-              label="Usual trace.json"
+              label="usual trace.json"
               spread={traceSize}
               format={formatBytes}
             />
             <SpreadTile
-              label="Usual types.json"
+              label="usual types.json"
               spread={typesSize}
               format={formatBytes}
             />
@@ -67,13 +67,13 @@ export const ExploreGenerateTracePage = () => (
           <Grid>
             <FailuresPanel name="generate_trace_fail" failures={failures} />
             <BiggestPanel
-              title="Most types"
+              title="most types"
               name="generate_trace_success"
               items={mostTypes}
             />
             <Panel
-              title="Package managers"
-              note="How often it worked with each of them."
+              title="package managers"
+              note="how often it worked with each of them."
             >
               <OutcomeList
                 items={packageManagers.map(item => ({

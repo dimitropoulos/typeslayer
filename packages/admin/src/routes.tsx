@@ -7,12 +7,16 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import {
+  type Audience,
+  isAudience,
   isMcpTool,
   isRange,
   isSource,
   type McpTool,
   type Range,
+  readFilters,
   type Source,
+  type VisitFilters,
 } from "../shared/api";
 import { App } from "./App";
 import { EventDetailPage } from "./pages/event-detail";
@@ -27,16 +31,29 @@ import { NotFoundPage } from "./pages/not-found";
 import { OverviewPage } from "./pages/overview";
 import { PeoplePage } from "./pages/people";
 import { UserPage } from "./pages/user";
+import { WebsiteBotsPage } from "./pages/website-bots";
+import { WebsiteOverviewPage } from "./pages/website-overview";
+import { WebsitePagesPage } from "./pages/website-pages";
+import { WebsiteSourcesPage } from "./pages/website-sources";
+import { WebsiteViewsPage } from "./pages/website-views";
+import { WebsiteVisitorsPage } from "./pages/website-visitors";
 
 const rootRoute = createRootRoute({
   component: App,
   notFoundComponent: NotFoundPage,
   validateSearch: (
     search,
-  ): { range?: Range; source?: Source; tool?: McpTool } => ({
+  ): {
+    range?: Range;
+    source?: Source;
+    tool?: McpTool;
+    audience?: Audience;
+  } & VisitFilters => ({
     ...(isRange(search.range) && { range: search.range }),
     ...(isSource(search.source) && { source: search.source }),
     ...(isMcpTool(search.tool) && { tool: search.tool }),
+    ...(isAudience(search.audience) && { audience: search.audience }),
+    ...readFilters(search),
   }),
   // the range stays the same from page to page
   search: { middlewares: [retainSearchParams<{ range?: Range }>(["range"])] },
@@ -76,6 +93,36 @@ const routeTree = rootRoute.addChildren([
     getParentRoute,
     path: "/explore/mcp",
     component: ExploreMcpPage,
+  }),
+  createRoute({
+    getParentRoute,
+    path: "/website",
+    component: WebsiteOverviewPage,
+  }),
+  createRoute({
+    getParentRoute,
+    path: "/website/pages",
+    component: WebsitePagesPage,
+  }),
+  createRoute({
+    getParentRoute,
+    path: "/website/sources",
+    component: WebsiteSourcesPage,
+  }),
+  createRoute({
+    getParentRoute,
+    path: "/website/visitors",
+    component: WebsiteVisitorsPage,
+  }),
+  createRoute({
+    getParentRoute,
+    path: "/website/bots",
+    component: WebsiteBotsPage,
+  }),
+  createRoute({
+    getParentRoute,
+    path: "/website/views",
+    component: WebsiteViewsPage,
   }),
   createRoute({ getParentRoute, path: "/feedback", component: FeedbackPage }),
   createRoute({ getParentRoute, path: "/people", component: PeoplePage }),

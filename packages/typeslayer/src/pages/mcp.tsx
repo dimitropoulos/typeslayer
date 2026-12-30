@@ -6,9 +6,9 @@ import { TabLabel } from "../components/tab-label";
 import { useAvailableTools } from "../hooks/tauri-hooks";
 
 const tabDefinitions = [
-  { label: "Setup", key: "setup" },
-  { label: "Tools", key: "tools" },
-  { label: "Troubleshooting", key: "troubleshooting" },
+  { label: "setup", key: "setup" },
+  { label: "tools", key: "tools" },
+  { label: "troubleshooting", key: "troubleshooting" },
 ];
 
 export const Mcp = () => {
@@ -29,9 +29,9 @@ export const Mcp = () => {
       <Stack sx={{ gap: 2, maxWidth: "900px" }}>
         <Typography variant="h2">AI MCP Server</Typography>
         <Typography>
-          Your agent can use TypeSlayer by itself. It benchmarks your project,
+          your agent can use TypeSlayer by itself. it benchmarks your project,
           finds out which types make it slow, fixes them, and benchmarks again
-          to prove that it worked. This window doesn't have to be open for that.
+          to prove that it worked. this window doesn't have to be open for that.
         </Typography>
 
         <Tabs

@@ -1,7 +1,7 @@
 import { mcp, mcpToolsDoc, mcpTroubleshooting } from "./agents";
 import { awards } from "./awards";
 import { ci, ciGitHub, ciGitLab, ciPackageJson } from "./ci";
-import { analyzeTrace, cli, cliCommands } from "./cli";
+import { analyzeTrace, cli } from "./cli";
 import type { Doc, DocGroup } from "./doc";
 import { limits } from "./limits";
 import { questions } from "./questions";
@@ -20,14 +20,14 @@ const first = ["overwhelmed", "typescript-versions"];
 const aboutTheApp = ["type-graph-moving", "anonymous"];
 
 export const docGroups: DocGroup[] = [
-  { title: "Start", docs: [start, ...first.map(question)] },
-  { title: "Types", docs: [slowTypes, howToFix, limits] },
-  { title: "The app", docs: [theApp, awards, ...aboutTheApp.map(question)] },
-  { title: "Agents", docs: [mcp, mcpToolsDoc, mcpTroubleshooting] },
+  { title: "start", docs: [start, ...first.map(question)] },
+  { title: "types", docs: [slowTypes, howToFix, limits] },
+  { title: "the app", docs: [theApp, awards, ...aboutTheApp.map(question)] },
+  { title: "agents", docs: [mcp, mcpToolsDoc, mcpTroubleshooting] },
   { title: "CI", docs: [ci, ciGitHub, ciGitLab, ciPackageJson] },
-  { title: "Command line", docs: [cli, cliCommands, analyzeTrace] },
+  { title: "command line", docs: [cli, analyzeTrace] },
   {
-    title: "Questions",
+    title: "questions",
     docs: questions.filter(
       ({ id }) => !first.includes(id) && !aboutTheApp.includes(id),
     ),
@@ -36,7 +36,11 @@ export const docGroups: DocGroup[] = [
 
 export const docs: Doc[] = docGroups.flatMap(({ docs }) => docs);
 
-export { McpSetup, McpToolList, McpTroubleshooting } from "./agents";
+export { About, DISCORD, DimitropoulosAvatar } from "./about";
+export { FeedbackFields, useFeedbackFields } from "./feedback-fields";
+export { GitHubComment } from "./github-comment";
+export { AgentLogo } from "./agent-logos";
+export { agents, McpSetup, McpToolList, McpTroubleshooting } from "./agents";
 export type { ToolDefinition } from "./agents";
 export { awardReasons } from "./awards";
 export {
@@ -46,7 +50,10 @@ export {
   CiLimits,
   CiPackageJson,
 } from "./ci";
+export { AnalyzeTraceComparison, analyzeTraceExtras } from "./comparison";
 export { type Doc, type DocGroup, WithCode, withoutCode } from "./doc";
+export { HeadingLink, toId } from "./layout";
+export { lowercaseSentences } from "./lowercase";
 export { limitDescriptions } from "./limits";
 export { AppLink, DocLink, ExternalLink, PlatformProvider } from "./platform";
 export type { Platform } from "./platform";

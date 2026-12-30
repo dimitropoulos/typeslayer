@@ -3,10 +3,12 @@ import type { ReactNode } from "react";
 
 export interface Doc {
   id: string;
-  /** Can have `code` in it */
+  /** What the app calls it, usually a question. Can have `code` in it. */
   title: string;
-  /** What it's about in one sentence, for search engines and lists */
-  summary?: string;
+  /** What the website calls it, in a few words. Can have `code` in it. */
+  name: string;
+  /** What it's about in up to 160 letters, for search engines and lists */
+  summary: string;
   body: ReactNode;
 }
 

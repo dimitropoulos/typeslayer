@@ -39,6 +39,7 @@ export const createEnv = (events: FakeEvent[] = []): Env => {
     DB: toD1(db),
     PEOPLE: toD1(open("../migrations/0001_people.sql")),
     FEEDBACK: toD1(openFeedbackDatabase()),
+    VISITS: toD1(open("../../website/migrations/0001_views.sql")),
     BUG_REPORTS: createKv().kv,
     ACCESS_AUDIENCE: "our-application",
   };

@@ -1,3 +1,4 @@
+import { lowercaseSentences } from "@typeslayer/docs";
 import Description from "@mui/icons-material/Description";
 import { List, ListItem, ListItemIcon, ListItemText } from "@mui/material";
 import { InlineCode } from "@typeslayer/common";
@@ -16,7 +17,7 @@ export const BugReportFiles = ({ files }: { files: BugReportFile[] }) => (
         </ListItemIcon>
         <ListItemText
           primary={<InlineCode>{file.name}</InlineCode>}
-          secondary={file.description}
+          secondary={lowercaseSentences(file.description)}
           sx={{ m: 0 }}
         />
       </ListItem>

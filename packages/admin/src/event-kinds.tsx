@@ -33,31 +33,31 @@ const kind = (
 
 export const EVENT_KINDS: Record<EventName, EventKind> = {
   app_started_success: kind(
-    "App started",
+    "app started",
     "success",
     PowerSettingsNew,
     "app-started",
   ),
   app_started_fail: kind(
-    "App start failed",
+    "app start failed",
     "fail",
     PowerSettingsNew,
     "app-started",
   ),
   generate_trace_success: kind(
-    "Trace generated",
+    "trace generated",
     "success",
     GeneratingTokens,
     "generate-trace",
   ),
   generate_trace_fail: kind(
-    "Trace failed",
+    "trace failed",
     "fail",
     GeneratingTokens,
     "generate-trace",
   ),
   analyze_trace_success: kind(
-    "Trace analyzed",
+    "trace analyzed",
     "success",
     ZoomIn,
     "analyze-trace",

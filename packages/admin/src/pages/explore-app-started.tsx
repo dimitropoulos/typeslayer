@@ -24,7 +24,7 @@ export const ExploreAppStartedPage = () => (
         <>
           <StatTiles>
             <StatTile
-              label="App launches"
+              label="app launches"
               value={formatNumber(GUI)}
               note={
                 openedByMcp > 0
@@ -35,21 +35,21 @@ export const ExploreAppStartedPage = () => (
             <StatTile
               label="MCP server launches"
               value={formatNumber(MCP)}
-              note="Agents start it with every session"
+              note="agents start it with every session"
             />
-            <StatTile label="Projects" value={formatNumber(projects)} />
+            <StatTile label="projects" value={formatNumber(projects)} />
             <StatTile
-              label="First opens"
+              label="first opens"
               value={formatNumber(firstOpens)}
               note={`${formatShare(firstOpens, GUI)} of the app launches`}
             />
           </StatTiles>
-          <Panel title="Over time">
+          <Panel title="over time">
             <TimeChart series={overTime} keys={SOURCE_KEYS} />
           </Panel>
           <Grid>
             <PlatformsPanel projects={projects} platforms={platforms} />
-            <Panel title="Operating system versions">
+            <Panel title="operating system versions">
               <BarList
                 total={projects}
                 items={groupPlatforms(
@@ -62,7 +62,7 @@ export const ExploreAppStartedPage = () => (
             <Panel title="TypeSlayer versions">
               <BarList total={projects} items={versions} />
             </Panel>
-            <Panel title="Editors">
+            <Panel title="editors">
               <BarList total={projects} items={editors} />
             </Panel>
             <Panel title="TypeScript compilers">

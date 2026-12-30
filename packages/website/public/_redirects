@@ -1,2 +1,5 @@
 # the first page of the docs is at /docs
 /docs/start /docs 301
+# these are parts of other pages now
+/docs/cli-commands /docs/cli#commands 301
+/docs/data-sensitivity /docs/bug-report-contents#sensitivity 301

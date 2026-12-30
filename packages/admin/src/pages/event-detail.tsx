@@ -133,17 +133,17 @@ const AppStarted = ({ data }: { data: Data<EventAppStartedSuccess> }) => {
   return (
     <>
       {data.openedByMcp && (
-        <Alert severity="info">An agent opened the app.</Alert>
+        <Alert severity="info">an agent opened the app.</Alert>
       )}
       {data.sourceHistory?.fromFile?.length === 0 && (
         <Alert severity="info">
-          There was no settings file yet, so this was probably the first time.
+          there was no settings file yet, so this was probably the first time.
         </Alert>
       )}
-      <Panel title="Project">
-        <Facts facts={[["Folder", data.projectRoot]]} />
+      <Panel title="project">
+        <Facts facts={[["folder", data.projectRoot]]} />
       </Panel>
-      <Panel title="Settings" note="And where each of them came from.">
+      <Panel title="settings" note="and where each of them came from.">
         <Facts
           facts={Object.entries(data.settings ?? {}).map(([name, value]) => {
             const source = sourceOf(name);
@@ -181,16 +181,16 @@ const GeneratedTrace = ({
       <Chips>
         {packageManager && (
           <StatChip
-            label="Package manager"
+            label="package manager"
             value={packageManager}
             icon={<PackageManagerIcon packageManager={packageManager} />}
           />
         )}
-        <NumberChip label="Duration" value={duration} format={formatDuration} />
+        <NumberChip label="duration" value={duration} format={formatDuration} />
         {"typeCount" in data && (
           <>
-            <NumberChip label="Types" value={data.typeCount} />
-            <NumberChip label="Trace events" value={data.traceCount} />
+            <NumberChip label="types" value={data.typeCount} />
+            <NumberChip label="trace events" value={data.traceCount} />
             <NumberChip
               label="trace.json"
               value={data.traceJsonFileSize}
@@ -204,12 +204,12 @@ const GeneratedTrace = ({
           </>
         )}
       </Chips>
-      <Panel title="How it ran">
+      <Panel title="how it ran">
         <Facts
           facts={[
-            ["Folder", projectRoot],
-            ["Extra flags for tsc", tscExtraFlags],
-            ["With the --project flag", applyTscProjectFlag],
+            ["folder", projectRoot],
+            ["extra flags for tsc", tscExtraFlags],
+            ["with the --project flag", applyTscProjectFlag],
           ]}
         />
       </Panel>
@@ -225,24 +225,24 @@ const AnalyzedTrace = ({ data }: { data: Data<EventAnalyzeTraceSuccess> }) => {
     <>
       <Chips>
         <NumberChip
-          label="Duration"
+          label="duration"
           value={data.duration}
           format={formatDuration}
         />
-        <NumberChip label="Hotspots" value={data.totalHotspots} />
+        <NumberChip label="hotspots" value={data.totalHotspots} />
         <NumberChip
-          label="Duplicate packages"
+          label="duplicate packages"
           value={data.totalDuplicatePackages}
         />
         <NumberChip
-          label="Most copies of one"
+          label="most copies of one"
           value={data.mostDuplicatedPackageInstances}
         />
-        <NumberChip label="Files" value={files?.totalFiles} />
+        <NumberChip label="files" value={files?.totalFiles} />
       </Chips>
       <Panel
         title="TypeScript's limits"
-        note="How often the project ran into each."
+        note="how often the project ran into each."
       >
         <Facts
           facts={Object.entries(depthLimitCounts).map(([limit, count]) => [
@@ -258,10 +258,10 @@ const AnalyzedTrace = ({ data }: { data: Data<EventAnalyzeTraceSuccess> }) => {
 const BuiltTypeGraph = ({ data }: { data: Data<EventTypeGraphSuccess> }) => (
   <>
     <Chips>
-      <NumberChip label="Types" value={data.nodeCount} />
-      <NumberChip label="Links" value={data.linkCount} />
+      <NumberChip label="types" value={data.nodeCount} />
+      <NumberChip label="links" value={data.linkCount} />
       <NumberChip
-        label="Duration"
+        label="duration"
         value={data.duration}
         format={formatDuration}
       />
@@ -283,15 +283,15 @@ const McpToolCall = ({
     <>
       {"reason" in data && <Alert severity="error">{data.reason}</Alert>}
       <Chips>
-        <StatChip label="Tool" value={data.tool ?? "–"} />
+        <StatChip label="tool" value={data.tool ?? "–"} />
         <NumberChip
-          label="Duration"
+          label="duration"
           value={data.duration}
           format={formatDuration}
         />
         {data.client && (
           <StatChip
-            label="Client"
+            label="client"
             value={`${data.client.name} ${data.client.version}`}
           />
         )}
@@ -300,18 +300,18 @@ const McpToolCall = ({
         )}
       </Chips>
       {benchmark && (
-        <Panel title={`Benchmark ${benchmark.number} of this session`}>
+        <Panel title={`benchmark ${benchmark.number} of this session`}>
           <Facts
             facts={[
-              ["Check time", formatDuration(benchmark.checkTime)],
+              ["check time", formatDuration(benchmark.checkTime)],
               [
-                "Check time of the baseline",
+                "check time of the baseline",
                 benchmark.baselineCheckTime === null
-                  ? "This is the baseline"
+                  ? "this is the baseline"
                   : formatDuration(benchmark.baselineCheckTime),
               ],
-              ["Types", formatNumber(benchmark.typeCount)],
-              ["Type errors", formatNumber(benchmark.typeErrors)],
+              ["types", formatNumber(benchmark.typeCount)],
+              ["type errors", formatNumber(benchmark.typeErrors)],
             ]}
           />
         </Panel>
@@ -342,14 +342,14 @@ const Content = ({ event: { name, data } }: { event: EventDetail }) => {
     default:
       return (
         <Alert severity="error" sx={{ overflowWrap: "anywhere" }}>
-          {"reason" in data ? String(data.reason) : "No reason given"}
+          {"reason" in data ? String(data.reason) : "no reason given"}
         </Alert>
       );
   }
 };
 
 const Session = ({ event: { session } }: { event: EventDetail }) => (
-  <Panel title="The same session" note="Everything that happened, in order.">
+  <Panel title="the same session" note="everything that happened, in order.">
     <List sx={{ mx: -1 }}>
       {session.map(({ id, name, timestamp, tool }) => (
         <ListItemLink
@@ -405,13 +405,13 @@ const Detail = ({ name, id }: Pick<EventDetail, "name" | "id">) => (
           </Box>
           <Chips>
             <StatChip
-              label="Platform"
+              label="platform"
               value={event.platform ?? "–"}
               icon={<PlatformIcon platform={event.platform} />}
             />
-            <StatChip label="Version" value={event.version ?? "–"} />
-            <StatChip label="Mode" value={event.mode ?? "–"} />
-            <StatChip label="Session" value={event.sessionId} />
+            <StatChip label="version" value={event.version ?? "–"} />
+            <StatChip label="mode" value={event.mode ?? "–"} />
+            <StatChip label="session" value={event.sessionId} />
           </Chips>
           <Content event={event} />
           {event.session.length > 1 && <Session event={event} />}

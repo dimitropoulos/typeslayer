@@ -193,7 +193,7 @@ export const GraphCanvas = () => {
             Bring them back
           </Button>
         ) : (
-          <Button onClick={() => slay()}>Slay the largest one</Button>
+          <Button onClick={() => slay()}>slay the largest one</Button>
         )}
       </Stack>
     </Box>

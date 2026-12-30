@@ -122,7 +122,7 @@ export const Step3Diagnostics = () => {
                   color="inherit"
                   onClick={() => setIsErrorDialogOpen(true)}
                 >
-                  View details
+                  view details
                 </Button>
               }
             >
@@ -172,7 +172,7 @@ export const Step3Diagnostics = () => {
               startIcon={<Insights />}
               sx={{ alignSelf: "start" }}
             >
-              Run Diagnostics
+              run diagnostics
             </Button>
             <Button
               variant="outlined"

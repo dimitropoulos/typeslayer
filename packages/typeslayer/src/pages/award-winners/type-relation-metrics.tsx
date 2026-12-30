@@ -1,3 +1,4 @@
+import { lowercaseSentences } from "@typeslayer/docs";
 import {
   Alert,
   AlertTitle,
@@ -85,7 +86,7 @@ export function RelationAward({
     >
       <Alert severity="info">
         <AlertTitle>
-          No <InlineCode>"{title}"</InlineCode> Relations Found
+          no <InlineCode>"{title}"</InlineCode> relations found
         </AlertTitle>
         <Stack
           sx={{
@@ -93,9 +94,9 @@ export function RelationAward({
           }}
         >
           <Typography>
-            Your codebase has no types with this relation.
+            your codebase has no types with this relation.
           </Typography>
-          <Typography>That's not necessarily a good or bad thing.</Typography>
+          <Typography>that's not necessarily a good or bad thing.</Typography>
           <Typography>Just.. a thing.</Typography>
         </Stack>
       </Alert>
@@ -171,7 +172,7 @@ export function RelationAward({
       >
         <TitleSubtitle
           title={title}
-          subtitle={description}
+          subtitle={lowercaseSentences(description)}
           icon={<Icon fontSize="large" />}
         />
         {isLoading ? (
@@ -264,7 +265,7 @@ const TypeMetricsListItem = ({ typeId }: { typeId: TypeId }) => {
   if (!resolvedType) {
     return (
       <ListItem sx={sx}>
-        <Alert severity="error">Type not found</Alert>
+        <Alert severity="error">type not found</Alert>
       </ListItem>
     );
   }

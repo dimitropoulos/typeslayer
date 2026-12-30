@@ -1,9 +1,15 @@
+import Article from "@mui/icons-material/Article";
+import CallMerge from "@mui/icons-material/CallMerge";
 import CheckCircleOutlined from "@mui/icons-material/CheckCircleOutlined";
 import ErrorOutlineOutlined from "@mui/icons-material/ErrorOutlineOutlined";
 import Feedback from "@mui/icons-material/Feedback";
 import Group from "@mui/icons-material/Group";
 import Insights from "@mui/icons-material/Insights";
+import Language from "@mui/icons-material/Language";
 import Menu from "@mui/icons-material/Menu";
+import Public from "@mui/icons-material/Public";
+import SmartToy from "@mui/icons-material/SmartToy";
+import Visibility from "@mui/icons-material/Visibility";
 import {
   Alert,
   AppBar,
@@ -30,7 +36,13 @@ import logo from "./assets/doom-nightmare-admin.png";
 import { PersonAvatar } from "./components/avatar";
 import { ListItemLink } from "./components/links";
 import { EVENT_KINDS, TOOL_ICONS } from "./event-kinds";
-import { useEventCounts, useFeedbackCounts, useMe, useTool } from "./hooks";
+import {
+  useEventCounts,
+  useFeedbackCounts,
+  useFilters,
+  useMe,
+  useTool,
+} from "./hooks";
 import { HEADER_HEIGHT } from "./layout";
 import { EXPLORE_PAGES } from "./pages/explore-pages";
 import { SIGN_OUT_URL } from "./pages/user";
@@ -44,9 +56,13 @@ interface NavItem {
   /** only the calls of this one */
   tool?: McpTool;
   title: string;
+  /** if the title is too long for the menu */
+  label?: string;
   icon: ReactNode;
   exact?: boolean;
   count?: ReactNode;
+  /** what is being looked at stays the same between these */
+  keepsFilters?: boolean;
   /** only for the ones that belong to the item above them */
   child?: { label: string };
 }
@@ -132,6 +148,48 @@ const NAVIGATION: { title: string; items: NavItem[] }[] = [
     ],
   },
   {
+    title: "Website",
+    items: [
+      {
+        to: "/website",
+        title: "Website: Overview",
+        label: "Overview",
+        icon: <Language />,
+        exact: true,
+      },
+      {
+        to: "/website/pages",
+        title: "Website: Pages",
+        label: "Pages",
+        icon: <Article />,
+      },
+      {
+        to: "/website/sources",
+        title: "Website: Sources",
+        label: "Sources",
+        icon: <CallMerge />,
+      },
+      {
+        to: "/website/visitors",
+        title: "Website: Visitors",
+        label: "Visitors",
+        icon: <Public />,
+      },
+      {
+        to: "/website/bots",
+        title: "Website: Bots",
+        label: "Bots",
+        icon: <SmartToy />,
+      },
+      {
+        to: "/website/views",
+        title: "Website: Every view",
+        label: "Every view",
+        icon: <Visibility />,
+      },
+    ].map((item): NavItem => ({ ...item, keepsFilters: true })),
+  },
+  {
     title: "Feedback",
     items: [
       {
@@ -157,6 +215,7 @@ const Navigation = ({
 }) => {
   const { name } = useParams({ strict: false });
   const currentTool = useTool();
+  const filters = useFilters();
   const showsToolCalls = name?.startsWith("mcp_tool_call_") ?? false;
   /** Undefined if the address is enough to know it */
   const isSelected = ({ to, tool }: NavItem) => {
@@ -169,7 +228,7 @@ const Navigation = ({
   };
 
   return (
-    <List component="nav" aria-label="Main" sx={{ py: 1 }}>
+    <List component="nav" aria-label="main" sx={{ py: 1 }}>
       {NAVIGATION.map(({ title: section, items }) => (
         <Fragment key={section}>
           {!collapsed && (
@@ -179,6 +238,7 @@ const Navigation = ({
           )}
           {items.map(item => {
             const { to, tool, title, icon, count, child, exact = false } = item;
+            const label = child?.label ?? item.label ?? title;
             const selected = isSelected(item);
             return (
               <Tooltip
@@ -188,7 +248,7 @@ const Navigation = ({
               >
                 <ListItemLink
                   to={to}
-                  search={tool ? { tool } : {}}
+                  search={tool ? { tool } : item.keepsFilters ? filters : {}}
                   onClick={onNavigate}
                   activeOptions={{ exact, includeSearch: false }}
                   {...(selected === undefined
@@ -209,7 +269,7 @@ const Navigation = ({
                   </ListItemIcon>
                   {!collapsed && (
                     <>
-                      <ListItemText primary={child?.label ?? title} />
+                      <ListItemText primary={label} />
                       {count}
                     </>
                   )}
@@ -230,7 +290,7 @@ const NoAccess = ({ message }: { message: string }) => (
       {message} Ask an owner of this site to add you.
     </Alert>
     <Button variant="contained" href={SIGN_OUT_URL}>
-      Sign out
+      sign out
     </Button>
   </Stack>
 );
@@ -271,7 +331,7 @@ export const App = () => {
           }}
         >
           <IconButton
-            aria-label={isDesktop ? "Make the menu smaller" : "Open the menu"}
+            aria-label={isDesktop ? "make the menu smaller" : "open the menu"}
             aria-expanded={isDesktop ? !isCollapsed : isOpen}
             onClick={() =>
               isDesktop
@@ -289,7 +349,7 @@ export const App = () => {
             <Tooltip title={me.name || me.email}>
               <Link
                 to="/user"
-                aria-label="Your page"
+                aria-label="your page"
                 style={{ display: "flex", padding: 4, textDecoration: "none" }}
               >
                 <PersonAvatar person={me} />

@@ -236,7 +236,7 @@ export const TypeRelationsDialog = ({
   return (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        Type Relations to{" "}
+        type relations to{" "}
         <TypeSummary
           typeId={resolvedType.id}
           name={getHumanReadableName(resolvedType)}
@@ -250,7 +250,7 @@ export const TypeRelationsDialog = ({
       </DialogContent>
 
       <DialogActions>
-        <Button onClick={onClose}>Close</Button>
+        <Button onClick={onClose}>close</Button>
       </DialogActions>
     </Dialog>
   );

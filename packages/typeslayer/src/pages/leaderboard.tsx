@@ -53,7 +53,7 @@ const useLeaderboardStats = () => {
       );
       if (!response.ok) {
         throw new Error(
-          `Failed to fetch leaderboard stats: ${response.status}`,
+          `failed to fetch leaderboard stats: ${response.status}`,
         );
       }
       const data: LeaderboardNumber[] = await response.json();
@@ -83,12 +83,12 @@ export const LeaderboardPage = () => {
         "https://typeslayer-analytics.typeslayer.workers.dev/invalidate",
       );
       showToast({
-        message: `Leaderboard cache invalidated: ${await response.text()}`,
+        message: `leaderboard cache invalidated: ${await response.text()}`,
         severity: "success",
       });
     } catch (error) {
       showToast({
-        message: `Failed to invalidate leaderboard cache: ${error}`,
+        message: `failed to invalidate leaderboard cache: ${error}`,
         severity: "error",
       });
     }
@@ -415,7 +415,7 @@ const SelectedLeaderboardNumberDetails = ({
               </TableCell>
             </TableRow>
             <TableRow>
-              <TableCell>Standard Deviation</TableCell>
+              <TableCell>standard deviation</TableCell>
               <TableCell align="right">
                 <InlineCode>{format(selected.standardDeviation)}</InlineCode>
               </TableCell>
@@ -440,8 +440,8 @@ const SelectedLeaderboardNumberDetails = ({
           justifyContent: "space-between",
         }}
       >
-        <GroupOfTen label="Top" values={selected.top10.map(format)} />
-        <GroupOfTen label="Bottom" values={selected.bottom10.map(format)} />
+        <GroupOfTen label="top" values={selected.top10.map(format)} />
+        <GroupOfTen label="bottom" values={selected.bottom10.map(format)} />
       </Stack>
     </Box>
   );
@@ -451,7 +451,7 @@ const GroupOfTen = ({
   label,
   values,
 }: {
-  label: "Top" | "Bottom";
+  label: "top" | "bottom";
   values: string[];
 }) => {
   return (
@@ -466,7 +466,7 @@ const GroupOfTen = ({
     >
       <PaperHeading
         title={`${label} 10`}
-        icon={label === "Top" ? ArrowUpward : ArrowDownward}
+        icon={label === "top" ? ArrowUpward : ArrowDownward}
       />
       <Stack sx={{ py: 1, px: 2 }}>
         {values.length === 0 ? (
@@ -572,7 +572,7 @@ const LeaderboardNumberListItem = ({
   onClick: () => void;
 }) => {
   if (!leaderboardNumber) {
-    return <div>No data</div>;
+    return <div>no data</div>;
   }
 
   const format = leaderboardNumberFormatter(leaderboardNumber.format);

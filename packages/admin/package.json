@@ -46,6 +46,7 @@
     "@typeslayer/feedback": "workspace:*",
     "@typeslayer/rust-types": "workspace:*",
     "@typeslayer/validate": "workspace:*",
+    "@typeslayer/website": "workspace:*",
     "@vitejs/plugin-react": "6.4.0",
     "cf": "1.4.0",
     "typescript": "7.1.2",

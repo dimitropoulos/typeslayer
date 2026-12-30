@@ -13,7 +13,7 @@ const tabDefinitions = [
   { label: "GitHub", key: "github" },
   { label: "GitLab", key: "gitlab" },
   { label: "package.json", key: "package-json" },
-  { label: "Limits", key: "limits" },
+  { label: "limits", key: "limits" },
 ];
 
 export const CiCdIntegration = () => {

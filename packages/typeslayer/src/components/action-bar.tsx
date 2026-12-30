@@ -43,7 +43,7 @@ const HelpDialog = () => {
         </Stack>
         <DialogActions>
           <Button onClick={handleClose} color="primary">
-            Close
+            close
           </Button>
         </DialogActions>
       </Dialog>
@@ -62,14 +62,14 @@ export const ActionBar: FC<{ collapsed: boolean }> = ({ collapsed }) => {
       const savedPath = await invoke<string>("take_screenshot");
       showToast({
         message: savedPath
-          ? `Screenshot saved to ${savedPath} and copied to clipboard`
-          : "Screenshot captured",
+          ? `screenshot saved to ${savedPath} and copied to clipboard`
+          : "screenshot captured",
         severity: "success",
       });
     } catch (error) {
       console.error("Failed to take screenshot", error);
       showToast({
-        message: `Unable to capture screenshot: ${String(error)}`,
+        message: `unable to capture screenshot: ${String(error)}`,
         severity: "error",
       });
     }

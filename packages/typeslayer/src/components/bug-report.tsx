@@ -36,7 +36,7 @@ import { FeedbackForm } from "./feedback-form";
 import { detectPlatformSlash } from "./utils";
 
 const supportEmail = "typeslayer@dimitrimitropoulos.com";
-const buttonText = "Zip and Download Locally";
+const buttonText = "zip and download locally";
 
 type TabName = "feedback" | "create" | "upload";
 
@@ -71,10 +71,10 @@ export const BugReport = ({
     () => [
       ...(files ?? []),
       ...(stdout
-        ? [describeOutput("stdout", "What the compiler printed")]
+        ? [describeOutput("stdout", "what the compiler printed")]
         : []),
       ...(stderr
-        ? [describeOutput("stderr", "The errors that the compiler printed")]
+        ? [describeOutput("stderr", "the errors that the compiler printed")]
         : []),
     ],
     [files, stdout, stderr],
@@ -100,7 +100,7 @@ export const BugReport = ({
           startIcon={<BugReportIcon />}
           variant="contained"
         >
-          Create Bug Report
+          create bug report
         </Button>
       ) : (
         <IconButton
@@ -125,9 +125,9 @@ export const BugReport = ({
         fullWidth
       >
         <Tabs onChange={changeTabs} value={selectedTab}>
-          <Tab value="feedback" label="Send Feedback" />
-          <Tab value="create" label="Create A Bug Report" />
-          <Tab value="upload" label="Upload A Bug Report" />
+          <Tab value="feedback" label="send feedback" />
+          <Tab value="create" label="create a bug report" />
+          <Tab value="upload" label="upload a bug report" />
         </Tabs>
 
         {selectedTab === "upload" && <UploadABugReport onClose={onClose} />}
@@ -199,11 +199,11 @@ const CreateABugReport = ({
       };
 
       showToast({
-        message: `Bug report downloaded to: ${zipPath.split(detectPlatformSlash()).pop()}`,
+        message: `bug report downloaded to: ${zipPath.split(detectPlatformSlash()).pop()}`,
         severity: "success",
         duration: 10_000,
         action: {
-          label: "Open Folder",
+          label: "open folder",
           icon: <FolderOpen />,
           onClick: handleOpenContainingDirectory,
         },
@@ -225,11 +225,11 @@ const CreateABugReport = ({
             fullWidth
             multiline
             rows={2}
-            label={`Describe the bug${description ? "" : " (required)"}`}
+            label={`describe the bug${description ? "" : " (required)"}`}
             autoFocus
             value={description}
             onChange={e => setDescription(e.target.value)}
-            placeholder="Please describe what you were doing when the bug occurred, what you expected to happen, and what actually happened..."
+            placeholder="please describe what you were doing when the bug occurred, what you expected to happen, and what actually happened..."
             disabled={isSubmitting}
           />
 
@@ -258,7 +258,7 @@ const CreateABugReport = ({
                   await navigator.clipboard.writeText(supportEmail);
                 }}
                 sx={{ ml: 1 }}
-                title="Copy email to clipboard"
+                title="copy email to clipboard"
               >
                 <ContentCopy fontSize="small" />
               </IconButton>
@@ -274,7 +274,7 @@ const CreateABugReport = ({
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={isSubmitting}>
-          Cancel
+          cancel
         </Button>
         <Button
           onClick={handleSubmit}
@@ -302,7 +302,7 @@ const UploadABugReport = ({ onClose }: { onClose: () => void }) => {
       try {
         await invoke<void>("upload_bug_report", { zipPath: filePath });
         showToast({
-          message: "Bug report uploaded and restored successfully",
+          message: "bug report uploaded and restored successfully",
           severity: "success",
         });
         onClose();
@@ -370,7 +370,7 @@ const UploadABugReport = ({ onClose }: { onClose: () => void }) => {
               }
             } else {
               showToast({
-                message: "Please drop a .zip bug report file",
+                message: "please drop a .zip bug report file",
                 severity: "warning",
               });
             }
@@ -451,7 +451,7 @@ const UploadABugReport = ({ onClose }: { onClose: () => void }) => {
         ) : null}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>cancel</Button>
       </DialogActions>
     </>
   );

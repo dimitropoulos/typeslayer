@@ -62,7 +62,7 @@ export const TimeChart = <K extends string>({
 
   return (
     <Box>
-      <Legend keys={keys} />
+      {keys.length > 1 && <Legend keys={keys} />}
       <Stack direction="row" sx={{ gap: 1 }}>
         <Box
           aria-hidden
@@ -193,7 +193,7 @@ export const TimeChart = <K extends string>({
           color="textSecondary"
           sx={{ cursor: "pointer", width: "fit-content" }}
         >
-          Show as a table
+          show as a table
         </Typography>
         <Box sx={{ maxHeight: 320, overflow: "auto", mt: 1 }}>
           <Table>

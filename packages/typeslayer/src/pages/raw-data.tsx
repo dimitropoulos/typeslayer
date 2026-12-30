@@ -85,7 +85,7 @@ const RAW_ITEMS: Record<
     route: "analyze-trace",
     label: ANALYZE_TRACE_FILENAME,
     description:
-      "Summary insights extracted from trace.json, including hotspots and duplicate packages.",
+      "summary insights extracted from trace.json, including hotspots and duplicate packages.",
     usePreview: useGetAnalyzeTracePreview,
     useValidate: useValidateAnalyzeTrace,
     useRegenerate: useGenerateAnalyzeTrace,
@@ -96,7 +96,7 @@ const RAW_ITEMS: Record<
     route: "trace-json",
     label: TRACE_JSON_FILENAME,
     description:
-      "Raw event trace emitted by the TypeScript compiler during type checking.",
+      "raw event trace emitted by the TypeScript compiler during type checking.",
     usePreview: useGetTraceJsonPreview,
     useValidate: useValidateTraceJson,
     useRegenerate: useGenerateTrace,
@@ -106,7 +106,7 @@ const RAW_ITEMS: Record<
   types: {
     route: "types-json",
     label: TYPES_JSON_FILENAME,
-    description: "Resolved types catalog containing metadata for each type id.",
+    description: "resolved types catalog containing metadata for each type id.",
     usePreview: useGetTypesJsonPreview,
     useValidate: useValidateTypesJson,
     useRegenerate: useGenerateTrace,
@@ -127,7 +127,7 @@ const RAW_ITEMS: Record<
     route: "type-graph",
     label: TYPE_GRAPH_FILENAME,
     description:
-      "Type graph representing relationships between types in the TypeScript project.",
+      "type graph representing relationships between types in the TypeScript project.",
     usePreview: useGetTypeGraphPreview,
     useValidate: useValidateTypeGraph,
     useRegenerate: useGenerateTypeGraph,
@@ -142,7 +142,7 @@ const COMPILATION_STATS_ITEMS = {
     route: "compilation-files",
     label: "Source Files",
     description:
-      "List of source files included in the compilation, in the order TypeScript parsed them.",
+      "list of source files included in the compilation, in the order TypeScript parsed them.",
   },
 };
 
@@ -292,11 +292,11 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
     try {
       await navigator.clipboard.writeText(preview);
       showToast({
-        message: "Copied to clipboard",
+        message: "copied to clipboard",
         severity: "success",
       });
     } catch {
-      showToast({ message: "Copy failed", severity: "error" });
+      showToast({ message: "copy failed", severity: "error" });
     }
   }, [preview, showToast]);
 
@@ -312,30 +312,30 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
         try {
           await invoke<void>("open_file", { path: dest });
         } catch {
-          showToast({ message: "Failed to open file", severity: "error" });
+          showToast({ message: "failed to open file", severity: "error" });
         }
       };
 
       showToast({
-        message: `Downloaded to: ${dest}`,
+        message: `downloaded to: ${dest}`,
         severity: "success",
         action: {
-          label: "Open",
+          label: "open",
           icon: <FolderOpen />,
           onClick: handleOpenFile,
         },
       });
     } catch {
-      showToast({ message: "Download failed", severity: "error" });
+      showToast({ message: "download failed", severity: "error" });
     }
   }, [filename, showToast]);
 
   const onValidate = useCallback(async () => {
     try {
       await validate.mutateAsync();
-      showToast({ message: "Verified: OK", severity: "success" });
+      showToast({ message: "verified: OK", severity: "success" });
     } catch (error) {
-      showToast({ message: "Validate failed", severity: "error" });
+      showToast({ message: "it isn't valid", severity: "error" });
       console.error(error);
     }
   }, [validate, showToast]);
@@ -354,7 +354,7 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
       await upload(selected);
       showToast({ message: `Uploaded: ${selected}`, severity: "success" });
     } catch {
-      showToast({ message: "Upload failed", severity: "error" });
+      showToast({ message: "upload failed", severity: "error" });
     }
   }, [upload, showToast, filename]);
 
@@ -364,11 +364,11 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
     try {
       await navigator.clipboard.writeText(absolutePath);
       showToast({
-        message: `Path copied to clipboard: ${absolutePath}`,
+        message: `path copied to clipboard: ${absolutePath}`,
         severity: "success",
       });
     } catch {
-      showToast({ message: "Copy path failed", severity: "error" });
+      showToast({ message: "copy path failed", severity: "error" });
     }
   }, [absolutePath, showToast]);
 
@@ -376,7 +376,7 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
     try {
       await invoke<void>("open_file", { path: absolutePath });
     } catch {
-      showToast({ message: "Failed to open file", severity: "error" });
+      showToast({ message: "failed to open file", severity: "error" });
     }
   }, [absolutePath, showToast]);
 
@@ -414,7 +414,7 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
           startIcon={<VerifiedUser />}
           loading={validate.isPending}
         >
-          Validate
+          validate
         </Button>
 
         <Button
@@ -423,11 +423,11 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
           startIcon={<Autorenew />}
           loading={isRegenerating}
         >
-          Regenerate
+          regenerate
         </Button>
 
         <Button variant="outlined" onClick={onCopy} startIcon={<FileCopy />}>
-          Copy Contents
+          copy contents
         </Button>
 
         <Button
@@ -435,7 +435,7 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
           onClick={onDownload}
           startIcon={<Download />}
         >
-          Download
+          download
         </Button>
 
         <Button
@@ -444,7 +444,7 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
           startIcon={<FileUpload />}
           loading={isUploading}
         >
-          Upload
+          upload
         </Button>
 
         <Button
@@ -452,7 +452,7 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
           onClick={onCopyPath}
           startIcon={<FileCopy />}
         >
-          Copy Path
+          copy path
         </Button>
 
         <Button
@@ -460,7 +460,7 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
           onClick={onOpenFile}
           startIcon={<FolderOpen />}
         >
-          Open File
+          open file
         </Button>
       </Stack>
 
@@ -480,7 +480,7 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
           fileName={absolutePath}
         />
       ) : (
-        <Alert severity="error">File not found.</Alert>
+        <Alert severity="error">file not found.</Alert>
       )}
     </Stack>
   );

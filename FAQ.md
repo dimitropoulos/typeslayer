@@ -162,7 +162,7 @@ none of your source files are in there. making one only saves it on your compute
 
 ## how do I send feedback?
 
-with the speech bubble icon in the bottom left of the app, or by telling your agent "send feedback about typeslayer". what didn't work is the most useful for me.
+with [the form on the website](https://typeslayer.dev/docs/feedback), with the speech bubble icon in the bottom left of the app, or by telling your agent "send feedback about typeslayer". what didn't work is the most useful for me.
 
 I get what you wrote, your version of TypeSlayer, and your operating system. from your agent also which agent it is, and how large your project is and how long it took to check. a bug report is only sent along if you want that, and those get deleted after 180 days. I don't store your IP address. if you'd like an answer then leave me a way to reach you.
 

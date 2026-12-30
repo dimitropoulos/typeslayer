@@ -139,9 +139,9 @@ const TriviaTypeKinds = () => {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell align="right">Count</TableCell>
+              <TableCell align="right">count</TableCell>
               <TableCell>Percentage</TableCell>
-              <TableCell>Type Flags</TableCell>
+              <TableCell>type flags</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>

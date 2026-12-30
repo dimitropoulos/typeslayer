@@ -62,7 +62,7 @@ export const Treemap = () => {
         await navigator.clipboard.writeText(path);
         showToast({
           message:
-            "Copied file path to clipboard.\n\nPaste it into Perfetto to learn more.",
+            "copied file path to clipboard.\n\npaste it into Perfetto to learn more.",
           severity: "success",
         });
       }
@@ -89,7 +89,7 @@ export const Treemap = () => {
     return (
       <Box sx={{ mx: 4, mt: 4 }}>
         <Typography variant="h4" color="error">
-          Error Loading Treemap
+          error loading the treemap
         </Typography>
         <Typography>{String(error)}</Typography>
       </Box>
@@ -259,7 +259,7 @@ export const Treemap = () => {
             mt: 1,
           }}
         >
-          File compilation times visualized by directory and duration
+          file compilation times visualized by directory and duration
           (milliseconds)
         </Typography>
       </Box>

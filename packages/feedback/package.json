@@ -9,7 +9,10 @@
   },
   "packageManager": "pnpm@12.31.0",
   "exports": {
-    ".": "./shared.ts"
+    ".": "./shared.ts",
+    "./receive": "./worker/receive.ts",
+    "./env": "./worker/env.ts",
+    "./fake": "./test/fake.ts"
   },
   "scripts": {
     "deploy": "tsc && cf deploy",

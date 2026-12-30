@@ -159,7 +159,7 @@ export function App() {
           <IconButton
             onClick={handleToggle}
             size="small"
-            aria-label="Toggle sidebar"
+            aria-label="toggle sidebar"
             disableRipple
             sx={{
               position: "absolute",

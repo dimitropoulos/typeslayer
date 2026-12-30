@@ -91,7 +91,7 @@ export function CustomizeFlagsDialog({
         <Stack sx={{ flexDirection: "row", gap: 2, mt: 1, mb: 3 }}>
           <TextField
             fullWidth
-            label="Extra TSC Flags"
+            label="extra tsc flags"
             key={currentFlags} // Force re-render when currentFlags changes
             defaultValue={currentFlags ?? ""}
             sx={{ ".MuiInputBase-input": { fontFamily: "monospace" } }}
@@ -123,7 +123,7 @@ export function CustomizeFlagsDialog({
               alignSelf: "end",
             }}
           >
-            Reset
+            reset
           </Button>
         </Stack>
 
@@ -148,7 +148,7 @@ export function CustomizeFlagsDialog({
         </FormGroup>
 
         <Typography variant="h6" sx={{ mt: 4, mb: 1 }}>
-          Example
+          example
         </Typography>
         <Stack sx={{ gap: 2 }}>
           <Typography>
@@ -167,7 +167,7 @@ export function CustomizeFlagsDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Close</Button>
+        <Button onClick={onClose}>close</Button>
       </DialogActions>
     </Dialog>
   );
