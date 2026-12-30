@@ -31,6 +31,9 @@ pub struct Hit {
     pub path: Option<String>,
     pub line: Option<usize>,
     pub character: Option<usize>,
+    /// If the compiler doesn't say a line, then it's in one of these, or in the one after it if that's a comment
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub candidates: Vec<usize>,
     pub times: usize,
     /// It's a normal part of comparing types, or someone said that it's fine
     pub allowed: bool,
@@ -47,8 +50,19 @@ impl Hit {
     pub fn place(&self) -> String {
         match (&self.path, self.line, self.character) {
             (Some(path), Some(line), Some(character)) => format!("{path}:{line}:{character}"),
-            (Some(path), ..) => format!("somewhere in {path}"),
+            (Some(path), ..) => match self.candidates[..] {
+                [line] => format!("{path}:{line}"),
+                _ => format!("somewhere in {path}"),
+            },
             _ => "somewhere".to_string(),
+        }
+    }
+
+    /// The best guess, if there is one
+    pub fn likely_line(&self) -> Option<usize> {
+        match self.candidates[..] {
+            [line] => self.line.or(Some(line)),
+            _ => self.line,
         }
     }
 

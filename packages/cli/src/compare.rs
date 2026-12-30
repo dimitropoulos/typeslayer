@@ -389,6 +389,7 @@ pub mod tests {
             path: Some(path.to_string()),
             line: Some(line),
             character: Some(1),
+            candidates: Vec::new(),
             times: 1,
             allowed: false,
             new: None,

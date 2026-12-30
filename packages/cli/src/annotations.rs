@@ -60,7 +60,7 @@ pub fn for_github(projects: &[(Checked, Comparison)], directory: &Path) -> Strin
             if let Some(path) = &hit.path {
                 let path = in_repository(directory, path);
                 let _ = write!(out, "file={},", escape_property(&path));
-                if let Some(line) = hit.line {
+                if let Some(line) = hit.likely_line() {
                     let _ = write!(out, "line={line},");
                 }
                 if let Some(character) = hit.character {
@@ -96,7 +96,7 @@ pub fn for_gitlab(projects: &[(Checked, Comparison)], directory: &Path) -> Value
                 "severity": "major",
                 "location": {
                     "path": in_repository(directory, path),
-                    "lines": { "begin": hit.line.unwrap_or(1) },
+                    "lines": { "begin": hit.likely_line().unwrap_or(1) },
                 },
             }));
         }

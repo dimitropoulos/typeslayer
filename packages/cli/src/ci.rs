@@ -52,9 +52,13 @@ impl Links {
         }
     }
 
-    /// Like [`Self::file`], if it's worth to put it on a line of its own
-    pub fn code(&self, path: &str, line: usize) -> Option<String> {
-        self.file(path, Some(line)).filter(|_| self.shows_code)
+    /// Like [`Self::file`] for a few lines, if it's worth to put it on a line of its own
+    pub fn code(&self, path: &str, first: usize, last: usize) -> Option<String> {
+        let mut url = self.file(path, Some(first)).filter(|_| self.shows_code)?;
+        if last > first {
+            url += &format!("-L{last}");
+        }
+        Some(url)
     }
 
     /// `path` is relative to the root of the repository

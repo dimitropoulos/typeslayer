@@ -107,7 +107,8 @@ fn check_finds_what_the_compiler_hides() {
     };
     let found = project.fails(1, &["check"]);
     assert!(found.contains("the compiler gave up once"), "{found}");
-    assert!(found.contains("large.ts"), "{found}");
+    // the compiler doesn't say where, but that's where the comment is
+    assert!(found.contains("large.ts:3"), "{found}");
     assert!(
         found.contains("checkCrossProductUnion (size: 1,000,000)"),
         "{found}"
