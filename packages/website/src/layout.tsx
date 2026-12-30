@@ -109,6 +109,8 @@ export const Footer = () => (
   </Stack>
 );
 
+const SECTION_SPACE = { xs: 7, md: 11 };
+
 export const Section = ({
   id,
   title,
@@ -124,7 +126,15 @@ export const Section = ({
     component="section"
     id={id}
     maxWidth="lg"
-    sx={{ py: { xs: 7, md: 11 }, px: { xs: 2, md: 3 } }}
+    sx={{
+      py: SECTION_SPACE,
+      px: { xs: 2, md: 3 },
+      // a link goes to the heading, and not to the empty space above it
+      scrollMarginTop: {
+        xs: `-${SECTION_SPACE.xs * 8}px`,
+        md: `-${SECTION_SPACE.md * 8}px`,
+      },
+    }}
   >
     <Stack sx={{ gap: { xs: 3, md: 4 } }}>
       <Stack sx={{ gap: 2 }}>

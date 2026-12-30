@@ -15,7 +15,10 @@ export const toId = (title: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-/** Around a heading, so that you can link to what's below it. The icon shows up when you point at it. */
+/**
+ * Around a heading, so that you can link to what's below it. The icon only shows up when you point at it, and not at all where
+ * there's nothing to point with, because one at every heading is too much.
+ */
 export const HeadingLink = ({
   id,
   href = `#${id}`,
@@ -33,8 +36,7 @@ export const HeadingLink = ({
       "&:hover > .heading-link-icon, &:focus-visible > .heading-link-icon": {
         opacity: 1,
       },
-      // there's nothing to point with on a phone
-      "@media (hover: none)": { "& > .heading-link-icon": { opacity: 0.4 } },
+      "@media (hover: none)": { "& > .heading-link-icon": { display: "none" } },
     }}
   >
     {children}
@@ -43,7 +45,8 @@ export const HeadingLink = ({
       color="primary"
       fontSize="small"
       aria-hidden
-      sx={{ ml: 1, verticalAlign: "middle" }}
+      // it takes no space, or a long heading would get another line only for this
+      sx={{ ml: 1, mr: "-28px", verticalAlign: "middle" }}
     />
   </Box>
 );
