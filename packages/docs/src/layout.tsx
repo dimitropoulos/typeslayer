@@ -45,8 +45,7 @@ export const HeadingLink = ({
       color="primary"
       fontSize="small"
       aria-hidden
-      // it takes no space, or a long heading would get another line only for this
-      sx={{ ml: 1, mr: "-28px", verticalAlign: "middle" }}
+      sx={{ ml: 1, verticalAlign: "middle" }}
     />
   </Box>
 );
