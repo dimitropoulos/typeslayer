@@ -306,6 +306,8 @@ jobs:
           # the other binaries aren't on npm yet, and they aren't for this computer
           npm install "$RUNNER_TEMP"/packages/*.tgz
           npx typeslayer-cli --version
+          # and without the package that picks the right one
+          npx typeslayer-cli-linux-x64 --version
 
       - name: Verify tag matches package version
         if: startsWith(github.ref, 'refs/tags/typeslayer-v') # a manual run only tests the build
