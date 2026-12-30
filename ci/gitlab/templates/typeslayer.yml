@@ -1,0 +1,65 @@
+spec:
+  inputs:
+    stage:
+      default: test
+      description: The stage of the job
+    image:
+      default: node:24
+      description: Where to run. It needs Node.js 22 or newer
+    install:
+      default: npm ci
+      description: How to install the dependencies of the project
+    projects:
+      default: ""
+      description: The directories or tsconfigs to check, separated by spaces. The root of the repository by default
+    options:
+      default: ""
+      description: More options of `typeslayer-cli check`, like `--only-new --max-increase 10%`
+    version:
+      default: "0"
+      description: The version of `@typeslayer/cli`
+---
+typeslayer:
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.image ]]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # what the merge requests are compared with
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  variables:
+    # only so that it can be compared, everything else about the history doesn't matter
+    GIT_DEPTH: 1
+  script:
+    - $[[ inputs.install ]]
+    - mkdir -p /tmp/typeslayer && echo '{"private":true}' > /tmp/typeslayer/package.json
+    - (cd /tmp/typeslayer && npm install --no-audit --no-fund --loglevel=error "@typeslayer/cli@$[[ inputs.version ]]")
+    # what this job found when it last ran on the branch that this is compared with
+    - |
+      node --input-type=module -e '
+        import { writeFileSync } from "node:fs";
+        const { CI_API_V4_URL, CI_PROJECT_ID, CI_MERGE_REQUEST_TARGET_BRANCH_NAME, CI_DEFAULT_BRANCH, CI_JOB_NAME, CI_JOB_TOKEN } = process.env;
+        const branch = CI_MERGE_REQUEST_TARGET_BRANCH_NAME || CI_DEFAULT_BRANCH;
+        const query = new URLSearchParams({ job: CI_JOB_NAME, search_recent_successful_pipelines: "true" });
+        const response = await fetch(
+          `${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/jobs/artifacts/${encodeURIComponent(branch)}/raw/typeslayer.json?${query}`,
+          { headers: { "JOB-TOKEN": CI_JOB_TOKEN } },
+        );
+        if (response.ok) writeFileSync("/tmp/typeslayer/baseline.json", await response.text());
+        else console.log(`There is nothing from ${branch} to compare with yet (${response.status}).`);
+      '
+    - if [ -n "$TYPESLAYER_GITLAB_TOKEN" ]; then COMMENT=--comment; fi
+    - >-
+      /tmp/typeslayer/node_modules/.bin/typeslayer-cli check
+      --baseline /tmp/typeslayer/baseline.json
+      --save typeslayer.json
+      --markdown typeslayer.md
+      --code-quality typeslayer-code-quality.json
+      $COMMENT $[[ inputs.options ]]
+      -- $[[ inputs.projects ]]
+  artifacts:
+    when: always
+    paths:
+      - typeslayer.json
+      - typeslayer.md
+    reports:
+      codequality: typeslayer-code-quality.json

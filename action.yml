@@ -1,0 +1,149 @@
+name: TypeSlayer
+description: Fail when TypeScript gives up on a type and nobody notices, and see in the pull request if type checking gets slower
+author: Dimitri Mitropoulos
+branding:
+  icon: zap
+  color: red
+
+inputs:
+  projects:
+    description: The directories or tsconfigs to check, separated by spaces or lines. Relative to `working-directory`, which is the default
+    default: ""
+  working-directory:
+    description: Where to run
+    default: "."
+  allow:
+    description: Limits that don't fail, separated by spaces or lines, like `removeSubtypes`
+    default: ""
+  strict:
+    description: Also fail for the limits that are a normal part of comparing types
+    default: "false"
+  only-new:
+    description: Only fail for limits that the baseline doesn't have
+    default: "false"
+  max-increase:
+    description: Fail if type checking needs this much more than in the baseline, like `10%`. Several with a name, separated by spaces or lines, like `types=10%`
+    default: ""
+  baseline:
+    description: A file that `typeslayer-cli check --save` made. By default it's what this action saved when it last ran on the branch that the pull request is for
+    default: ""
+  comment:
+    description: "When to comment on the pull request: `changes`, `always` or `never`"
+    default: changes
+  comment-above:
+    description: For `changes`, how much more or less work type checking has to be
+    default: 5%
+  token:
+    description: To comment with. It needs the permission `pull-requests write`
+    default: ${{ github.token }}
+  version:
+    description: The version of `@typeslayer/cli`. By default it's the same as the one of this action
+    default: ""
+
+outputs:
+  ok:
+    description: Whether nothing failed, `true` or `false`
+    value: ${{ steps.check.outputs.ok }}
+  results:
+    description: The path of a JSON file with everything that was found
+    value: ${{ steps.setup.outputs.results }}
+  report:
+    description: The path of the report, in Markdown
+    value: ${{ steps.setup.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install TypeSlayer
+      id: setup
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        PROJECTS: ${{ inputs.projects }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: |
+        # so that several of these in the same repository don't get mixed up
+        name=$(printf '%s\n' "$WORKING_DIRECTORY" $PROJECTS | git hash-object --stdin)
+        directory=".cache/typeslayer/$name"
+        mkdir -p ~/"$directory"
+        {
+          echo "name=$name"
+          echo "saved=~/$directory/baseline.json"
+          echo "results=$HOME/$directory/results.json"
+          echo "report=$HOME/$directory/report.md"
+        } >> "$GITHUB_OUTPUT"
+        # it could be from an earlier job, if this isn't one of GitHub's own runners
+        rm -f ~/"$directory"/*
+
+        cli="$TYPESLAYER_CLI" # to try one that isn't published
+        if [ -z "$cli" ]; then
+          if [ -z "$VERSION" ]; then
+            VERSION=$(node -p 'JSON.parse(require("fs").readFileSync(process.env.GITHUB_ACTION_PATH + "/npm/cli/package.json", "utf8")).version')
+          fi
+          # not in the project, because it can have rules about which package manager is used
+          target="$RUNNER_TEMP/typeslayer-$VERSION"
+          mkdir -p "$target"
+          cd "$target"
+          echo '{"private":true}' > package.json
+          npm install --no-audit --no-fund --loglevel=error "@typeslayer/cli@$VERSION"
+          cli="$target/node_modules/.bin/typeslayer-cli"
+        fi
+        echo "cli=$cli" >> "$GITHUB_OUTPUT"
+
+    - name: Get what it was before
+      if: inputs.baseline == ''
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.setup.outputs.saved }}
+        key: typeslayer-1-${{ runner.os }}-${{ steps.setup.outputs.name }}-${{ github.event.pull_request.base.sha || github.event.before }}
+        # the last one, if that commit wasn't checked
+        restore-keys: typeslayer-1-${{ runner.os }}-${{ steps.setup.outputs.name }}-
+
+    - name: Check the types
+      id: check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        CLI: ${{ steps.setup.outputs.cli }}
+        RESULTS: ${{ steps.setup.outputs.results }}
+        REPORT: ${{ steps.setup.outputs.report }}
+        SAVED: ${{ steps.setup.outputs.saved }}
+        BASELINE: ${{ inputs.baseline }}
+        PROJECTS: ${{ inputs.projects }}
+        ALLOW: ${{ inputs.allow }}
+        STRICT: ${{ inputs.strict }}
+        ONLY_NEW: ${{ inputs.only-new }}
+        MAX_INCREASE: ${{ inputs.max-increase }}
+        COMMENT: ${{ inputs.comment }}
+        COMMENT_ABOVE: ${{ inputs.comment-above }}
+      run: |
+        set -f # `*` in an input isn't about files
+        arguments=(--save "$RESULTS" --markdown "$REPORT" --annotate)
+        arguments+=(--baseline "${BASELINE:-${SAVED/#\~/$HOME}}")
+        for limit in $ALLOW; do arguments+=(--allow "$limit"); done
+        for max in $MAX_INCREASE; do arguments+=(--max-increase "$max"); done
+        if [ "$STRICT" = true ]; then arguments+=(--strict); fi
+        if [ "$ONLY_NEW" = true ]; then arguments+=(--only-new); fi
+        if [ "$COMMENT" != never ]; then arguments+=("--comment=$COMMENT" --comment-above "$COMMENT_ABOVE"); fi
+
+        code=0
+        "$CLI" check "${arguments[@]}" -- $PROJECTS || code=$?
+        if [ -f "$REPORT" ]; then cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"; fi
+        if [ -f "$RESULTS" ]; then cp "$RESULTS" "${SAVED/#\~/$HOME}"; fi
+        echo "ok=$([ $code = 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+
+    # also if it failed, because then the next pull request isn't worse than this
+    - name: Save it, to compare with later
+      if: inputs.baseline == '' && steps.check.outputs.code != '2' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.setup.outputs.saved }}
+        key: typeslayer-1-${{ runner.os }}-${{ steps.setup.outputs.name }}-${{ github.sha }}
+
+    - name: Decide
+      shell: bash
+      env:
+        CODE: ${{ steps.check.outputs.code }}
+      run: exit "$CODE"

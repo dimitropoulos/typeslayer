@@ -330,3 +330,12 @@ jobs:
               (cd "npm/$package" && npm publish --access public --tag latest)
             fi
           done
+
+      # `uses: dimitropoulos/typeslayer@v0` in GitHub, and the template for GitLab. They need what was just published.
+      - name: Move the tags for CI
+        if: startsWith(github.ref, 'refs/tags/typeslayer-v')
+        run: |
+          VERSION="${GITHUB_REF_NAME#typeslayer-}"
+          git tag --force "$VERSION"
+          git tag --force "${VERSION%%.*}"
+          git push --force origin "refs/tags/$VERSION" "refs/tags/${VERSION%%.*}"

@@ -75,3 +75,45 @@ jobs:
 
       - name: Build the app and its installers
         run: pnpm --filter @typeslayer/internal tauri build --debug
+
+  # What's in action.yml, for this repository itself
+  types:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # to comment
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6 # the version comes from `packageManager` in package.json
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install workspace dependencies
+        env:
+          TYPESLAYER_SKIP_POSTINSTALL: true
+        run: pnpm install --frozen-lockfile
+
+      - name: Build internal libraries (@typeslayer/*)
+        run: pnpm --filter @typeslayer/common build && pnpm --filter @typeslayer/validate build && pnpm --filter @typeslayer/analytics build
+
+      - name: Build the command line tool
+        run: |
+          cargo build --locked --package typeslayer_cli
+          # the action would install the last version that's on npm
+          echo "TYPESLAYER_CLI=$PWD/target/debug/typeslayer-cli" >> "$GITHUB_ENV"
+
+      - name: Check the types
+        uses: ./
+        with:
+          projects: packages/admin packages/typeslayer packages/validate
+          max-increase: 25%
