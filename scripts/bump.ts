@@ -55,13 +55,7 @@ writeFileSync(
 console.log(`📦 Bumped main package: ${oldMainVersion} → ${newMainVersion}`);
 
 // Bump workspace packages
-const workspacePackages = [
-  "analytics",
-  "analyze-trace",
-  "common",
-  "rust-types",
-  "validate",
-];
+const workspacePackages = ["analytics", "common", "rust-types", "validate"];
 
 for (const pkgName of workspacePackages) {
   const pkgPath = join(rootDir, "packages", pkgName, "package.json");
@@ -107,14 +101,8 @@ tauriConfig.version = newMainVersion;
 writeFileSync(tauriConfigPath, `${JSON.stringify(tauriConfig, null, 2)}\n`);
 console.log(`  ✅ tauri.conf.json: ${oldTauriVersion} → ${newMainVersion}`);
 
-// Update Cargo.toml
-const cargoTomlPath = join(
-  rootDir,
-  "packages",
-  "typeslayer",
-  "src-tauri",
-  "Cargo.toml",
-);
+// Update Cargo.toml. All crates have the version of the workspace.
+const cargoTomlPath = join(rootDir, "Cargo.toml");
 const cargoToml = readFileSync(cargoTomlPath, "utf-8");
 const versionRegex = /^version\s*=\s*"[^"]*"/m;
 const oldCargoVersion = cargoToml.match(versionRegex)?.[0];
@@ -127,25 +115,20 @@ console.log(
   `  ✅ Cargo.toml: ${oldCargoVersion} → version = "${newMainVersion}"`,
 );
 
-// update Cargo.lock
-const cargoLockPath = join(
-  rootDir,
-  "packages",
-  "typeslayer",
-  "src-tauri",
-  "Cargo.lock",
-);
-const cargoLock = readFileSync(cargoLockPath, "utf-8");
-const cargoLockVersionRegex =
-  /(\[\[package\]\]\nname = "typeslayer"\nversion = ")[^"]*(")/m;
-const oldCargoLockVersion = cargoLock.match(cargoLockVersionRegex)?.[0];
-const updatedCargoLock = cargoLock.replace(
-  cargoLockVersionRegex,
-  `$1${newMainVersion}$2`,
-);
-writeFileSync(cargoLockPath, updatedCargoLock);
-console.log(
-  `  ✅ Cargo.lock: ${oldCargoLockVersion} → [[package]]\nname = "typeslayer"\nversion = "${newMainVersion}"`,
-);
+// Update Cargo.lock
+const cargoLockPath = join(rootDir, "Cargo.lock");
+let cargoLock = readFileSync(cargoLockPath, "utf-8");
+for (const crate of ["typeslayer", "typeslayer_core", "typeslayer_cli"]) {
+  const crateRegex = new RegExp(
+    `(\\[\\[package\\]\\]\\nname = "${crate}"\\nversion = ")([^"]*)(")`,
+  );
+  const oldVersion = cargoLock.match(crateRegex)?.[2];
+  if (oldVersion === undefined) {
+    throw new Error(`${crate} isn't in Cargo.lock`);
+  }
+  cargoLock = cargoLock.replace(crateRegex, `$1${newMainVersion}$3`);
+  console.log(`  ✅ Cargo.lock, ${crate}: ${oldVersion} → ${newMainVersion}`);
+}
+writeFileSync(cargoLockPath, cargoLock);
 
 console.log("\n✨ All packages bumped and synced!");

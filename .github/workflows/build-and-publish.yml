@@ -77,7 +77,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build internal libraries (@typeslayer/*)
-        run: pnpm --filter @typeslayer/common build && pnpm --filter @typeslayer/validate build && pnpm --filter @typeslayer/analyze-trace build && pnpm --filter @typeslayer/analytics build
+        run: pnpm --filter @typeslayer/common build && pnpm --filter @typeslayer/validate build && pnpm --filter @typeslayer/analytics build
 
       - name: Deploy Analytics Worker (Linux only)
         if: matrix.os == 'ubuntu-latest' && startsWith(github.ref, 'refs/tags/typeslayer-v')
@@ -95,7 +95,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p binaries/${{ matrix.platform }}
-          cp packages/typeslayer/src-tauri/target/${{ matrix.target }}/release/${{ matrix.binary }} binaries/${{ matrix.platform }}/
+          cp target/${{ matrix.target }}/release/${{ matrix.binary }} binaries/${{ matrix.platform }}/
           if [ "${{ matrix.os }}" != "windows-latest" ]; then chmod +x binaries/${{ matrix.platform }}/${{ matrix.binary }}; fi
 
       - name: Upload binary artifact
@@ -110,9 +110,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p bundles/linux
-          cp packages/typeslayer/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb bundles/linux/ || true
-          cp packages/typeslayer/src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm bundles/linux/ || true
-          cp packages/typeslayer/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage bundles/linux/ || true
+          cp target/${{ matrix.target }}/release/bundle/deb/*.deb bundles/linux/ || true
+          cp target/${{ matrix.target }}/release/bundle/rpm/*.rpm bundles/linux/ || true
+          cp target/${{ matrix.target }}/release/bundle/appimage/*.AppImage bundles/linux/ || true
           ls -lh bundles/linux/
 
       - name: Upload Linux bundle artifacts
@@ -224,8 +224,7 @@ jobs:
             for f in release-assets/linux/*; do
               case "$f" in
                 *.rpm) mv "$f" "release-assets/linux/typeslayer-$VER-linux-x86_64.rpm" ;;
-                *.deb) mv "$f" "release-assets/linux/typeslayer_${VER}_amd64.deb" ;;
-                *.AppImage) mv "$f" "release-assets/linux/typeslayer_${VER}_amd64.AppImage" ;;
+                # the others have a name like this already, and `mv` fails if it's the same
               esac
             done
             echo "Linux installer bundles available for release:"

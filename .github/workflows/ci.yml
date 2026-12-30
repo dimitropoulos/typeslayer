@@ -62,7 +62,7 @@ jobs:
         run: pnpm check
 
       - name: Build internal libraries (@typeslayer/*)
-        run: pnpm --filter @typeslayer/common build && pnpm --filter @typeslayer/validate build && pnpm --filter @typeslayer/analyze-trace build && pnpm --filter @typeslayer/analytics build
+        run: pnpm --filter @typeslayer/common build && pnpm --filter @typeslayer/validate build && pnpm --filter @typeslayer/analytics build
 
       - name: Typecheck
         run: pnpm -r typecheck
@@ -70,9 +70,8 @@ jobs:
       - name: Test the libraries
         run: pnpm -r test
 
-      - name: Test the app
-        working-directory: packages/typeslayer/src-tauri
-        run: cargo test --locked
+      - name: Test the app, the MCP server and the CLI
+        run: cargo test --workspace --locked
 
       - name: Build the app and its installers
         run: pnpm --filter @typeslayer/internal tauri build --debug
