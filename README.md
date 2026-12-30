@@ -57,6 +57,7 @@ not using Claude Code? [here's how to set it up in everything else](./FAQ.md#how
 - [can I pay you to help me? 💸](./FAQ.md#can-i-pay-you-to-help-me-)
 - [but I refuse to run postinstall scripts..](./FAQ.md#but-i-refuse-to-run-postinstall-scripts)
 - [why isn't this a CLI tool?](./FAQ.md#why-isnt-this-a-cli-tool)
+- [can it check my types in CI?](./FAQ.md#can-it-check-my-types-in-ci)
 - [how do I use this with a monorepo?](./FAQ.md#how-do-i-use-this-with-a-monorepo)
 - [what if I already have trace files?](./FAQ.md#what-if-i-already-have-trace-files)
 - [who needs this stupid thing, anyway?](./FAQ.md#who-needs-this-stupid-thing-anyway)

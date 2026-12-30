@@ -120,7 +120,7 @@ const mcpRoute = createRoute({
 
 const cicdIntegrationsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/cicd-integration",
+  path: "/cicd-integration/$tab",
   component: CiCdIntegration,
 });
 

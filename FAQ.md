@@ -21,6 +21,7 @@
 - [can I pay you to help me? 💸](#can-i-pay-you-to-help-me-)
 - [but I refuse to run postinstall scripts..](#but-i-refuse-to-run-postinstall-scripts)
 - [why isn't this a CLI tool?](#why-isnt-this-a-cli-tool)
+- [can it check my types in CI?](#can-it-check-my-types-in-ci)
 - [how do I use this with a monorepo?](#how-do-i-use-this-with-a-monorepo)
 - [what if I already have trace files?](#what-if-i-already-have-trace-files)
 - [who needs this stupid thing, anyway?](#who-needs-this-stupid-thing-anyway)
@@ -302,6 +303,12 @@ I don't like CLI tools. I view them as a last resort, at this point in engineeri
 if what you want is the answer and not the pictures, [ask your agent](#how-do-i-use-this-with-my-ai-agent).
 
 that said, there is a CLI now: [`@typeslayer/cli`](./packages/cli/README.md). it's there for CI and for scripts, and it opens the pictures in the app.
+
+## can it check my types in CI?
+
+yep. it fails if someone hides a limit of the compiler behind a `@ts-expect-error` (the compiler still does all that work, you just don't hear about it), and it can comment on pull requests that make type checking slower.
+
+there's [an action for GitHub, a template for GitLab, and a command for everything else](./packages/cli/README.md#in-ci-check).
 
 ## how do I use this with a monorepo?
 

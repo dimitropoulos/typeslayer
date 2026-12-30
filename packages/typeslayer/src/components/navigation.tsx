@@ -123,7 +123,7 @@ export const NAVIGATION = [
   },
   {
     kind: "segment",
-    segment: "cicd-integration",
+    segment: "cicd-integration/github",
     title: "CI/CD Integration",
     icon: <Dvr />,
   },

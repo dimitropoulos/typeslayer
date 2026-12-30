@@ -57,6 +57,7 @@ not using Claude Code? [here's how to set it up in everything else](https://gith
 - [can I pay you to help me? 💸](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#can-i-pay-you-to-help-me-)
 - [but I refuse to run postinstall scripts..](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#but-i-refuse-to-run-postinstall-scripts)
 - [why isn't this a CLI tool?](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#why-isnt-this-a-cli-tool)
+- [can it check my types in CI?](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#can-it-check-my-types-in-ci)
 - [how do I use this with a monorepo?](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#how-do-i-use-this-with-a-monorepo)
 - [what if I already have trace files?](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#what-if-i-already-have-trace-files)
 - [who needs this stupid thing, anyway?](https://github.com/dimitropoulos/typeslayer/blob/main/FAQ.md#who-needs-this-stupid-thing-anyway)
