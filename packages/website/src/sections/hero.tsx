@@ -1,9 +1,10 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
-import { Code, metal } from "@typeslayer/common";
+import { metal } from "@typeslayer/common";
 import corridorPhone from "../assets/corridor-phone.webp";
 import corridor from "../assets/corridor.webp";
 import { PixelLogo } from "../doom/doom-text";
 import { HEADER_HEIGHT, PAGE_WIDTH } from "../layout";
+import { TwoWays } from "../two-ways";
 
 /** The way in. The text is where the picture is dark, or below it on a phone. */
 export const Hero = () => (
@@ -70,19 +71,11 @@ export const Hero = () => (
       >
         your TypeScript is suddenly slow. find out which types did it.
       </Typography>
-      <Code
-        value="npx typeslayer"
-        disableSyntaxHighlighting
-        sx={{
-          width: "min(100%, 460px)",
-          fontSize: { xs: "1.2rem", md: "1.4rem" },
-          "& > div": { backgroundColor: metal[0], borderColor: metal[5] },
-        }}
-      />
       <Typography sx={{ maxWidth: 460 }}>
-        it runs your own compiler, and opens an app that shows you everything it
-        did.
+        TypeSlayer runs your own compiler, and opens an app that shows you
+        everything it did.
       </Typography>
+      <TwoWays />
       <Stack direction="row" sx={{ gap: 1.5, flexWrap: "wrap" }}>
         <Button component="a" href="#app" size="large" variant="contained">
           see what it shows

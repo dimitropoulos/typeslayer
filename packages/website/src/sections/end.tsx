@@ -1,7 +1,7 @@
 import { Box, Stack, Typography } from "@mui/material";
-import { Code } from "@typeslayer/common";
 import { FireCanvas } from "../canvas/fire-canvas";
 import { DoomText } from "../doom/doom-text";
+import { TwoWays } from "../two-ways";
 
 export const End = () => (
   <Box component="section" sx={{ position: "relative", overflow: "hidden" }}>
@@ -12,13 +12,14 @@ export const End = () => (
       sx={{
         position: "relative",
         pointerEvents: "none",
-        "& button, & pre": { pointerEvents: "auto" },
+        "& button, & a, & div": { pointerEvents: "auto" },
         alignItems: "center",
         textAlign: "center",
         gap: 3,
         px: 2,
         pt: 8,
-        pb: 22,
+        // so that the fire is below the boxes
+        pb: 40,
       }}
     >
       <Typography variant="h2" sx={{ lineHeight: 1 }}>
@@ -26,22 +27,7 @@ export const End = () => (
           rip and tear
         </DoomText>
       </Typography>
-      <Code
-        value="npx typeslayer"
-        disableSyntaxHighlighting
-        sx={{
-          width: "min(100%, 420px)",
-          textAlign: "left",
-          fontSize: "1.3rem",
-          "& > div": {
-            backgroundColor: "#000000d9",
-            borderColor: "primary.main",
-          },
-        }}
-      />
-      <Typography sx={{ px: 1.5, py: 0.5, backgroundColor: "#000000b0" }}>
-        it needs TypeScript 7.1 or later, and it's open source.
-      </Typography>
+      <TwoWays />
     </Stack>
   </Box>
 );
