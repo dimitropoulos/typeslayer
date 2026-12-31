@@ -1,6 +1,5 @@
-import { Box, Button, Stack, Typography } from "@mui/material";
-import { headingStyles, heat, metal } from "@typeslayer/common";
-import { useState } from "react";
+import { Box, Stack } from "@mui/material";
+import { heat, metal } from "@typeslayer/common";
 import { Section, Subheading } from "../layout";
 
 /** A made up project, in which three types are what makes it slow */
@@ -19,6 +18,7 @@ const OTHER_SIZES = Array.from(
 
 const barStyles = {
   display: "flex",
+  gap: "2px",
   // side by side, there's no space for the names on a phone
   flexDirection: { xs: "column", md: "row" },
   height: { xs: 330, md: 76 },
@@ -28,27 +28,19 @@ const Part = ({
   name,
   seconds,
   color,
-  isGone = false,
 }: {
   name?: string;
   seconds: number;
   color: string;
-  isGone?: boolean;
 }) => (
   <Box
-    aria-hidden={isGone}
     sx={{
-      flex: `${isGone ? 0 : seconds} 1 0`,
+      flex: `${seconds} 1 0`,
       minWidth: 0,
       minHeight: 0,
-      // not a gap of the bar, which would stay when this is gone
-      mr: { md: isGone ? 0 : "2px" },
-      mb: { xs: isGone ? 0 : "2px", md: 0 },
       overflow: "hidden",
       whiteSpace: "nowrap",
       backgroundColor: color,
-      transition: "flex-grow 0.35s ease-out",
-      "@media (prefers-reduced-motion: reduce)": { transition: "none" },
     }}
   >
     <Box
@@ -192,103 +184,34 @@ const Others = () => (
   </Box>
 );
 
-export const BlackBox = () => {
-  const [slain, setSlain] = useState<readonly string[]>([]);
-  const isSlain = (name: string) => slain.includes(name);
-  const saved = types
-    .filter(({ name }) => isSlain(name))
-    .reduce((sum, { seconds }) => sum + seconds, 0);
-  const all = types.reduce((sum, { seconds }) => sum + seconds, OTHERS);
-
-  return (
-    <Section
-      id="why"
-      title="the compiler is a black box"
-      lead={
-        <>
-          one type somewhere can bring down the type checking of your whole app,
-          and all you see is that everything is slow. TypeScript 7 does the same
-          work faster, but it's still work, and it still doesn't tell you what
-          it was for.
-        </>
-      }
-    >
-      <Stack sx={{ gap: 1.5 }}>
-        <Subheading>what the compiler tells you</Subheading>
-        <Box sx={{ ...barStyles, height: 76 }}>
-          <Part seconds={all - saved} color={metal[4]} />
-          <Box sx={{ flex: `${saved} 1 0`, minWidth: 0, minHeight: 0 }} />
-        </Box>
-      </Stack>
-      <Stack sx={{ gap: 1.5 }}>
-        <Subheading>what TypeSlayer tells you</Subheading>
-        <Box sx={{ ...barStyles, mb: 7 }}>
-          {types.map(({ name, ...type }) => (
-            <Part key={name} name={name} {...type} isGone={isSlain(name)} />
-          ))}
-          <Others />
-          <Box
-            sx={{
-              flex: `${saved} 1 0`,
-              minWidth: 0,
-              minHeight: 0,
-              transition: "flex-grow 0.35s ease-out",
-              "@media (prefers-reduced-motion: reduce)": { transition: "none" },
-            }}
-          />
-        </Box>
-      </Stack>
-      <Stack
-        direction="row"
-        sx={{
-          gap: 3,
-          flexWrap: "wrap",
-          alignItems: "flex-end",
-          justifyContent: "space-between",
-        }}
-      >
-        <Stack sx={{ gap: 1.5 }}>
-          <Typography>
-            usually it's only a few types. go on, slay these three.
-          </Typography>
-          <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
-            {types.map(({ name }) => (
-              <Button
-                key={name}
-                variant={isSlain(name) ? "outlined" : "contained"}
-                onClick={() =>
-                  setSlain(names =>
-                    names.includes(name)
-                      ? names.filter(other => other !== name)
-                      : [...names, name],
-                  )
-                }
-                sx={{ minWidth: 200 }}
-              >
-                {isSlain(name) ? "bring back" : "slay"} {name}
-              </Button>
-            ))}
-          </Stack>
-        </Stack>
-        <Box aria-live="polite" sx={{ minWidth: 230 }}>
-          <Typography color="textSecondary">type checking takes</Typography>
-          <Typography
-            component="div"
-            sx={{
-              ...headingStyles,
-              fontSize: { xs: "2.8rem", md: "3.6rem" },
-              fontWeight: 800,
-              lineHeight: 1,
-            }}
-          >
-            {all - saved} seconds
-          </Typography>
-        </Box>
-      </Stack>
-      <Typography variant="body2" color="textSecondary">
-        this project is made up. in yours, TypeSlayer shows you which ones they
-        are.
-      </Typography>
-    </Section>
-  );
-};
+export const BlackBox = () => (
+  <Section
+    id="why"
+    title="without TypeSlayer, type checking is a black box"
+    lead={
+      <>
+        all you get is <em>time</em>. not which type took it, or where it is.
+      </>
+    }
+  >
+    <Stack sx={{ gap: 1.5 }}>
+      <Subheading>what TypeScript tells you</Subheading>
+      <Box sx={{ ...barStyles, height: 76 }}>
+        <Part
+          seconds={types.reduce((sum, { seconds }) => sum + seconds, OTHERS)}
+          color={metal[4]}
+        />
+      </Box>
+    </Stack>
+    <Stack sx={{ gap: 1.5 }}>
+      <Subheading>what TypeSlayer tells you</Subheading>
+      {/* with space for what's below the others */}
+      <Box sx={{ ...barStyles, mb: 7 }}>
+        {types.map(type => (
+          <Part key={type.name} {...type} />
+        ))}
+        <Others />
+      </Box>
+    </Stack>
+  </Section>
+);
