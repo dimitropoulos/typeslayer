@@ -65,8 +65,40 @@ export interface Look {
   /** Also the types that have no relations, at least none of these kinds */
   showsFreeTypes: boolean;
   highlighted: LinkKind | null;
+  /** It stays in the middle, and it's there even if none of its relations are */
+  selected: TypeId | null;
   /** The type that's shown with its relations: the one that's selected, or that the mouse points at */
   focused: TypeId | null;
+}
+
+/** How much a graph moves after something was added or removed. It's 1 at the start. */
+const REHEAT = 0.5;
+/** How close it gets to a type that somebody selects */
+const SELECTED_ZOOM = 3;
+const GLIDE_DURATION = 350;
+
+/** What d3 keeps on the element that can be zoomed. Only with this it knows about a view that it didn't set itself. */
+interface Zoomable extends HTMLElement {
+  __zoom: ZoomTransform;
+}
+interface ZoomTransform {
+  k: number;
+  x: number;
+  y: number;
+  translate: (x: number, y: number) => ZoomTransform;
+  scale: (k: number) => ZoomTransform;
+}
+
+/** The view moves along with a type */
+interface Pin {
+  id: TypeId;
+  /** Where the middle of the screen is, from the type. It's not 0 after somebody dragged the graph. */
+  offset: [x: number, y: number];
+  glide: {
+    start: number;
+    from: { offset: [x: number, y: number]; zoom: number };
+    zoom: number;
+  } | null;
 }
 
 /** Everything that's drawn. The positions of the types are only on the GPU. */
@@ -76,11 +108,21 @@ export class GraphView {
   private pairs = new Float32Array();
   private pairKinds = new Uint8Array();
   private visible = new Uint8Array();
+  /** Where the types are, or where they were before they got removed */
+  private readonly places: Float32Array;
   private look: Look;
+  private pin: Pin | null = null;
+  private tracked: TypeId[] = [];
+  /** Somebody is dragging or zooming */
+  private isInUse = false;
+  private isFitting = false;
+  private isPaused = false;
+  private hasChanged = false;
   private isDestroyed = false;
+  private readonly cleanUp = new AbortController();
 
   constructor(
-    container: HTMLDivElement,
+    private readonly container: HTMLDivElement,
     private readonly data: GraphData,
     look: Look,
     on: {
@@ -105,6 +147,8 @@ export class GraphView {
       spaceSize: 8192,
       // snap to updates instead of animating: position transitions would pause the simulation
       transitionDuration: 0,
+      // it does that a bit later, when the view is already at the selected type
+      fitViewOnInit: look.selected === null,
       linkDefaultWidth: 1,
       pointDefaultSize: 3,
       scalePointsOnZoom: true,
@@ -118,23 +162,73 @@ export class GraphView {
       onPointClick: index =>
         on.select(index === this.look.focused ? null : index),
       onBackgroundClick: () => on.select(null),
-      onSimulationTick: on.move,
+      onSimulationTick: () => {
+        this.follow();
+        on.move();
+      },
       onZoom: on.move,
+      onZoomStart: (_, isByHand) => {
+        // it also does something like this by itself when its size changes
+        this.isInUse = isByHand || this.isFitting;
+        if (this.isInUse && this.pin) {
+          this.pin.glide = null;
+        }
+      },
+      onZoomEnd: () => {
+        if (this.isInUse) {
+          this.isInUse = false;
+          this.isFitting = false;
+          this.keepOffset();
+        }
+      },
     });
 
     // seed positions near the settled center that was observed, to reduce the drift at the start
     const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
     const CENTER = 4150;
     const RADIUS = 1300;
-    const positions = new Float32Array(nodeCount * 2);
+    this.places = new Float32Array(nodeCount * 2);
     for (let i = 0; i < nodeCount; i++) {
       const angle = (i + 1) * GOLDEN_ANGLE;
       const radius = Math.sqrt((i + 1) / nodeCount) * RADIUS;
-      positions[i * 2] = CENTER + Math.cos(angle) * radius;
-      positions[i * 2 + 1] = CENTER + Math.sin(angle) * radius;
+      this.places[i * 2] = CENTER + Math.cos(angle) * radius;
+      this.places[i * 2 + 1] = CENTER + Math.sin(angle) * radius;
     }
-    this.graph.setPointPositions(positions);
     this.updateLinks();
+    this.updatePoints();
+
+    const { signal } = this.cleanUp;
+    // it would zoom to where the mouse is, and that moves the type away from the middle
+    container.addEventListener(
+      "wheel",
+      event => {
+        if (this.pin) {
+          event.preventDefault();
+          event.stopPropagation();
+          // like d3 does it
+          const unit = [0.002, 0.05, 1][event.deltaMode] ?? 0.002;
+          const speed = event.ctrlKey ? 10 : 1;
+          this.zoomTo(
+            this.graph.getZoomLevel() * 2 ** (-event.deltaY * unit * speed),
+          );
+          on.move();
+        }
+      },
+      { capture: true, passive: false, signal },
+    );
+    const observer = new ResizeObserver(() =>
+      // the graph itself only knows its new size after the next frame
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!this.isDestroyed) {
+            this.follow();
+            on.move();
+          }
+        }),
+      ),
+    );
+    observer.observe(container);
+    signal.addEventListener("abort", () => observer.disconnect());
     this.graph.start();
     this.paint();
   }
@@ -146,46 +240,164 @@ export class GraphView {
 
   destroy() {
     this.isDestroyed = true;
+    this.cleanUp.abort();
     this.graph.destroy();
   }
 
   setLook(look: Look) {
-    const { kinds, showsFreeTypes } = this.look;
+    const { kinds, showsFreeTypes, selected } = this.look;
     this.look = look;
-    if (kinds !== look.kinds || showsFreeTypes !== look.showsFreeTypes) {
+    const isOther =
+      kinds !== look.kinds || showsFreeTypes !== look.showsFreeTypes;
+    if (isOther) {
       this.updateLinks();
     }
+    const isMissing = (id: TypeId | null) => id !== null && !this.visible[id];
+    if (
+      isOther ||
+      (selected !== look.selected &&
+        (isMissing(selected) || isMissing(look.selected)))
+    ) {
+      this.updatePoints();
+      this.hasChanged = true;
+    }
     this.paint();
+    this.reheat();
+  }
+
+  /** Everything finds a new place after something was added or removed */
+  private reheat() {
+    if (this.hasChanged && !this.isPaused) {
+      this.hasChanged = false;
+      this.graph.start(REHEAT);
+    }
   }
 
   setPaused(isPaused: boolean) {
+    this.isPaused = isPaused;
     if (isPaused) {
       this.graph.pause();
     } else {
       this.graph.unpause();
+      this.reheat();
     }
   }
 
   zoomBy(factor: number) {
-    this.graph.setZoomLevel(this.graph.getZoomLevel() * factor, 200);
+    const zoom = this.graph.getZoomLevel() * factor;
+    if (this.pin) {
+      this.glideTo(this.pin.offset, zoom);
+    } else {
+      this.graph.setZoomLevel(zoom, 200);
+    }
   }
 
   showAll() {
-    if (this.look.showsFreeTypes) {
-      this.graph.fitView();
-      return;
-    }
-    const indices: number[] = [];
-    this.visible.forEach((isVisible, index) => {
-      if (isVisible) {
-        indices.push(index);
-      }
-    });
-    this.graph.fitViewByPointIndices(indices);
+    this.isFitting = true;
+    this.graph.fitView();
   }
 
-  center(typeId: TypeId) {
-    this.graph.zoomToPointByIndex(typeId, 300);
+  /** From now on this type is in the middle, wherever it goes. Without one, the view stays where it is. */
+  center(typeId: TypeId | null) {
+    if (typeId === null) {
+      this.pin = null;
+      return;
+    }
+    this.pin = { id: typeId, offset: [0, 0], glide: null };
+    this.track(this.tracked);
+    this.keepOffset();
+    this.glideTo([0, 0], SELECTED_ZOOM);
+  }
+
+  private placeOf(id: TypeId, isExact = false) {
+    // waiting for the GPU would slow down the simulation
+    return this.graph
+      .getTrackedPointPositionsMap({ nonBlocking: !isExact })
+      .get(id);
+  }
+
+  /** Somebody else moved the view, so that's where the type is from now on */
+  private keepOffset() {
+    const place = this.pin && this.placeOf(this.pin.id, true);
+    if (this.pin && place) {
+      const { clientWidth, clientHeight } = this.container;
+      const middle = this.graph.screenToSpacePosition([
+        clientWidth / 2,
+        clientHeight / 2,
+      ]);
+      this.pin.offset = [middle[0] - place[0], middle[1] - place[1]];
+    }
+  }
+
+  private glideTo(offset: Pin["offset"], zoom: number) {
+    const { pin } = this;
+    if (!pin) {
+      return;
+    }
+    const from = { offset: pin.offset, zoom: this.graph.getZoomLevel() };
+    const glide = { start: performance.now(), from, zoom };
+    pin.offset = offset;
+    pin.glide = glide;
+    // not only with the simulation, because it can be paused
+    const step = () => {
+      if (!this.isDestroyed && this.pin?.glide === glide) {
+        this.follow();
+        requestAnimationFrame(step);
+      }
+    };
+    step();
+  }
+
+  private zoomTo(zoom: number) {
+    if (this.pin) {
+      this.pin.glide = null;
+      this.follow(zoom);
+    }
+  }
+
+  private follow(zoom = this.graph.getZoomLevel()) {
+    const { pin } = this;
+    const place = pin && !this.isInUse && this.placeOf(pin.id);
+    if (!place) {
+      return;
+    }
+    let [x, y] = pin.offset;
+    if (pin.glide) {
+      const { start, from } = pin.glide;
+      const progress = Math.min(
+        1,
+        (performance.now() - start) / GLIDE_DURATION,
+      );
+      const rest = (1 - progress) ** 3;
+      x += (from.offset[0] - x) * rest;
+      y += (from.offset[1] - y) * rest;
+      zoom = pin.glide.zoom * (from.zoom / pin.glide.zoom) ** rest;
+      if (progress === 1) {
+        pin.glide = null;
+      }
+    }
+    this.lookAt([place[0] + x, place[1] + y], zoom);
+  }
+
+  /** Right now. The graph can only do that in a transition, and the next one would cancel it before it did anything. */
+  private lookAt(place: [x: number, y: number], zoom: number) {
+    const canvas = this.container.querySelector<Zoomable>("canvas");
+    if (!canvas) {
+      return;
+    }
+    const { clientWidth, clientHeight } = this.container;
+    const before = canvas.__zoom;
+    const [x, y] = this.graph.spaceToScreenPosition(place);
+    const transform = before
+      .translate(
+        (clientWidth / 2 - ((x - before.x) / before.k) * zoom - before.x) /
+          before.k,
+        (clientHeight / 2 - ((y - before.y) / before.k) * zoom - before.y) /
+          before.k,
+      )
+      .scale(zoom / before.k);
+    canvas.__zoom = transform;
+    this.graph.setViewTransform(transform);
   }
 
   has(typeId: TypeId) {
@@ -234,7 +446,10 @@ export class GraphView {
 
   /** From now on, `positions` has where these are */
   track(typeIds: TypeId[]) {
-    this.graph.trackPointPositionsByIndices(typeIds);
+    this.tracked = typeIds;
+    this.graph.trackPointPositionsByIndices(
+      this.pin ? [...new Set([this.pin.id, ...typeIds])] : typeIds,
+    );
   }
 
   positions(): Map<TypeId, { x: number; y: number; radius: number }> {
@@ -288,6 +503,24 @@ export class GraphView {
       }
     }
     this.graph.setLinks(this.pairs);
+  }
+
+  /** The others aren't only invisible: without a place, they don't push anything around either */
+  private updatePoints() {
+    const now = this.graph.getPointPositionsArray();
+    for (let at = 0; at < now.length; at++) {
+      if (Number.isFinite(now[at])) {
+        this.places[at] = now[at];
+      }
+    }
+    const places = this.places.slice();
+    for (let id = 0; id < this.data.nodeCount; id++) {
+      if (!this.visible[id] && id !== this.look.selected) {
+        places[id * 2] = Number.NaN;
+        places[id * 2 + 1] = Number.NaN;
+      }
+    }
+    this.graph.setPointPositions(places, true);
   }
 
   private paint() {

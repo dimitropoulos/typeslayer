@@ -93,8 +93,8 @@ const Loaded = ({ typeGraph }: { typeGraph: NodesAndLinks }) => {
   const focused = pointedAt ?? selected;
 
   const look = useMemo<Look>(
-    () => ({ kinds, showsFreeTypes, highlighted, focused }),
-    [kinds, showsFreeTypes, highlighted, focused],
+    () => ({ kinds, showsFreeTypes, highlighted, selected, focused }),
+    [kinds, showsFreeTypes, highlighted, selected, focused],
   );
   const firstLook = useRef(look);
   useEffect(() => {
@@ -148,9 +148,7 @@ const Loaded = ({ typeGraph }: { typeGraph: NodesAndLinks }) => {
   }, [view, look]);
 
   useEffect(() => {
-    if (selected !== null) {
-      view?.center(selected);
-    }
+    view?.center(selected);
   }, [view, selected]);
 
   const togglePaused = () => {
