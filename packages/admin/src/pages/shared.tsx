@@ -53,7 +53,7 @@ export const ChecksTile = ({
   />
 );
 
-const EventLink = ({
+export const EventLink = ({
   name,
   id,
   children,

@@ -29,7 +29,14 @@ export interface RankedType {
   id: TypeId;
   value: number;
   path: string | undefined;
+  /** Where it's from, for names like `T` that say nothing by themselves */
+  owner?: string | undefined;
 }
+
+/** What's behind the number: a list of types, or something else to look at */
+export type RankedList =
+  | { title: string; ids: TypeId[] }
+  | { title: string; content: ReactNode };
 
 const words = ["", "one", "two", "three", "four", "five", "six", "seven"];
 
@@ -38,10 +45,13 @@ const DetailTabs = ({
   list,
 }: {
   typeId: TypeId;
-  list?: { title: string; ids: TypeId[] } | undefined;
+  list?: RankedList | undefined;
 }) => {
   const [tab, setTab] = useState<"list" | "definition">("list");
-  const entries = useMemo(() => list?.ids.map(id => ({ id })) ?? [], [list]);
+  const entries = useMemo(
+    () => (list && "ids" in list ? list.ids.map(id => ({ id })) : []),
+    [list],
+  );
   const active = list ? tab : "definition";
   return (
     <Stack sx={{ gap: 1.5 }}>
@@ -49,13 +59,21 @@ const DetailTabs = ({
         {list && (
           <Tab
             value="list"
-            label={`${list.ids.length.toLocaleString()} ${list.title}`}
+            label={
+              "ids" in list
+                ? `${list.ids.length.toLocaleString()} ${list.title}`
+                : list.title
+            }
           />
         )}
         <Tab value="definition" label="full definition" />
       </Tabs>
       {active === "list" ? (
-        <TypeList entries={entries} />
+        list && "content" in list ? (
+          list.content
+        ) : (
+          <TypeList entries={entries} />
+        )
       ) : (
         <DisplayRecursiveType id={typeId} />
       )}
@@ -70,7 +88,7 @@ const Detail = ({
 }: {
   item: RankedType;
   unit: string;
-  list?: { title: string; ids: TypeId[] } | undefined;
+  list?: RankedList | undefined;
 }) => {
   const { type, name } = useTypeName(item.id);
   if (!type) {
@@ -129,7 +147,7 @@ export const Ranking = ({
   total?: number | undefined;
   items: RankedType[];
   format?: (value: number) => string;
-  getList?: (item: RankedType) => { title: string; ids: TypeId[] } | undefined;
+  getList?: (item: RankedType) => RankedList | undefined;
 }) => {
   const [filter, setFilter] = useState("");
   const [selectedId, setSelectedId] = useState<TypeId | null>(null);
@@ -142,10 +160,11 @@ export const Ranking = ({
   const shown = items
     .map((item, index) => ({ ...item, index }))
     .filter(
-      ({ id, path }) =>
+      ({ id, path, owner }) =>
         query === "" ||
         String(id).includes(query) ||
         names?.[id]?.toLowerCase().includes(query) ||
+        owner?.toLowerCase().includes(query) ||
         path?.toLowerCase().includes(query),
     );
   const selected = shown.find(({ id }) => id === selectedId) ?? shown[0];
@@ -264,7 +283,7 @@ export const Ranking = ({
             </tr>
           </thead>
           <tbody>
-            {shown.map(({ id, value, path, index }) => (
+            {shown.map(({ id, value, path, owner, index }) => (
               <Box
                 component="tr"
                 key={id}
@@ -289,7 +308,15 @@ export const Ranking = ({
                   sx={{ ...codeStyles, fontSize: "0.82rem" }}
                   title={names?.[id]}
                 >
-                  <CellText>{names?.[id] ?? "…"}</CellText>
+                  <CellText>
+                    {names?.[id] ?? "…"}
+                    {owner && (
+                      <Box component="span" sx={{ color: "text.secondary" }}>
+                        {" "}
+                        of {owner}
+                      </Box>
+                    )}
+                  </CellText>
                   {path && (
                     // in a small window there's no space for a column
                     <Typography

@@ -1,9 +1,11 @@
 pub mod actions;
 pub mod app_data;
 pub mod bug_report;
+pub mod checkers;
 pub mod details;
 pub mod generate;
 pub mod launch;
+pub mod load_bearing;
 pub mod mcp;
 pub mod preview;
 pub mod query;

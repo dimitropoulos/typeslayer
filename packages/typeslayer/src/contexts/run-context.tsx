@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import {
+  type TaskProgress,
   useCancelGeneration,
   useClearOutputs,
   useGenerateAll,
@@ -80,6 +81,14 @@ export const RunProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
     setStartedAt(Date.now());
+    const measuring = queryClient.getQueryData<TaskProgress | null>([
+      "task",
+      "measure_checkers",
+    ]);
+    if (measuring && !measuring.done) {
+      // both at the same time would make both slower
+      await cancelGeneration().catch(() => {});
+    }
     setFailure(null);
     // from the run before
     void queryClient.resetQueries({ queryKey: ["task"] });
@@ -94,7 +103,7 @@ export const RunProvider = ({ children }: { children: ReactNode }) => {
     } finally {
       setStartedAt(null);
     }
-  }, [startedAt, generateAll, queryClient]);
+  }, [startedAt, generateAll, cancelGeneration, queryClient]);
 
   const stop = useCallback(async (action: () => Promise<void>) => {
     setIsStopping(true);

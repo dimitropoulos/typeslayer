@@ -1,8 +1,10 @@
 import { Box, Stack } from "@mui/material";
 import type { LinkKind, NodeStatKind } from "../../types/type-graph";
+import { Checkers } from "./checkers";
 import { DuplicatePackages } from "./duplicate-packages";
 import { HotSpots } from "./hot-spots";
 import { LimitFindings } from "./limits";
+import { LoadBearing } from "./load-bearing";
 import { isLimit, Sidebar } from "./sidebar";
 import { SourceFiles } from "./source-files/source-files";
 import { TypeKinds, TypeRelations } from "./trivia";
@@ -26,6 +28,10 @@ const Category = () => {
   switch (activeCategory) {
     case "perf_hotSpots":
       return <HotSpots />;
+    case "perf_checkers":
+      return <Checkers />;
+    case "types_loadBearing":
+      return <LoadBearing />;
     case "bundle_duplicatePackages":
       return <DuplicatePackages />;
     case "trivia_sourceFiles":

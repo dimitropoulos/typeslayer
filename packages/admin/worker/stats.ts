@@ -22,6 +22,7 @@ import {
   type TypeGraphStats,
   type Usage,
 } from "../shared/api";
+import { getEcosystem } from "./ecosystem";
 import type { Env } from "./env";
 import { TOOL } from "./events";
 import {
@@ -30,6 +31,7 @@ import {
   simplifyReason,
 } from "../shared/failure-kinds";
 import { spreadOf, startOf, toSeries } from "./numbers";
+import { getReleases } from "./releases";
 
 interface Context {
   env: Env;
@@ -726,6 +728,8 @@ const PAGES: {
   "generate-trace": generateTrace,
   "analyze-trace": analyzeTrace,
   "type-graph": typeGraph,
+  releases: getReleases,
+  ecosystem: getEcosystem,
   mcp,
   cli: commands("CLI"),
   ci: commands("CI"),

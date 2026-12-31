@@ -8,7 +8,9 @@ use crate::{
         event_generate_trace_success::{EventGenerateTraceSuccess, EventGenerateTraceSuccessArgs},
     },
     app_data::AppData,
+    file_reasons::{FileGraph, read_file_reasons},
     generate::{run_generate_trace, validate_types_and_trace_async},
+    load_bearing::TypeUsers,
     process_controller::{CommandOutput, ProcessController},
     validate::{
         compiler_outputs::has_compiler_outputs, trace_json::TraceEvent, types_json::TypesJsonSchema,
@@ -102,6 +104,21 @@ pub struct Run {
     /// These take a while to make, and they aren't always needed
     pub findings: OnceLock<Result<Findings, String>>,
     pub database: OnceLock<Result<Database, String>>,
+    pub type_users: OnceLock<TypeUsers>,
+    pub file_graph: OnceLock<Option<FileGraph>>,
+}
+
+impl Run {
+    pub fn type_users(&self) -> &TypeUsers {
+        self.type_users.get_or_init(|| TypeUsers::new(&self.types))
+    }
+
+    /// `None` if it's not known why the files are there. That's only the case for benchmarks of older versions.
+    pub fn file_graph(&self) -> Option<&FileGraph> {
+        self.file_graph
+            .get_or_init(|| read_file_reasons(&self.outputs_dir, &[]).map(FileGraph::new))
+            .as_ref()
+    }
 }
 
 /// The files that were changed since then, out of these
@@ -237,6 +254,8 @@ impl Benchmark<'_> {
             changed_files,
             findings: OnceLock::new(),
             database: OnceLock::new(),
+            type_users: OnceLock::new(),
+            file_graph: OnceLock::new(),
         })
     }
 }

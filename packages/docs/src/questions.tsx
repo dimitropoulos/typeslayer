@@ -446,6 +446,19 @@ npm install --save-dev @vue/content-mapper@alpha`}
           project) (??????) then in this case you really can "shut that whole
           thing down" (as the politicians say).
         </Typography>
+        <Section title="does it know which packages I use?" id="packages">
+          <Typography>
+            only well-known public ones, like <InlineCode>zod</InlineCode> or{" "}
+            <InlineCode>@types/react</InlineCode>: the ten that make the most
+            types, and the ones that are in there more than once. that's to find
+            out which libraries make TypeScript slow for everybody.{" "}
+            <ExternalLink href="https://github.com/dimitropoulos/typeslayer/blob/main/packages/core/src/analytics/public_packages.rs">
+              they're all in this list
+            </ExternalLink>
+            , and a name that isn't on it is never sent, so nobody finds out
+            what your own packages are called.
+          </Typography>
+        </Section>
         <Section title="and when an agent uses it?" id="agent-analytics">
           <Typography>
             that follows the settings of the app. for that it's which of

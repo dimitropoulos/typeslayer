@@ -25,6 +25,8 @@ import { ExploreAnalyzeTracePage } from "./pages/explore-analyze-trace";
 import { ExploreCiPage } from "./pages/explore-ci";
 import { ExploreCliPage } from "./pages/explore-cli";
 import { ExploreAppStartedPage } from "./pages/explore-app-started";
+import { ExploreEcosystemPage } from "./pages/explore-ecosystem";
+import { ExploreReleasesPage } from "./pages/explore-releases";
 import { ExploreGenerateTracePage } from "./pages/explore-generate-trace";
 import { ExploreMcpPage } from "./pages/explore-mcp";
 import { ExploreTypeGraphPage } from "./pages/explore-type-graph";
@@ -71,6 +73,16 @@ const eventsRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute, path: "/", component: OverviewPage }),
+  createRoute({
+    getParentRoute,
+    path: "/explore/releases",
+    component: ExploreReleasesPage,
+  }),
+  createRoute({
+    getParentRoute,
+    path: "/explore/ecosystem",
+    component: ExploreEcosystemPage,
+  }),
   createRoute({
     getParentRoute,
     path: "/explore/app-started",

@@ -1,6 +1,8 @@
 import AccountTree from "@mui/icons-material/AccountTree";
 import Bolt from "@mui/icons-material/Bolt";
 import BugReport from "@mui/icons-material/BugReport";
+import FolderCopy from "@mui/icons-material/FolderCopy";
+import ViewStream from "@mui/icons-material/ViewStream";
 import FactCheck from "@mui/icons-material/FactCheck";
 import Feedback from "@mui/icons-material/Feedback";
 import GeneratingTokens from "@mui/icons-material/GeneratingTokens";
@@ -24,7 +26,7 @@ interface EventKind {
   outcome: Outcome;
   Icon: SvgIconComponent;
   /** CI has a page of its own, but its events are the ones of the command line */
-  page: Exclude<StatsPage, "overview" | "ci">;
+  page: Exclude<StatsPage, "overview" | "ci" | "releases" | "ecosystem">;
 }
 
 const kind = (
@@ -84,6 +86,8 @@ export const TOOL_ICONS: Record<Tool, SvgIconComponent> = {
   inspect: ManageSearch,
   findings: Insights,
   treemap: ViewQuilt,
+  files: FolderCopy,
+  checkers: ViewStream,
   query: TableChart,
   find_projects: AccountTree,
   open_in_app: OpenInNew,

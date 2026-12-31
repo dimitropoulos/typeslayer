@@ -3,7 +3,7 @@
 use super::{
     bench::Run,
     insights::place_of,
-    report::{Paths, count, describe_with_place, duration, percent, size},
+    report::{Paths, count, describe_with_place, duration, percent, size, source_line},
     slices::{self, Slice},
 };
 use crate::source_file_stats::{SourceFileStats, source_file_stats};
@@ -41,6 +41,7 @@ enum RankedBy {
     TypeKinds,
     Relations,
     LargestText,
+    LoadBearing,
 }
 
 struct Category {
@@ -113,6 +114,13 @@ static CATEGORIES: &[(&str, &[Category])] = &[
     (
         RELATIONS,
         &[
+            category(
+                "types_loadBearing",
+                "Load-Bearing Types",
+                "types hang on it",
+                "The types that the most others are built with, directly or through other types. None of those could be what they are without it, so a change to one of these is a change to all of them. `inspect` shows what they are.",
+                RankedBy::LoadBearing,
+            ),
             category(
                 "target_unionTypes",
                 "Union Member",
@@ -570,7 +578,7 @@ impl Findings {
         let trace = slices::read_trace(run)?;
         let mut limits = find_limits(&slices::build(&trace)?);
         let hot_spots = find_hot_spots(&trace, &AnalyzeTraceOptions::default())?;
-        let source_files = source_file_stats(&trace, types)?.files;
+        let source_files = source_file_stats(&trace, types, None)?.files;
         drop(trace);
 
         let mut uses: HashMap<LinkKind, HashMap<usize, usize>> = HashMap::new();
@@ -615,6 +623,11 @@ impl Findings {
                         .filter_map(|t| Some((t.id, t.display.as_ref()?.len())))
                         .collect();
                     rank_types(types, values)
+                }
+                RankedBy::LoadBearing => {
+                    let (ranking, _) = run.type_users().ranking(usize::MAX);
+                    let values = ranking.iter().map(|entry| (entry.id, entry.hanging));
+                    rank_types(types, values.collect())
                 }
                 RankedBy::HotSpots => Ranking {
                     total: hot_spots.len(),
@@ -743,7 +756,7 @@ impl Findings {
         let has_own = !ranking.own.is_empty()
             || matches!(
                 category.ranked_by,
-                RankedBy::Has(_) | RankedBy::Is(_) | RankedBy::LargestText
+                RankedBy::Has(_) | RankedBy::Is(_) | RankedBy::LargestText | RankedBy::LoadBearing
             );
         let is_filtered = own_code_only && has_own;
         let entries = if is_filtered {
@@ -857,6 +870,14 @@ fn show(category: &Category, entry: &Entry, run: &Run, paths: &Paths) -> String 
             let described = describe_with_place(run, *id, paths);
             match category.ranked_by {
                 RankedBy::LargestText => format!("{}: {described}", size(entry.value)),
+                // the name of an alias isn't always known, and then it's only the `T` of it
+                RankedBy::LoadBearing => format!(
+                    "{value} {}: {described}{}",
+                    category.unit,
+                    place_of(&run.types[*id]).map_or(String::new(), |place| {
+                        source_line(&mut SourceFiles::default(), &place)
+                    })
+                ),
                 _ => format!("{value} {}: {described}", category.unit),
             }
         }
@@ -986,6 +1007,8 @@ pub mod tests {
             .lines()
             .filter_map(|line| line.strip_prefix("  ")?.strip_suffix(": {"))
             .filter(|id| !id.starts_with(' '))
+            // a measurement of its own, and here that's the tool `checkers`
+            .filter(|id| *id != "perf_checkers")
             .collect();
         let here: BTreeSet<&str> = CATEGORIES
             .iter()

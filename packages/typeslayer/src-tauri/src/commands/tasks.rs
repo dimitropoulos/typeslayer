@@ -11,6 +11,7 @@ pub enum TaskId {
     GenerateCpuProfile,
     GenerateAnalyzeTrace,
     GenerateTypeGraph,
+    MeasureCheckers,
 }
 
 #[derive(Serialize, Clone)]

@@ -82,6 +82,24 @@ export const StatTiles = ({ children }: { children: ReactNode }) => (
   </Box>
 );
 
+/** For what somebody has to look at */
+export const WarningBadge = ({ children }: { children: ReactNode }) => (
+  <Box
+    component="span"
+    sx={{
+      display: "inline-block",
+      px: 0.75,
+      fontSize: "0.9rem",
+      lineHeight: 1.5,
+      fontWeight: 600,
+      color: "common.white",
+      backgroundColor: "primary.main",
+    }}
+  >
+    {children}
+  </Box>
+);
+
 /** The middle one, and what 9 of 10 stay below */
 export const SpreadTile = ({
   label,

@@ -12,8 +12,10 @@ use super::{
 };
 use crate::{
     app_data::{AppData, init::generate_session_id},
+    checkers::{self, Checkers},
     feedback::Feedback,
     generate::validate_types_and_trace_async,
+    process_controller::ProcessController,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -190,6 +192,18 @@ impl Session {
         })
     }
 
+    /// See `crate::checkers`
+    pub async fn measure_checkers(
+        &self,
+        project: &Project,
+        on_stage: &(dyn Fn(&str) + Send + Sync),
+    ) -> Result<Checkers, String> {
+        let directory = self.new_outputs_dir();
+        let app = project.app_data(&self.base, directory.clone()).await;
+        let controller = ProcessController::that_kills_descendants();
+        checkers::measure(app, &directory, &controller, on_stage).await
+    }
+
     /// The last benchmark that worked
     pub async fn latest(&self) -> Result<Run, String> {
         let saved = self.state.latest.clone().ok_or(NOTHING_YET)?;
@@ -214,6 +228,8 @@ impl Session {
                 changed_files: saved.changed_files,
                 findings: OnceLock::new(),
                 database: OnceLock::new(),
+                type_users: OnceLock::new(),
+                file_graph: OnceLock::new(),
             })
         })
         .await

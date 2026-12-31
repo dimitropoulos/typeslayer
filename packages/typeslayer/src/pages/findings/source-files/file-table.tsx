@@ -35,6 +35,16 @@ const widths: Record<Measure, number> = {
   checkTime: 112,
 };
 
+/** It's always there if that's what it's sorted by */
+const bringsAlongStyles = (sortBy: SortBy) =>
+  sortBy === "bringsAlong"
+    ? { fontWeight: 600 }
+    : {
+        color: "text.secondary",
+        display: "none",
+        [WIDEST]: { display: "table-cell" },
+      };
+
 const SortButton = ({
   isActive,
   isAscending = false,
@@ -101,6 +111,7 @@ const FileRow = memo(
     total,
     max,
     isSelected,
+    bringsAlong,
     from,
     onPick,
   }: {
@@ -110,6 +121,8 @@ const FileRow = memo(
     total: number;
     max: number;
     isSelected: boolean;
+    /** What it's sorted by, if there's a column for what it brings along */
+    bringsAlong: SortBy | undefined;
     from: string | undefined;
     onPick: (row: Row) => void;
   }) => {
@@ -140,7 +153,7 @@ const FileRow = memo(
       <Box
         component="tr"
         tabIndex={0}
-        aria-selected={file ? isSelected : undefined}
+        aria-selected={isSelected}
         aria-expanded={isOpen}
         onClick={() => onPick(row)}
         onKeyDown={move}
@@ -211,6 +224,15 @@ const FileRow = memo(
             <Value totals={totals} row={row} column={column} />
           </Box>
         ))}
+        {bringsAlong && (
+          <Box
+            component="td"
+            className="number"
+            sx={bringsAlongStyles(bringsAlong)}
+          >
+            <CellText>{row.bringsAlong?.toLocaleString() ?? "–"}</CellText>
+          </Box>
+        )}
         <td className="number">
           <CellText>{value > 0 ? formatShare(value / total) : "–"}</CellText>
         </td>
@@ -261,7 +283,8 @@ export const FileTable = ({
   isGrouped,
   measure,
   sortBy,
-  selectedPath,
+  selectedId,
+  hasGraph,
   fromOf,
   onSort,
   onPick,
@@ -272,7 +295,9 @@ export const FileTable = ({
   isGrouped: boolean;
   measure: Measure;
   sortBy: SortBy;
-  selectedPath: string | null;
+  selectedId: string | null;
+  /** Without it, it's not known why any of them are there */
+  hasGraph: boolean;
   /** The folder or the package of a file, for when they aren't in groups */
   fromOf: (row: Row) => string;
   onSort: (sortBy: SortBy) => void;
@@ -366,6 +391,22 @@ export const FileTable = ({
               </SortButton>
             </Box>
           ))}
+          {hasGraph && (
+            <Box
+              component="th"
+              className="number"
+              aria-sort={sorted("bringsAlong")}
+              title="other files that are only there because of it"
+              sx={{ width: 116, ...bringsAlongStyles(sortBy) }}
+            >
+              <SortButton
+                isActive={sortBy === "bringsAlong"}
+                onClick={() => onSort("bringsAlong")}
+              >
+                brings along
+              </SortButton>
+            </Box>
+          )}
           <Box
             component="th"
             className="number"
@@ -409,6 +450,9 @@ export const FileTable = ({
               <Value totals={totals} column={column} />
             </Box>
           ))}
+          {hasGraph && (
+            <Box component="td" sx={bringsAlongStyles(sortBy)} aria-hidden />
+          )}
           <td />
           <td />
         </Box>
@@ -426,9 +470,8 @@ export const FileTable = ({
                   measure={measure}
                   total={total}
                   max={max}
-                  isSelected={
-                    row.file !== undefined && row.file.path === selectedPath
-                  }
+                  isSelected={row.id === selectedId}
+                  bringsAlong={hasGraph ? sortBy : undefined}
                   from={isGrouped ? undefined : fromOf(row)}
                   onPick={onPick}
                 />

@@ -1,5 +1,6 @@
-import type { SourceFile } from "../../../hooks/tauri-hooks";
+import type { ImportGraph, SourceFile } from "../../../hooks/tauri-hooks";
 import { groupByDirectory } from "../../treemap/group";
+import { isStandardLibrary } from "../use-findings";
 
 export const measures = {
   files: "files",
@@ -12,7 +13,11 @@ export type Measure = keyof typeof measures;
 
 export type Totals = Record<Measure, number>;
 
+/** How many others are only there because of it. `undefined` if it's not known. */
+type BringsAlong = number | undefined;
+
 export interface FileEntry extends SourceFile {
+  bringsAlong: BringsAlong;
   /** Starts at 1, and it's the order in which they were parsed */
   position: number;
 }
@@ -22,9 +27,16 @@ export interface Group {
   id: string;
   name: string;
   files: FileEntry[];
+  /** All of them, also if only some are shown */
+  paths: string[];
+  bringsAlong: BringsAlong;
 }
 
-const foldersOf = (files: FileEntry[]): Group[] => {
+const OWN_LIBRARY = "TypeScript's own lib";
+
+type Files = Pick<Group, "id" | "name" | "files">;
+
+const foldersOf = (files: FileEntry[]): Files[] => {
   const byPath = new Map(files.map(file => [file.path, file]));
   return groupByDirectory(
     // the slow ones are split up further, and the other ones by how many files there are
@@ -40,12 +52,50 @@ const foldersOf = (files: FileEntry[]): Group[] => {
   }));
 };
 
-export const groupFiles = (files: SourceFile[]): Group[] => {
+/** The name of the package that it's from, or the folder */
+export const packageOf = (path: string) => {
+  if (isStandardLibrary(path)) {
+    return OWN_LIBRARY;
+  }
+  const [, name] = /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(path) ?? [];
+  return name ?? (path.slice(0, path.lastIndexOf("/")) || "/");
+};
+
+/** The others that wouldn't be there without these. All of it are indexes. */
+export const countBroughtAlong = (
+  { starts, imports }: ImportGraph,
+  gone: ReadonlySet<number>,
+) => {
+  const reach = (isSkipped: (index: number) => boolean) => {
+    const found = new Set(starts.filter(index => !isSkipped(index)));
+    // it also goes through what's added in the meantime
+    for (const index of found) {
+      for (const next of imports[index]) {
+        if (!isSkipped(next)) {
+          found.add(next);
+        }
+      }
+    }
+    return found.size;
+  };
+  const before = reach(() => false);
+  const reachable = [...gone].filter(index => index < imports.length).length;
+  return Math.max(0, before - reach(index => gone.has(index)) - reachable);
+};
+
+export const groupFiles = (
+  files: SourceFile[],
+  graph: ImportGraph | null = null,
+): Group[] => {
   const outside: FileEntry[] = [];
-  const packages = new Map<string, Group>();
+  const packages = new Map<string, Files>();
   for (const [index, file] of files.entries()) {
-    const entry = { ...file, position: index + 1 };
-    const name = file.isStandardLibrary ? "TypeScript's own lib" : file.package;
+    const entry = {
+      ...file,
+      position: index + 1,
+      bringsAlong: graph?.bringsAlong[index],
+    };
+    const name = file.isStandardLibrary ? OWN_LIBRARY : file.package;
     if (name === null) {
       outside.push(entry);
       continue;
@@ -57,10 +107,21 @@ export const groupFiles = (files: SourceFile[]): Group[] => {
       packages.set(name, { id: `package ${name}`, name, files: [entry] });
     }
   }
-  return [
+  const groups = [
     ...(outside.length > 0 ? foldersOf(outside) : []),
     ...packages.values(),
   ];
+  return groups.map(group => ({
+    ...group,
+    paths: group.files.map(({ path }) => path),
+    bringsAlong:
+      graph === null
+        ? undefined
+        : countBroughtAlong(
+            graph,
+            new Set(group.files.map(({ position }) => position - 1)),
+          ),
+  }));
 };
 
 export const totalsOf = (files: FileEntry[]): Totals => {
@@ -92,7 +153,7 @@ export const filterGroups = (groups: Group[], query: string): Group[] => {
   });
 };
 
-export type SortBy = Measure | "name" | "position";
+export type SortBy = Measure | "name" | "position" | "bringsAlong";
 
 /** Numbers start with the largest one, and names with A */
 const compare = (sortBy: SortBy) => {
@@ -101,6 +162,11 @@ const compare = (sortBy: SortBy) => {
       return (a: Row, b: Row) => a.name.localeCompare(b.name);
     case "position":
       return (a: Row, b: Row) => a.position - b.position;
+    case "bringsAlong":
+      return (a: Row, b: Row) =>
+        (b.bringsAlong ?? 0) - (a.bringsAlong ?? 0) ||
+        b.totals.files - a.totals.files ||
+        a.name.localeCompare(b.name);
     default:
       return (a: Row, b: Row) =>
         b.totals[sortBy] - a.totals[sortBy] ||
@@ -115,6 +181,7 @@ export interface Row {
   depth: number;
   position: number;
   totals: Totals;
+  bringsAlong: BringsAlong;
   /** If it's a group, and whether what's in it is shown */
   isOpen?: boolean;
   /** If it's a file */
@@ -131,6 +198,7 @@ const fileRows = (files: FileEntry[], depth: number, sortBy: SortBy): Row[] =>
       depth,
       position: file.position,
       totals: totalsOf([file]),
+      bringsAlong: file.bringsAlong,
       file,
     }))
     .sort(compare(sortBy));
@@ -148,6 +216,7 @@ const groupRows = (
       depth: 0,
       position: group.files[0]?.position ?? 0,
       totals: totalsOf(group.files),
+      bringsAlong: group.bringsAlong,
       isOpen: isOpen(group.id),
     }))
     .sort(compare(sortBy))

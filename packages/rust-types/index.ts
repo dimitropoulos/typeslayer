@@ -33,6 +33,7 @@ export type { LaunchStage } from "./LaunchStage";
 export type { LinkKind } from "./LinkKind";
 export type { McpBenchmark } from "./McpBenchmark";
 export type { McpClient } from "./McpClient";
+export type { PackageTypes } from "./PackageTypes";
 export type { PackageManager } from "./PackageManager";
 export type { Settings } from "./Settings";
 export type { SourceHistory } from "./SourceHistory";

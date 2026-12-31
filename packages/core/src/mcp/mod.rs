@@ -5,7 +5,9 @@
 
 pub mod app;
 pub mod bench;
+pub mod checkers;
 pub mod feedback;
+pub mod files;
 pub mod findings;
 pub mod guides;
 pub mod insights;
@@ -29,6 +31,7 @@ use crate::{
     app_data::{AppData, init::generate_session_id},
     bug_report::{downloads_dir, filename},
     feedback::SUPPORT_EMAIL,
+    process_controller::ProcessController,
 };
 use app::Page;
 use bench::{Benchmark, Run};
@@ -81,7 +84,7 @@ TypeSlayer finds out why TypeScript type checking is slow (in `tsc`, CI, or the 
 
 How to fix a slow project:
 1. Call `benchmark`. It runs the project's own TypeScript (7.1 or later) and turns on tracing by itself. If something about the project is in the way, the result says what it is and how to fix it: do that, and call it again. The first one is the baseline. The report says where the time goes and what the likely causes are.
-2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `findings` has the largest and most used types of every kind, `treemap` has the time of every directory and file, and `query` answers anything else about the trace and the types in SQL. Read `guide` with the topic `fixes` before you change types (it's also the skill `type-performance`): it has what was measured to help, and well-known advice that doesn't anymore. When the user wants to see something themselves, `open_in_app` opens the app at the right page, like the type graph.
+2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `findings` has the largest and most used types of every kind, `treemap` has the time of every directory and file, `files` says why a file or a package is there and what it brings along, `checkers` shows why more checkers at once do or don't make it faster, and `query` answers anything else about the trace and the types in SQL. Read `guide` with the topic `fixes` before you change types (it's also the skill `type-performance`): it has what was measured to help, and well-known advice that doesn't anymore. When the user wants to see something themselves, `open_in_app` opens the app at the right page, like the type graph.
 3. Make one change at a time, and call `benchmark` again. It compares with the baseline: time, the number of types and instantiations, and new type errors. Undo what doesn't help. Never change files while a benchmark is going on, because that makes it useless.
 4. Stop when it's fast enough or when what's left is evenly spread out. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
 
@@ -195,8 +198,18 @@ struct State {
     report: String,
     /// of the last benchmark, if it didn't work
     failure: Option<Failure>,
+    /// the last time that several checkers were measured
+    checkers: Option<CheckersJob>,
     /// feedback that the user still has to agree to
     draft: Option<Draft>,
+}
+
+/// It can take longer than a client waits, and then the next call gets the result.
+struct CheckersJob {
+    tsconfig: PathBuf,
+    stage: Arc<StdMutex<String>>,
+    outcome: watch::Receiver<Option<Outcome>>,
+    task: tokio::task::AbortHandle,
 }
 
 struct Shared {
@@ -267,6 +280,20 @@ struct TreemapParameters {
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+struct CheckersParameters {
+    /// A directory with a `tsconfig.json`, or the path of a tsconfig. Leave it out for the one of the last benchmark.
+    project: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+struct FilesParameters {
+    /// The path of a file (`src/file.ts`) or a directory, or the name of a package (`react`). Leave it out for all of them.
+    target: Option<String>,
+    /// How many lines to show at most in every list. The default is 15, and 200 is the most.
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 struct OpenParameters {
     /// What to show. Leave it out for the start page.
     page: Option<Page>,
@@ -318,7 +345,17 @@ impl TypeSlayerMcpServer {
     ) -> Result<CallToolResponse, String> {
         let called = Instant::now();
         let client = client_of(&context);
-        let waiter = match projects::resolve(project.as_deref(), &self.shared.working_directory) {
+        let measuring = {
+            let state = self.shared.state.lock().await;
+            let job = state.checkers.as_ref();
+            job.is_some_and(|job| job.outcome.borrow().is_none())
+        };
+        let resolved = if measuring {
+            Err("The checkers of a project are being measured, and that would make this slower. Call `checkers` first to wait for it.".to_string())
+        } else {
+            projects::resolve(project.as_deref(), &self.shared.working_directory)
+        };
+        let waiter = match resolved {
             Ok(project) => {
                 self.join_or_start(project, new_baseline == Some(true), client.clone())
                     .await
@@ -459,8 +496,75 @@ impl TypeSlayerMcpServer {
     }
 
     #[tool(
+        title = "See where the checkers wait",
+        description = "TypeScript 7 checks with 4 checkers at the same time, and `benchmark` only uses 1, because then every type is counted once. This checks the project both ways, and says how much faster it is with 4, which checkers had nothing to do for how long, which files kept the others waiting, and which types all of them had to make again. Use it when `tsc` takes longer than `benchmark` makes you expect, or when more checkers don't make it faster. It takes a few runs of the compiler. If it isn't done in time, call it again with the same `project` to wait for the result.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn checkers(
+        &self,
+        Parameters(CheckersParameters { project }): Parameters<CheckersParameters>,
+    ) -> Outcome {
+        let shared = &self.shared;
+        if self.is_busy().await {
+            return Err("There's a benchmark going on, and measuring would make it slower. Call `benchmark` first to wait for it.".to_string());
+        }
+        let project = {
+            let state = shared.state.lock().await;
+            match (&project, &state.latest) {
+                (None, Some(run)) => run.project.clone(),
+                _ => projects::resolve(project.as_deref(), &shared.working_directory)?,
+            }
+        };
+        let (mut outcome, stage) = {
+            let mut state = shared.state.lock().await;
+            let job = match state.checkers.take() {
+                Some(job) if job.tsconfig == project.tsconfig => job,
+                other => {
+                    if other.is_some_and(|job| job.outcome.borrow().is_none()) {
+                        return Err("The checkers of another project are still being measured. Call `checkers` with that one first.".to_string());
+                    }
+                    self.measure_checkers(project)
+                }
+            };
+            let waiting = (job.outcome.clone(), job.stage.clone());
+            state.checkers = Some(job);
+            waiting
+        };
+        let done = async {
+            let result = outcome.wait_for(Option::is_some).await.ok()?;
+            result.clone()
+        };
+        match tokio::time::timeout(shared.max_wait, done).await {
+            Ok(result) => {
+                // the next call measures it again
+                shared.state.lock().await.checkers = None;
+                result.unwrap_or_else(|| Err("It stopped before it was done.".to_string()))
+            }
+            Err(_) => {
+                let stage = stage.lock().map(|stage| stage.clone()).unwrap_or_default();
+                Ok(format!(
+                    "It isn't done yet. Right now it's {stage}. It continues in the background: call `checkers` with the same `project` to wait for the result. Don't change the project until then."
+                ))
+            }
+        }
+    }
+
+    #[tool(
+        title = "See why files are there",
+        description = "Why files are in the last benchmark, and what they bring along. The compiler reads everything that's imported, also if nobody uses it, so one import can be the reason for hundreds of files. For a file, a directory or a package it answers all of these at once: the shortest chain of imports to it (with lines), the places that every way to it goes through (where to cut), everything that imports it, and which other files, types and time would be gone without it. Without `target` it's about the whole program: how the files got in, which packages would save the most if they weren't there, and which files bring the most others along. Use it when there are more files than there should be, before removing or replacing a dependency, and to find out why something like `@types/node` is there.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn files(
+        &self,
+        Parameters(FilesParameters { target, limit }): Parameters<FilesParameters>,
+    ) -> Outcome {
+        self.look(move |run, paths| files::files(run, target.as_deref(), limit, paths))
+            .await
+    }
+
+    #[tool(
         title = "Query the trace",
-        description = "Runs a SQL query (SQLite, only `SELECT`) on the trace and the types of the last benchmark, for what the other tools don't answer. It's like the trace processor of Perfetto. Shows 200 rows at most. The tables:\n\n- `slice`: what the compiler did. `id`, `parent_id` and `depth` (what it's a part of), `name`, `category`, `start_ms`, `dur_ms`, `self_ms` (without its children), `path`, `line`, `end_line`, `source_id` and `target_id` (the types that were compared), `type_id`, `args` (JSON). Names: `checkSourceFile`, `checkExpression`, `checkVariableDeclaration`, `checkDeferredNode`, `structuredTypeRelatedTo` (is source assignable to target?), `getVariancesWorker`, `createSourceFile` (parsing), `bindSourceFile`, `findSourceFile`, `resolveModuleNamesWorker`, … and `…_DepthLimit` for limits that were hit, with a `dur_ms` of 0. Small pieces of code aren't in a trace, only what took a while. Parsing and binding happen in parallel, so the times of those overlap.\n- `type`: `id`, `name`, `kind` (like `Union` or `Object`), `display` (written out, the first 4,000 characters; NULL if it only has a name), `display_bytes` (of all of it), `path`, `line`, `end_line`, `package` (NULL for the project's own code), `union_members`, `intersection_members`, `type_arguments`, `alias_type_arguments` (how many).\n- `relation`: `source_id` is made of `target_id`, `kind` says how: `unionTypes`, `intersectionTypes`, `typeArguments`, `aliasTypeArguments`, `instantiatedType`, `conditionalCheckType`, `conditionalExtendsType`, `constraintType`, `keyofType`, `aliasType`, …\n- `file`: `path`, `package`, `check_ms`.\n\nExamples:\n- `SELECT name, path, line, COUNT(*) AS types FROM type WHERE package IS NULL AND path IS NOT NULL GROUP BY name, path, line ORDER BY types DESC LIMIT 20`\n- `SELECT s.dur_ms, s.path, s.line, c.dur_ms AS compare_ms, coalesce(a.display, a.name) AS source, coalesce(b.display, b.name) AS target FROM slice s JOIN slice c ON c.parent_id = s.id JOIN type a ON a.id = c.source_id JOIN type b ON b.id = c.target_id WHERE c.name = 'structuredTypeRelatedTo' ORDER BY c.dur_ms DESC LIMIT 10`",
+        description = "Runs a SQL query (SQLite, only `SELECT`) on the trace and the types of the last benchmark, for what the other tools don't answer. It's like the trace processor of Perfetto. Shows 200 rows at most. The tables:\n\n- `slice`: what the compiler did. `id`, `parent_id` and `depth` (what it's a part of), `name`, `category`, `start_ms`, `dur_ms`, `self_ms` (without its children), `path`, `line`, `end_line`, `source_id` and `target_id` (the types that were compared), `type_id`, `args` (JSON). Names: `checkSourceFile`, `checkExpression`, `checkVariableDeclaration`, `checkDeferredNode`, `structuredTypeRelatedTo` (is source assignable to target?), `getVariancesWorker`, `createSourceFile` (parsing), `bindSourceFile`, `findSourceFile`, `resolveModuleNamesWorker`, … and `…_DepthLimit` for limits that were hit, with a `dur_ms` of 0. Small pieces of code aren't in a trace, only what took a while. Parsing and binding happen in parallel, so the times of those overlap.\n- `type`: `id`, `name`, `kind` (like `Union` or `Object`), `display` (written out, the first 4,000 characters; NULL if it only has a name), `display_bytes` (of all of it), `path`, `line`, `end_line`, `package` (NULL for the project's own code), `union_members`, `intersection_members`, `type_arguments`, `alias_type_arguments` (how many).\n- `relation`: `source_id` is made of `target_id`, `kind` says how: `unionTypes`, `intersectionTypes`, `typeArguments`, `aliasTypeArguments`, `instantiatedType`, `conditionalCheckType`, `conditionalExtendsType`, `constraintType`, `keyofType`, `aliasType`, …\n- `file`: `path`, `package`, `check_ms`. Only the ones that were checked.\n- `import`: `importer` (NULL if it's the tsconfig that asks for it), `path` (the file that it gets), `kind` (`import`, `typeReference`, `include`, `lib`, `types`, …), `text` (how it's written).\n\nExamples:\n- `SELECT name, path, line, COUNT(*) AS types FROM type WHERE package IS NULL AND path IS NOT NULL GROUP BY name, path, line ORDER BY types DESC LIMIT 20`\n- `SELECT s.dur_ms, s.path, s.line, c.dur_ms AS compare_ms, coalesce(a.display, a.name) AS source, coalesce(b.display, b.name) AS target FROM slice s JOIN slice c ON c.parent_id = s.id JOIN type a ON a.id = c.source_id JOIN type b ON b.id = c.target_id WHERE c.name = 'structuredTypeRelatedTo' ORDER BY c.dur_ms DESC LIMIT 10`",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn query(
@@ -617,6 +721,34 @@ impl TypeSlayerMcpServer {
         } else {
             to_result(Ok(draft.ask_agent())).into()
         })
+    }
+
+    fn measure_checkers(&self, project: Project) -> CheckersJob {
+        let (sender, outcome) = watch::channel(None);
+        let stage = Arc::new(StdMutex::new("starting".to_string()));
+        let tsconfig = project.tsconfig.clone();
+        let shared = self.shared.clone();
+        let current = stage.clone();
+        let task = tokio::spawn(async move {
+            let directory = shared.directory.join("checkers");
+            let app = project.app_data(&shared.base, directory.clone()).await;
+            let controller = ProcessController::that_kills_descendants();
+            let measured = crate::checkers::measure(app, &directory, &controller, &|text| {
+                if let Ok(mut stage) = current.lock() {
+                    *stage = text.to_string();
+                }
+            })
+            .await;
+            let paths = Paths(shared.working_directory.clone());
+            let result = measured.map(|measured| checkers::report(&measured, &project, &paths));
+            let _ = sender.send(Some(result));
+        });
+        CheckersJob {
+            tsconfig,
+            stage,
+            outcome,
+            task: task.abort_handle(),
+        }
     }
 
     async fn is_busy(&self) -> bool {
@@ -949,6 +1081,9 @@ impl Shared {
     async fn clean_up(&self) {
         let mut state = self.state.lock().await;
         if let Some(job) = state.job.take() {
+            job.task.abort();
+        }
+        if let Some(job) = state.checkers.take() {
             job.task.abort();
         }
         // if it can't be locked, then it's being opened right now
@@ -1317,6 +1452,24 @@ mod tests {
     const SLOW: &str = "type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;\ntype Digits = `${Digit}${Digit}${Digit}`;\nexport type Boxes<T extends string> = { [K in T]: { box: K; nested: { [N in K]: N } } }[T];\nexport declare const boxes: Boxes<Digits>;\nexport const copy: Boxes<Digits> | undefined = boxes;\n";
 
     #[tokio::test]
+    async fn goes_on_with_the_checkers_when_a_client_does_not_wait() {
+        let Some(project) = project() else { return };
+        let agent = Agent::new(project.path(), Duration::from_millis(100)).await;
+        let mut answer = agent.call("checkers", json!({})).await.unwrap();
+        assert!(answer.contains("It isn't done yet"), "{answer}");
+        // that would make both slower
+        let error = agent.call("benchmark", json!({})).await.unwrap_err();
+        assert!(error.contains("Call `checkers` first"), "{error}");
+        for _ in 0..600 {
+            if !answer.contains("It isn't done yet") {
+                break;
+            }
+            answer = agent.call("checkers", json!({})).await.unwrap();
+        }
+        assert!(answer.contains("## Who had to wait"), "{answer}");
+    }
+
+    #[tokio::test]
     async fn finds_a_problem_and_sees_that_it_was_fixed() {
         let Some(project) = project() else { return };
         write(&project, "slow.ts", SLOW);
@@ -1327,6 +1480,7 @@ mod tests {
             ("inspect", json!({ "target": "slow.ts" })),
             ("findings", json!({})),
             ("treemap", json!({})),
+            ("files", json!({})),
             ("query", json!({ "sql": "SELECT 1" })),
             ("open_in_app", json!({})),
         ] {
@@ -1378,6 +1532,25 @@ mod tests {
             .await
             .unwrap_err();
         assert!(error.contains("doesn't exist"), "{error}");
+
+        let files = agent.call("files", json!({})).await.unwrap();
+        assert!(files.contains("only there because another file"), "{files}");
+        let file = agent
+            .call("files", json!({ "target": "slow.ts" }))
+            .await
+            .unwrap();
+        assert!(file.contains("`include` of the tsconfig"), "{file}");
+        let error = agent
+            .call("files", json!({ "target": "nope.ts" }))
+            .await
+            .unwrap_err();
+        assert!(error.contains("nope.ts"), "{error}");
+        // without a project it's about the one of the last benchmark
+        let checkers = agent.call("checkers", json!({})).await.unwrap();
+        assert!(
+            checkers.starts_with("# tsconfig.json with 4 checkers, and with 1"),
+            "{checkers}"
+        );
 
         // the raw files are where it says
         let raw: Vec<&str> = report
@@ -1863,6 +2036,7 @@ mod tests {
                 "typeslayer.toml",
                 "types.json",
                 "trace.json",
+                "file-reasons.json",
                 "analyze-trace.json",
                 "type-graph.json",
                 "package.json",
@@ -2114,6 +2288,8 @@ mod tests {
             "inspect",
             "findings",
             "treemap",
+            "files",
+            "checkers",
             "query",
             "open_in_app",
             "guide",

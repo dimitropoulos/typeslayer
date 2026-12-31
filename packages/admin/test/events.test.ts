@@ -252,6 +252,8 @@ test("counts and lists the calls of each tool", async () => {
       findings: { success: 2, fail: 0 },
       treemap: { success: 0, fail: 0 },
       query: { success: 0, fail: 0 },
+      files: { success: 0, fail: 0 },
+      checkers: { success: 0, fail: 0 },
       find_projects: { success: 0, fail: 0 },
       open_in_app: { success: 0, fail: 0 },
       guide: { success: 0, fail: 0 },

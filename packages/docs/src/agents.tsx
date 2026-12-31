@@ -427,7 +427,7 @@ export const mcpToolsDoc: Doc = {
   title: "what can my agent do with it?",
   name: "tools",
   summary:
-    "the tools of TypeSlayer's MCP server and their parameters: benchmark, inspect, findings, treemap, query, and more.",
+    "the tools of TypeSlayer's MCP server and their parameters: benchmark, inspect, findings, treemap, files, query, and more.",
   body: <McpToolList tools={mcpTools as unknown as ToolDefinition[]} />,
 };
 

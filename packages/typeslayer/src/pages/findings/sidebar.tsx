@@ -12,6 +12,7 @@ import {
   useCompilationFiles,
   useLargestDisplayValues,
   useLinkKindDataByKind,
+  useLoadBearingTypes,
   useTypeGraphLimitedNodeAndLinkStats,
   useTypeKinds,
 } from "../../hooks/tauri-hooks";
@@ -69,11 +70,14 @@ export const isLimit = (categoryId: CategoryId): categoryId is LimitId =>
 const groups: { title: string; categoryIds: CategoryId[] }[] = [
   {
     title: "problems",
-    categoryIds: ["perf_hotSpots", "bundle_duplicatePackages"],
+    categoryIds: ["perf_hotSpots", "bundle_duplicatePackages", "perf_checkers"],
   },
   { title: "type-level limits", categoryIds: [...typeLevelLimits] },
   { title: "largest types", categoryIds: typeMetrics },
-  { title: "most used types", categoryIds: typeRelationMetrics },
+  {
+    title: "most used types",
+    categoryIds: ["types_loadBearing", ...typeRelationMetrics],
+  },
   {
     title: "trivia",
     categoryIds: [
@@ -92,6 +96,7 @@ const useValue = () => {
   const { data: typeKinds } = useTypeKinds();
   const { data: sourceFiles } = useCompilationFiles();
   const { data: relations } = useLinkKindDataByKind();
+  const { data: loadBearing } = useLoadBearingTypes();
   const { data: largestDisplay } = useLargestDisplayValues();
 
   return (categoryId: CategoryId): number | undefined => {
@@ -111,6 +116,8 @@ const useValue = () => {
         return analyzeTrace?.hotSpots.length;
       case "bundle_duplicatePackages":
         return analyzeTrace?.duplicatePackages.length;
+      case "types_loadBearing":
+        return loadBearing && (loadBearing.types[0]?.hanging ?? 0);
       case "trivia_sourceFiles":
         return sourceFiles?.length;
       case "trivia_typeKinds":

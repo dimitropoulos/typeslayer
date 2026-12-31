@@ -3,12 +3,17 @@ pub mod analyze_trace;
 pub mod app_data;
 pub mod bug_report;
 pub mod build_info;
+pub mod checkers;
 #[cfg(target_os = "linux")]
 pub mod desktop_entry;
+pub mod dominators;
 pub mod feedback;
+pub mod file_reasons;
 pub mod generate;
+
 pub mod launch;
 pub mod layercake;
+pub mod load_bearing;
 pub mod log;
 pub mod mcp;
 pub mod preview;

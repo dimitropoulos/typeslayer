@@ -26,7 +26,7 @@ import {
   useSourceFiles,
 } from "../../../hooks/tauri-hooks";
 import { CategoryHeader } from "../category-header";
-import { FileDetails } from "./details";
+import { FileDetails, GroupDetails } from "./details";
 import { FileTable, ROW_HEIGHT } from "./file-table";
 import { formatShare } from "./format";
 import {
@@ -77,7 +77,7 @@ const Note = ({
 };
 
 const Loaded = ({ stats }: { stats: SourceFilesStats }) => {
-  const { files } = stats;
+  const { files, graph } = stats;
   const [measure, setMeasure] = useState<Measure>("types");
   const [sortBy, setSortBy] = useState<SortBy>("types");
   const [isGrouped, setIsGrouped] = useState(true);
@@ -86,10 +86,11 @@ const Loaded = ({ stats }: { stats: SourceFilesStats }) => {
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(
     new Map(),
   );
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  /** the path of a file, or the id of a group */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const deferredQuery = useDeferredValue(query);
-  const groups = useMemo(() => groupFiles(files), [files]);
+  const groups = useMemo(() => groupFiles(files, graph), [files, graph]);
   const shown = useMemo(
     () => filterGroups(groups, deferredQuery),
     [groups, deferredQuery],
@@ -123,24 +124,27 @@ const Loaded = ({ stats }: { stats: SourceFilesStats }) => {
     ({ id }: { id: string }) => fromOfPath.get(id) ?? directoryOf(id),
     [fromOfPath],
   );
-  const selected =
-    selectedPath === null
-      ? undefined
-      : groups
-          .flatMap(({ files }) => files)
-          .find(({ path }) => path === selectedPath);
+  const selectedGroup = groups.find(({ id }) => id === selectedId);
+  const selectedFile = groups
+    .flatMap(({ files }) => files)
+    .find(({ path }) => path === selectedId);
 
   const measureBy = (next: Measure) => {
     setMeasure(next);
     setSortBy(next);
   };
   const sort = (next: SortBy) =>
-    next === "name" || next === "position" ? setSortBy(next) : measureBy(next);
+    next === "name" || next === "position" || next === "bringsAlong"
+      ? setSortBy(next)
+      : measureBy(next);
   const pick = useCallback((row: Pick<Row, "id" | "file" | "isOpen">) => {
     if (row.file) {
-      setSelectedPath(row.id);
-    } else {
-      setToggled(toggled => new Map(toggled).set(row.id, !row.isOpen));
+      setSelectedId(row.id);
+      return;
+    }
+    setToggled(toggled => new Map(toggled).set(row.id, !row.isOpen));
+    if (!row.isOpen) {
+      setSelectedId(row.id);
     }
   }, []);
 
@@ -275,6 +279,7 @@ const Loaded = ({ stats }: { stats: SourceFilesStats }) => {
               onPick={id => {
                 setIsGrouped(true);
                 setToggled(toggled => new Map(toggled).set(id, true));
+                setSelectedId(id);
                 setScrollTo({ id });
               }}
             />
@@ -290,7 +295,8 @@ const Loaded = ({ stats }: { stats: SourceFilesStats }) => {
                 isGrouped={isGrouped}
                 measure={measure}
                 sortBy={sortBy}
-                selectedPath={selectedPath}
+                selectedId={selectedId}
+                hasGraph={graph !== null}
                 fromOf={fromOf}
                 onSort={sort}
                 onPick={pick}
@@ -299,21 +305,35 @@ const Loaded = ({ stats }: { stats: SourceFilesStats }) => {
           </>
         )}
       </Stack>
-      {selected && (
+      {(selectedFile || selectedGroup) && (
         <SidePane
           id="findings"
-          label="the selected file"
+          label={selectedFile ? "the selected file" : "the selected group"}
           defaultWidth={window.innerWidth < 1200 ? 300 : 400}
           minRest={420}
         >
           <Box sx={{ height: "100%", overflowY: "auto", px: 3, py: 3 }}>
-            <FileDetails
-              key={selected.path}
-              file={selected}
-              name={selected.path.slice(selected.path.lastIndexOf("/") + 1)}
-              from={fromOf({ id: selected.path })}
-              onClose={() => setSelectedPath(null)}
-            />
+            {selectedFile ? (
+              <FileDetails
+                key={selectedFile.path}
+                file={selectedFile}
+                name={selectedFile.path.slice(
+                  selectedFile.path.lastIndexOf("/") + 1,
+                )}
+                from={fromOf({ id: selectedFile.path })}
+                onPick={setSelectedId}
+                onClose={() => setSelectedId(null)}
+              />
+            ) : (
+              selectedGroup && (
+                <GroupDetails
+                  key={selectedGroup.id}
+                  group={selectedGroup}
+                  onPick={setSelectedId}
+                  onClose={() => setSelectedId(null)}
+                />
+              )
+            )}
           </Box>
         </SidePane>
       )}

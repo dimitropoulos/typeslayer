@@ -328,7 +328,16 @@ fn has_own_name(t: &ResolvedType) -> bool {
 /// The first and last line of a declaration, and its name
 type Owner<'a> = ((usize, usize), &'a str);
 
-fn find_declarations(types: &TypesJsonSchema) -> (Vec<Declaration>, Names) {
+/// Which declaration every type came from
+pub struct Declared {
+    /// in the order of their first type
+    pub declarations: Vec<Declaration>,
+    /// by the id of a type. `None` if it isn't declared anywhere, like most unions.
+    pub by_type: Vec<Option<u32>>,
+    pub names: Names,
+}
+
+pub fn group_by_declaration(types: &TypesJsonSchema) -> Declared {
     // The parts of a type don't have a name, but they're in between the first and last line of something that does
     let mut named: HashMap<&str, Vec<Owner>> = HashMap::new();
     for t in types.iter().filter(|t| has_own_name(t)) {
@@ -346,9 +355,12 @@ fn find_declarations(types: &TypesJsonSchema) -> (Vec<Declaration>, Names) {
 
     let mut owners: HashMap<(&str, usize, usize), Option<Owner>> = HashMap::new();
     let mut names = Names::default();
-    let mut groups: HashMap<(&str, usize, usize), Declaration> = HashMap::new();
+    let mut groups: HashMap<(&str, usize, usize), u32> = HashMap::new();
+    let mut declarations: Vec<Declaration> = Vec::new();
+    let mut by_type = Vec::with_capacity(types.len());
     for t in types {
         let Some(location) = &t.first_declaration else {
+            by_type.push(None);
             continue;
         };
         let (start, end) = lines_of(location);
@@ -373,19 +385,36 @@ fn find_declarations(types: &TypesJsonSchema) -> (Vec<Declaration>, Names) {
                 .or_insert_with(|| owner.to_string());
         }
         let ((start, end), name) = owner.unwrap_or(((start, end), "<anonymous>"));
-        groups
+        let index = *groups
             .entry((&location.path, start, end))
-            .or_insert_with(|| Declaration {
-                name: name.to_string(),
-                place: Place {
-                    path: location.path.clone(),
-                    line: start,
-                },
-                types: 0,
-            })
-            .types += 1;
+            .or_insert_with(|| {
+                declarations.push(Declaration {
+                    name: name.to_string(),
+                    place: Place {
+                        path: location.path.clone(),
+                        line: start,
+                    },
+                    types: 0,
+                });
+                declarations.len() as u32 - 1
+            });
+        declarations[index as usize].types += 1;
+        by_type.push(Some(index));
     }
-    let mut declarations: Vec<Declaration> = groups.into_values().collect();
+    Declared {
+        declarations,
+        by_type,
+        names,
+    }
+}
+
+/// The ones with the most types first
+fn find_declarations(types: &TypesJsonSchema) -> (Vec<Declaration>, Names) {
+    let Declared {
+        mut declarations,
+        names,
+        ..
+    } = group_by_declaration(types);
     declarations.sort_by(|a, b| {
         b.types
             .cmp(&a.types)

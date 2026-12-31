@@ -142,6 +142,12 @@ impl AppData {
         version.map_or(Ok(()), TypeScriptVersion::check)
     }
 
+    /// Like `7.1`. `None` if it isn't in a `node_modules`
+    pub fn typescript_version(&self) -> Option<String> {
+        let package = compiler_package(&self.project_root);
+        find_installed_version(&self.project_root, package).map(|version| version.to_string())
+    }
+
     async fn ask_for_version(&self, package: &str) -> Option<TypeScriptVersion> {
         let script = format!(
             r#""console.log('installed-version='+require('{package}/package.json').version)""#

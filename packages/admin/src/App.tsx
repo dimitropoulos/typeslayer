@@ -43,6 +43,7 @@ import { ApiError } from "./api";
 import logo from "./assets/doom-nightmare-admin.png";
 import { PersonAvatar } from "./components/avatar";
 import { ListItemLink } from "./components/links";
+import { WarningBadge } from "./components/stats";
 import { EVENT_KINDS, TOOL_ICONS } from "./event-kinds";
 import {
   useEventCounts,
@@ -50,6 +51,7 @@ import {
   useFilters,
   useMe,
   useSource,
+  useStats,
   useTool,
 } from "./hooks";
 import { HEADER_HEIGHT } from "./layout";
@@ -146,6 +148,15 @@ const commandItems = (source: "CLI" | "CI", title: string) =>
     },
   );
 
+/** Something's wrong with the newest version, so somebody has to look at that */
+const ReleaseWarning = () => {
+  const { data } = useStats("releases");
+  const steps = Object.values(data?.releases[0]?.steps ?? {});
+  return steps.some(step => step?.isWorse) ? (
+    <WarningBadge>worse</WarningBadge>
+  ) : null;
+};
+
 const childrenOf = (page: (typeof EXPLORE_PAGES)[number]["page"]) => {
   switch (page) {
     case "mcp":
@@ -165,7 +176,12 @@ const NAVIGATION: { title: string; items: NavItem[] }[] = [
     items: [
       { to: "/", title: "Overview", icon: <Insights />, exact: true },
       ...EXPLORE_PAGES.flatMap(({ page, title, Icon }): NavItem[] => [
-        { to: `/explore/${page}`, title, icon: <Icon /> },
+        {
+          to: `/explore/${page}`,
+          title,
+          icon: <Icon />,
+          ...(page === "releases" && { count: <ReleaseWarning /> }),
+        },
         ...(childrenOf(page) ??
           EVENT_NAMES.filter(name => EVENT_KINDS[name].page === page).map(
             (name): NavItem => {

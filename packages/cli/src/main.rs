@@ -33,8 +33,8 @@ use typeslayer_core::{
     bug_report::{downloads_dir, filename},
     feedback::{Outcome, SUPPORT_EMAIL, address},
     mcp::{
-        app::Page, feedback::FeedbackParameters, findings, guides::Topic, projects, query, report,
-        session::Session, stop_signal, tool_definitions, treemap,
+        app::Page, checkers, feedback::FeedbackParameters, files, findings, guides::Topic,
+        projects, query, report, session::Session, stop_signal, tool_definitions, treemap,
     },
     utils::get_typeslayer_base_data_dir,
 };
@@ -42,7 +42,7 @@ use wording::for_command_line;
 
 /// Find out why type checking a TypeScript project is slow, and see if a change made it better.
 ///
-/// Start with `benchmark`. After that, `inspect`, `findings`, `treemap`, `query` and `open` are about the last benchmark in
+/// Start with `benchmark`. After that, `inspect`, `findings`, `treemap`, `files`, `query` and `open` are about the last benchmark in
 /// this repository.
 #[derive(Parser)]
 #[command(name = "typeslayer-cli", version)]
@@ -116,6 +116,28 @@ enum Command {
         /// Only what's in here
         directory: Option<String>,
         /// How many lines to show, up to 500 [default: 60]
+        #[arg(long)]
+        limit: Option<usize>,
+    },
+    /// See how much several checkers at once help, and which of them have to wait
+    ///
+    /// TypeScript 7 checks with 4 at the same time. Everything else here only uses 1, because then every type is counted once.
+    Checkers {
+        /// A directory or a tsconfig. This directory by default
+        project: Option<String>,
+        /// All of the numbers, for a script
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show why a file or a package is there, and what it brings along
+    ///
+    /// The shortest way to it, everything that imports it, and what would be gone without it. Without a target, it shows which
+    /// packages and files bring the most others along.
+    #[command(alias = "why")]
+    Files {
+        /// Like `src/file.ts`, `src/components` or `react`
+        target: Option<String>,
+        /// How many lines to show in every list, up to 200 [default: 15]
         #[arg(long)]
         limit: Option<usize>,
     },
@@ -403,6 +425,23 @@ async fn run(command: Command) -> Result<Done, String> {
             let session = open_session().await?;
             let run = session.latest().await?;
             let found = treemap::treemap(&run, directory.as_deref(), limit, &session.paths())?;
+            print(&for_command_line(&found))?;
+        }
+        Command::Checkers { project, json } => {
+            let session = open_session().await?;
+            let project = projects::resolve(project.as_deref(), &session.working_directory)?;
+            let measured = session.measure_checkers(&project, &on_stage).await?;
+            if json {
+                print_json(&measured)?;
+            } else {
+                let report = checkers::report(&measured, &project, &session.paths());
+                print(&for_command_line(&report))?;
+            }
+        }
+        Command::Files { target, limit } => {
+            let session = open_session().await?;
+            let run = session.latest().await?;
+            let found = files::files(&run, target.as_deref(), limit, &session.paths())?;
             print(&for_command_line(&found))?;
         }
         Command::Query { sql } => {

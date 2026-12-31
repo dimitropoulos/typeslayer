@@ -441,6 +441,17 @@ fn remembers_the_last_benchmark() {
     let found = project.succeeds(&["treemap"]);
     // not the files, because one that took no time at all isn't shown on its own
     assert!(found.contains("**src/** (2 files)"), "{found}");
+    for command in ["files", "why"] {
+        let found = project.succeeds(&[command, "src/box.ts"]);
+        assert!(found.contains("src/box.ts"), "{found}");
+        assert!(found.contains("`include` of the tsconfig"), "{found}");
+    }
+    let found = project.succeeds(&["checkers"]);
+    assert!(found.contains("## Who had to wait"), "{found}");
+    assert!(found.contains("`findings` and `inspect`"), "{found}");
+    let found = project.succeeds(&["checkers", "--json"]);
+    let found: serde_json::Value = serde_json::from_str(&found).unwrap();
+    assert!(found["single"]["check"].is_number(), "{found}");
     let found = project.succeeds(&[
         "query",
         "SELECT count(*) AS boxes FROM type WHERE name = 'Box'",

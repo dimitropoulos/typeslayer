@@ -49,6 +49,9 @@ vi.mock("@cosmos.gl/graph", () => ({
 }));
 vi.stubGlobal("fetch", () => Promise.reject(new Error("no network here")));
 
+// there's nothing to scroll without a layout
+Element.prototype.scrollBy = () => undefined;
+
 // without all of the HTML of the page
 configure({ getElementError: message => new Error(message ?? "") });
 afterEach(cleanup);

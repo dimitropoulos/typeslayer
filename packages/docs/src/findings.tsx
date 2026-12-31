@@ -1,4 +1,7 @@
 import CopyAll from "@mui/icons-material/CopyAll";
+import FolderCopy from "@mui/icons-material/FolderCopy";
+import Foundation from "@mui/icons-material/Foundation";
+import ViewStream from "@mui/icons-material/ViewStream";
 import Whatshot from "@mui/icons-material/Whatshot";
 import { Stack, Typography } from "@mui/material";
 import { typeRelationInfo } from "@typeslayer/validate";
@@ -53,6 +56,24 @@ export const findingReasons: FindingReason[] = [
     icon: typeRelationInfo.typeArguments.icon,
     what: "the type with the most type arguments. for a tuple, those are its elements.",
     why: "a huge tuple is often a large array literal that nobody gave a type.",
+  },
+  {
+    title: "Load-Bearing Types",
+    icon: Foundation,
+    what: "the types that the most others are built with, directly or through other types.",
+    why: "a small type can be the reason for thousands of others. pick one, and you see everything that hangs on it as a tree.",
+  },
+  {
+    title: "Checkers",
+    icon: ViewStream,
+    what: "TypeScript 7 checks with 4 checkers at the same time. this measures how much that helps, and which files the others had to wait for.",
+    why: "a file can't be divided, so with one that's slow, more checkers don't make it faster. it's a measurement of its own, because everything else is from a run with one checker, where every type is counted once.",
+  },
+  {
+    title: "Source Files",
+    icon: FolderCopy,
+    what: "every file that the compiler reads. pick a file or a package, and it says how that got in there: the way to it from your tsconfig, and everything that imports it.",
+    why: "most files are only there because another one asks for them. it also shows what would be gone without it.",
   },
   {
     title: "Duplicate Packages",

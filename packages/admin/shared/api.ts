@@ -28,6 +28,8 @@ export const MCP_TOOLS = [
   "inspect",
   "findings",
   "treemap",
+  "files",
+  "checkers",
   "query",
   "find_projects",
   "open_in_app",
@@ -48,6 +50,8 @@ export const CLI_COMMANDS = [
   "inspect",
   "findings",
   "treemap",
+  "files",
+  "checkers",
   "query",
   "find-projects",
   "analyze-trace",
@@ -408,6 +412,58 @@ export interface TypeGraphStats {
   biggest: (BigOne & { sessionId: string })[];
 }
 
+/** What can fail, in the order in which it happens */
+export const RELEASE_STEPS = {
+  app_started: "launch",
+  generate_trace: "trace",
+  analyze_trace: "analysis",
+  type_graph: "type graph",
+  mcp_tool_call: "tool call",
+  cli_command: "command",
+} as const;
+export type ReleaseStep = keyof typeof RELEASE_STEPS;
+
+export interface ReleaseOutcomes extends Outcomes {
+  /** clearly worse than in the version before it */
+  isWorse: boolean;
+}
+
+/** All of these are sessions */
+export interface Release {
+  version: string;
+  firstSeen: number;
+  steps: Record<ReleaseStep, ReleaseOutcomes | null>;
+}
+
+export interface NewFailure extends FailureKind {
+  name: Extract<EventName, `${string}_fail`>;
+}
+
+export interface ReleaseStats {
+  /** the newest first */
+  releases: Release[];
+  /** what never happened before the newest one */
+  newFailures: NewFailure[];
+}
+
+interface ProjectCounts {
+  projects: number;
+  withLimit: number;
+  withHotspots: number;
+  withDuplicates: number;
+}
+
+/** All of these are projects, and each one counts once */
+export interface EcosystemStats extends ProjectCounts {
+  limits: Tally[];
+  /** the ones that also sent the names of well-known packages, which they do since 0.4.0 */
+  withNames: number;
+  duplicatePackages: Tally[];
+  /** `share` is how much of all types is usually theirs, from 0 to 1 */
+  packages: { name: string; projects: number; share: number }[];
+  typescript: ({ version: string } & ProjectCounts)[];
+}
+
 export interface VisitCounts {
   /** browsers on a day: somebody who comes back tomorrow counts again */
   visitors: number;
@@ -561,6 +617,8 @@ export interface StatsByPage {
   "generate-trace": GenerateTraceStats;
   "analyze-trace": AnalyzeTraceStats;
   "type-graph": TypeGraphStats;
+  releases: ReleaseStats;
+  ecosystem: EcosystemStats;
   mcp: McpStats;
   cli: CommandStats;
   ci: CommandStats;

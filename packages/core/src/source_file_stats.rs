@@ -1,13 +1,21 @@
 //! What's known about every file that was compiled: how long it is, how many types it declares, and how long it took to check
 
 use crate::{
+    file_reasons::{FileGraph, ReasonKind, Step, place_of},
     mcp::report::{is_standard_library, package_of},
+    source_files::SourceFiles,
     treemap::build_treemap_from_trace,
     validate::{trace_json::TraceEvent, types_json::ResolvedType, utils::TypeId},
 };
 use indexmap::IndexMap;
 use serde::Serialize;
-use std::{collections::HashMap, fs::File, io::Read, path::Path, thread};
+use std::{
+    collections::{HashMap, HashSet},
+    fs::File,
+    io::Read,
+    path::Path,
+    thread,
+};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,6 +40,118 @@ pub struct SourceFilesStats {
     pub files: Vec<SourceFileStats>,
     /// Many types aren't declared anywhere, for example most unions
     pub types_without_file: usize,
+    /// Not known if the trace is from somewhere else, or from an older version
+    pub graph: Option<ImportGraph>,
+}
+
+/// How the files lead to each other. Everything in here is the index of a file.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportGraph {
+    /// What the tsconfig asks for
+    pub starts: Vec<usize>,
+    /// What every file asks for
+    pub imports: Vec<Vec<usize>>,
+    /// How many others are only there because of it
+    pub brings_along: Vec<usize>,
+}
+
+impl ImportGraph {
+    fn new(graph: &FileGraph, files: &[SourceFileStats]) -> Self {
+        // they aren't in the same order
+        let mut indexes = vec![None; graph.files().len()];
+        for (index, file) in files.iter().enumerate() {
+            if let Some(found) = graph.find(&file.path) {
+                indexes[found] = Some(index);
+            }
+        }
+        let totals = graph.totals(&vec![1_usize; indexes.len()]);
+        let mut imports = vec![Vec::new(); files.len()];
+        let mut brings_along = vec![0; files.len()];
+        for (found, index) in indexes.iter().enumerate() {
+            if let Some(index) = *index {
+                imports[index] = graph
+                    .imports_of(found)
+                    .filter_map(|to| indexes[to])
+                    .collect();
+                brings_along[index] = totals[found].saturating_sub(1);
+            }
+        }
+        Self {
+            starts: graph.starts().filter_map(|start| indexes[start]).collect(),
+            imports,
+            brings_along,
+        }
+    }
+}
+
+/// Why a file is there, or why a few of them are, like the ones of a package
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WhyFiles {
+    /// The shortest way from the tsconfig to one of them
+    pub way: Vec<Step>,
+    /// Everything else that asks for them, from the closest to the tsconfig to the furthest away
+    pub importers: Vec<Importer>,
+    /// The others that wouldn't be there without them
+    pub brings_along: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Importer {
+    pub path: String,
+    pub line: Option<usize>,
+    pub kind: ReasonKind,
+    pub text: Option<String>,
+}
+
+/// Nothing if none of them is known
+pub fn why_files(graph: &FileGraph, paths: &[String]) -> Option<WhyFiles> {
+    let targets: HashSet<usize> = paths.iter().filter_map(|path| graph.find(path)).collect();
+    let distances = graph.distances();
+    let closest = targets
+        .iter()
+        .min_by_key(|index| (distances[**index], **index))?;
+    let mut sources = SourceFiles::default();
+
+    let mut importers = Vec::new();
+    for reason in targets
+        .iter()
+        .flat_map(|index| &graph.files()[*index].reasons)
+    {
+        let Some(from) = &reason.from else { continue };
+        let index = graph.find(from);
+        if index.is_some_and(|index| targets.contains(&index)) {
+            continue;
+        }
+        let importer = Importer {
+            path: from.clone(),
+            line: place_of(reason, &mut sources).map(|place| place.line),
+            kind: reason.kind,
+            text: reason.text.clone(),
+        };
+        importers.push((index.map_or(usize::MAX, |index| distances[index]), importer));
+    }
+    importers.sort_by(|(a_distance, a), (b_distance, b)| {
+        (a_distance, &a.path, a.line, &a.text).cmp(&(b_distance, &b.path, b.line, &b.text))
+    });
+    let mut importers: Vec<_> = importers
+        .into_iter()
+        .map(|(_, importer)| importer)
+        .collect();
+    importers.dedup();
+
+    Some(WhyFiles {
+        way: graph.way_to(*closest, &mut sources),
+        importers,
+        brings_along: graph
+            .without(|index| targets.contains(&index))
+            .into_iter()
+            .filter(|index| !targets.contains(index))
+            .map(|index| graph.files()[index].path.clone())
+            .collect(),
+    })
 }
 
 /// In `types.json` the paths are always in lowercase, and in the trace they never are.
@@ -43,6 +163,7 @@ fn key(path: &str) -> String {
 pub fn source_file_stats(
     trace: &[TraceEvent],
     types: &[ResolvedType],
+    graph: Option<&FileGraph>,
 ) -> Result<SourceFilesStats, String> {
     let mut files: IndexMap<&str, SourceFileStats> = IndexMap::new();
     for event in trace {
@@ -82,6 +203,7 @@ pub fn source_file_stats(
     }
 
     Ok(SourceFilesStats {
+        graph: graph.map(|graph| ImportGraph::new(graph, &files)),
         files,
         types_without_file,
     })
@@ -196,7 +318,9 @@ mod tests {
         let SourceFilesStats {
             files,
             types_without_file,
-        } = source_file_stats(&trace(), &types()).unwrap();
+            graph,
+        } = source_file_stats(&trace(), &types(), None).unwrap();
+        assert_eq!(graph, None);
         assert_eq!(types_without_file, 2);
         assert_eq!(
             files,
@@ -221,6 +345,49 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn says_why_files_are_there() {
+        let reason = |from: Option<&str>, text: &str| json!({ "kind": if from.is_some() { "import" } else { "include" }, "from": from, "text": text });
+        let other = "/repo/node_modules/other/index.d.ts";
+        let files = json!([
+            { "path": other, "reasons": [reason(Some(PACKAGE), "other")] },
+            { "path": PACKAGE, "reasons": [reason(Some(OWN), "@a/b"), reason(Some(other), "@a/b")] },
+            { "path": OWN, "reasons": [reason(None, "src")] },
+        ]);
+        let graph = FileGraph::new(serde_json::from_value(files).unwrap());
+
+        let stats = source_file_stats(&trace(), &types(), Some(&graph)).unwrap();
+        // the library isn't in the graph, and the other package isn't in the trace
+        assert_eq!(
+            stats.graph,
+            Some(ImportGraph {
+                starts: vec![2],
+                imports: vec![vec![], vec![], vec![1]],
+                brings_along: vec![0, 1, 2],
+            })
+        );
+
+        let why = why_files(&graph, &[PACKAGE.to_string()]).unwrap();
+        let way: Vec<_> = why.way.iter().map(|step| step.path.as_str()).collect();
+        assert_eq!(way, [OWN, PACKAGE]);
+        let importers: Vec<_> = why
+            .importers
+            .iter()
+            .map(|importer| importer.path.as_str())
+            .collect();
+        assert_eq!(importers, [OWN, other]);
+        assert_eq!(why.brings_along, [other]);
+
+        let both = why_files(&graph, &[other.to_string(), PACKAGE.to_string()]).unwrap();
+        assert_eq!(
+            both.importers.len(),
+            1,
+            "they don't count if they import each other"
+        );
+        assert!(both.brings_along.is_empty());
+        assert_eq!(why_files(&graph, &["/nope.ts".to_string()]), None);
     }
 
     #[test]

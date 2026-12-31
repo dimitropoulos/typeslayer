@@ -1,7 +1,9 @@
 import { act, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { openApp } from "../test/app";
+import type { TraceEvent } from "@typeslayer/validate";
 import { withoutOutputs } from "../test/backend";
+import { separateFiles } from "./perfetto";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -45,6 +47,35 @@ test("stops asking when somebody leaves before that", async () => {
   post.mockClear();
   await new Promise(resolve => setTimeout(resolve, 250));
   expect(post).not.toHaveBeenCalled();
+});
+
+test("keeps the files out of the way of the checkers", () => {
+  const common = { cat: "__metadata", ph: "M", ts: 1, pid: 1 } as const;
+  const parse = {
+    cat: "parse",
+    name: "createSourceFile",
+    pid: 1,
+    tid: 666,
+    args: { path: "/a.ts" },
+  } as const;
+  const trace = [
+    { ...common, tid: 1, name: "process_name", args: { name: "tsc" } },
+    { ...common, tid: 1, name: "thread_name", args: { name: "Main" } },
+    { ...common, tid: 2, name: "thread_name", args: { name: "checker:0" } },
+    { ...common, tid: 666, name: "thread_name", args: { name: "file:/a.ts" } },
+    { ...parse, ph: "B", ts: 2 },
+    { ...parse, ph: "E", ts: 3 },
+  ] satisfies TraceEvent[];
+  const events = separateFiles(trace) as { pid: number; tid: number }[];
+  expect(events.slice(0, 6).map(({ pid }) => pid)).toEqual([1, 1, 1, 2, 2, 2]);
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      pid: 2,
+      args: { name: "reading and binding 1 file" },
+    }),
+  );
+  // it's the same for everything else
+  expect(separateFiles(trace.slice(0, 3))).toEqual(trace.slice(0, 3));
 });
 
 test("doesn't open without a trace", async () => {

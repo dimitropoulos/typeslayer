@@ -18,7 +18,7 @@ const pages: { title: string; path: string; what: string }[] = [
   {
     title: "Findings",
     path: "/findings",
-    what: "the largest types, the ones that are used the most, the slowest code, every limit that the compiler hit, and where all of your source files come from.",
+    what: "the largest types, the ones that are used the most, the slowest code, every limit that the compiler hit, what kept its checkers waiting, and why each of your source files is there.",
   },
   {
     title: "Type Graph",

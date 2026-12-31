@@ -11,6 +11,7 @@ pub mod event_mcp_tool_call_success;
 pub mod event_type_graph_fail;
 pub mod event_type_graph_success;
 pub mod metadata;
+pub mod public_packages;
 
 use crate::{analytics::metadata::EventMetadata, app_data::AppData};
 use event_analyze_trace_fail::EventAnalyzeTraceFail;

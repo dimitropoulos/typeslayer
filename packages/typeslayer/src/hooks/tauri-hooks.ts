@@ -31,7 +31,8 @@ export type TaskId =
   | "generate_trace"
   | "generate_cpu_profile"
   | "generate_analyze_trace"
-  | "generate_type_graph";
+  | "generate_type_graph"
+  | "measure_checkers";
 
 export type TaskProgress = {
   taskId: TaskId;
@@ -434,6 +435,8 @@ const refreshGenerateTraceInvalidations = new Set([
   "get_output_file_sizes",
   "get_compilation_files",
   "source_files",
+  "load_bearing_types",
+  "checkers",
   "treemap_data",
   "get_trace_json_preview",
   "get_type_graph_preview",
@@ -856,9 +859,21 @@ export interface SourceFile {
   checkTime: number | null;
 }
 
+/** How the files lead to each other. All of the numbers are the index of a file. */
+export interface ImportGraph {
+  /** what the tsconfig asks for */
+  starts: number[];
+  /** what every file asks for */
+  imports: number[][];
+  /** how many others are only there because of it, for every file */
+  bringsAlong: number[];
+}
+
 export interface SourceFilesStats {
   files: SourceFile[];
   typesWithoutFile: number;
+  /** null if it's not known, because the trace is from somewhere else */
+  graph: ImportGraph | null;
 }
 
 export const useSourceFiles = () => {
@@ -881,6 +896,139 @@ export const useSourceFileDetails = (path: string) => {
     queryKey: ["source_files", "details", path],
     queryFn: () =>
       invoke<SourceFileDetails>("get_source_file_details", { path }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+export type ReasonKind =
+  | "import"
+  | "reference"
+  | "typeReference"
+  | "libReference"
+  | "automaticImport"
+  | "include"
+  | "files"
+  | "lib"
+  | "defaultLib"
+  | "types"
+  | "automaticTypes"
+  | "other";
+
+export interface ImportStep {
+  path: string;
+  /** why it's there: because of the one before it, or because of the tsconfig if it's the first one */
+  kind: ReasonKind;
+  /** how it's written there */
+  text: string | null;
+  /** where that is, in the file before it */
+  line: number | null;
+  /** every way to the file goes through this one */
+  isOnlyWay: boolean;
+}
+
+export interface WhyFiles {
+  /** the shortest way from the tsconfig */
+  way: ImportStep[];
+  importers: Pick<ImportStep, "path" | "line" | "kind" | "text">[];
+  /** the others that wouldn't be there without them */
+  bringsAlong: string[];
+}
+
+/** Why a file is there, or a few of them, like the ones of a package. null if it's not known. */
+export const useWhyFiles = (id: string, paths: string[]) => {
+  return useQuery({
+    queryKey: ["source_files", "why", id],
+    queryFn: () => invoke<WhyFiles | null>("get_why_files", { paths }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+/** What `--extendedDiagnostics` says. The times are in seconds. */
+export interface Metrics {
+  files: number;
+  types: number;
+  instantiations: number;
+  memoryKb: number;
+  parse: number;
+  bind: number;
+  check: number;
+  total: number;
+}
+
+export interface CheckedFile {
+  path: string;
+  /** In milliseconds since the first checker started */
+  start: number;
+  /** In milliseconds */
+  duration: number;
+}
+
+export interface Checker {
+  id: number;
+  files: CheckedFile[];
+  end: number;
+  types: number;
+}
+
+export interface Checkers {
+  /** With a trace, so slower than in the metrics */
+  checkers: Checker[];
+  /** Types that more than one checker had to make */
+  repeated: { package: string | null; types: number; again: number }[];
+  single: Metrics;
+  parallel: Metrics;
+}
+
+/** `null` if it wasn't measured yet */
+export const useCheckers = () =>
+  useQuery({
+    queryKey: ["checkers"],
+    queryFn: () => invoke<Checkers | null>("get_checkers"),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+export const useMeasureCheckers = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => invoke<void>("measure_checkers"),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["checkers"] }),
+  });
+};
+
+export interface LoadBearingType {
+  id: TypeId;
+  name: string | null;
+  path: string | null;
+  line: number | null;
+  /** how many types it is by itself, with all of its versions */
+  own: number;
+  /** how many others are built with it */
+  hanging: number;
+  /** what a type parameter belongs to: it's `NonNullable` for its `T` */
+  owner: string | null;
+}
+
+export interface Branch extends Omit<LoadBearingType, "owner"> {
+  branches: Branch[];
+  /** what isn't in there because there are too many */
+  others: { branches: number; types: number };
+}
+
+export const useLoadBearingTypes = () => {
+  return useQuery({
+    queryKey: ["load_bearing_types"],
+    queryFn: () =>
+      invoke<{ types: LoadBearingType[]; count: number }>(
+        "get_load_bearing_types",
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+export const useWhatHangsOn = (typeId: TypeId) => {
+  return useQuery({
+    queryKey: ["load_bearing_types", "tree", typeId],
+    queryFn: () => invoke<Branch | null>("get_what_hangs_on", { typeId }),
     staleTime: Number.POSITIVE_INFINITY,
   });
 };
@@ -1031,6 +1179,7 @@ export const useMaxNodes = () => {
 };
 
 const findingsLimitInvalidations = [
+  "load_bearing_types",
   "type_graph_limited_node_and_link_stats",
   "largest_display_values",
 ];

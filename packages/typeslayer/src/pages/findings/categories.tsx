@@ -1,7 +1,9 @@
 import Diversity2 from "@mui/icons-material/Diversity2";
 import Expand from "@mui/icons-material/Expand";
 import Flag from "@mui/icons-material/Flag";
+import Foundation from "@mui/icons-material/Foundation";
 import FolderCopy from "@mui/icons-material/FolderCopy";
+import ViewStream from "@mui/icons-material/ViewStream";
 import { analyzeTraceInfo } from "../../types/analyze-trace";
 import { limitDescriptions } from "@typeslayer/docs";
 import { depthLimitInfo, typeRelationInfo } from "@typeslayer/validate";
@@ -139,12 +141,23 @@ export const categories = {
     icon: typeRelationInfo.aliasType.icon,
   },
 
+  types_loadBearing: {
+    title: "Load-Bearing Types",
+    icon: Foundation,
+    route: "load-bearing-types",
+  },
+
   //
   // PERFORMANCE METRICS
   //
 
   perf_hotSpots: {
     ...analyzeTraceInfo.hotSpots,
+  },
+  perf_checkers: {
+    title: "Checkers",
+    icon: ViewStream,
+    route: "checkers",
   },
 
   //

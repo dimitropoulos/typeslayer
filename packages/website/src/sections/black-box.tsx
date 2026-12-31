@@ -1,5 +1,6 @@
 import { Box, Stack } from "@mui/material";
 import { heat, metal } from "@typeslayer/common";
+import type { ReactNode } from "react";
 import { Section, Subheading } from "../layout";
 
 /** A made up project, in which three types are what makes it slow */
@@ -16,6 +17,7 @@ const OTHER_SIZES = Array.from(
   (_, index) => 100 * (index + 6) ** -1.5,
 );
 
+/** Both boxes are the same 30 seconds, so they always have to be the same size */
 const barStyles = {
   display: "flex",
   gap: "2px",
@@ -24,17 +26,96 @@ const barStyles = {
   height: { xs: 330, md: 76 },
 } as const;
 
+/** The part that repeats. A phone only shows one of it, and in the flat box on a wide screen there are two rows. */
+const PATTERN = { columns: 14, rows: 9, cell: 38 };
+
+/** Scattered at random, but the same every time, because the page is rendered before it gets to the browser */
+const questionMarks = Array.from(
+  { length: PATTERN.columns * PATTERN.rows },
+  (_, index) => {
+    const random = (salt: number) => {
+      const value = Math.sin((index + 1) * 127.1 + salt * 311.7) * 43758.5453;
+      return value - Math.floor(value);
+    };
+    const { columns, cell } = PATTERN;
+    return {
+      x: ((index % columns) + 0.35 + random(1) * 0.3) * cell,
+      y: (Math.floor(index / columns) + 0.35 + random(2) * 0.3) * cell,
+      size: 14 + random(3) * 20,
+      angle: random(4) * 70 - 35,
+      opacity: 0.035 + random(5) * 0.05,
+    };
+  },
+);
+
+type Mark = (typeof questionMarks)[number];
+const isBehindText = ({ x, y }: Mark) => x < 125 && y < 42;
+
+const QuestionMark = ({ x, y, size, angle, opacity }: Mark) => (
+  <text
+    x={x}
+    y={y}
+    fontSize={size}
+    fill="#fff"
+    fillOpacity={opacity}
+    textAnchor="middle"
+    dominantBaseline="central"
+    transform={`rotate(${angle} ${x} ${y})`}
+  >
+    ?
+  </text>
+);
+
+/** What's in the black box */
+const QuestionMarks = () => (
+  <Box
+    component="svg"
+    aria-hidden
+    sx={{
+      position: "absolute",
+      inset: 0,
+      width: "100%",
+      height: "100%",
+      typography: "h2",
+    }}
+  >
+    <pattern
+      id="question-marks"
+      width={PATTERN.columns * PATTERN.cell}
+      height={PATTERN.rows * PATTERN.cell}
+      patternUnits="userSpaceOnUse"
+    >
+      {questionMarks
+        .filter(mark => !isBehindText(mark))
+        .map(mark => (
+          <QuestionMark key={`${mark.x} ${mark.y}`} {...mark} />
+        ))}
+    </pattern>
+    <rect width="100%" height="100%" fill="url(#question-marks)" />
+    {/* the text is only in the first one, so the others don't need a gap for it */}
+    {[1, 2].flatMap(repeat =>
+      questionMarks.filter(isBehindText).map(mark => {
+        const x = mark.x + repeat * PATTERN.columns * PATTERN.cell;
+        return <QuestionMark key={x} {...mark} x={x} />;
+      }),
+    )}
+  </Box>
+);
+
 const Part = ({
   name,
   seconds,
   color,
+  children,
 }: {
   name?: string;
   seconds: number;
   color: string;
+  children?: ReactNode;
 }) => (
   <Box
     sx={{
+      position: "relative",
       flex: `${seconds} 1 0`,
       minWidth: 0,
       minHeight: 0,
@@ -43,8 +124,10 @@ const Part = ({
       backgroundColor: color,
     }}
   >
+    {children}
     <Box
       sx={{
+        position: "relative",
         display: "flex",
         flexDirection: { md: "column" },
         gap: { xs: 1.5, md: 0 },
@@ -196,11 +279,13 @@ export const BlackBox = () => (
   >
     <Stack sx={{ gap: 1.5 }}>
       <Subheading>what TypeScript tells you</Subheading>
-      <Box sx={{ ...barStyles, height: 76 }}>
+      <Box sx={barStyles}>
         <Part
           seconds={types.reduce((sum, { seconds }) => sum + seconds, OTHERS)}
           color={metal[4]}
-        />
+        >
+          <QuestionMarks />
+        </Part>
       </Box>
     </Stack>
     <Stack sx={{ gap: 1.5 }}>

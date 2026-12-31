@@ -11,11 +11,11 @@ import { DocLink, ExternalLink } from "./platform";
 const commandGroups = [
   {
     title: "find out what's slow",
-    names: ["benchmark", "find-projects", "guide"],
+    names: ["benchmark", "checkers", "find-projects", "guide"],
   },
   {
     title: "look at the last benchmark",
-    names: ["inspect", "findings", "treemap", "query", "open"],
+    names: ["inspect", "findings", "treemap", "files", "query", "open"],
   },
   { title: "in CI, and for trace files", names: ["check", "analyze-trace"] },
   { title: "tell somebody", names: ["bug-report", "feedback"] },

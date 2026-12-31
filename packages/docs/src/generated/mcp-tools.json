@@ -34,6 +34,21 @@
     "title": "Make a bug report"
   },
   {
+    "description": "TypeScript 7 checks with 4 checkers at the same time, and `benchmark` only uses 1, because then every type is counted once. This checks the project both ways, and says how much faster it is with 4, which checkers had nothing to do for how long, which files kept the others waiting, and which types all of them had to make again. Use it when `tsc` takes longer than `benchmark` makes you expect, or when more checkers don't make it faster. It takes a few runs of the compiler. If it isn't done in time, call it again with the same `project` to wait for the result.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "project": {
+          "description": "A directory with a `tsconfig.json`, or the path of a tsconfig. Leave it out for the one of the last benchmark.",
+          "type": ["string", "null"]
+        }
+      },
+      "type": "object"
+    },
+    "name": "checkers",
+    "title": "See where the checkers wait"
+  },
+  {
     "description": "Tells the makers of TypeSlayer how it went: they read all of it, and it decides what gets better next. You used the tools, so you know things that nobody else can tell them. Be honest and concrete, and only say what really happened. What helps the most is what didn't work: a cause that turned out to be wrong, advice that didn't help, a number you couldn't explain, an error that didn't say what to do, something you had to work out by yourself. What helped is good to know too, with the numbers from before and after.\n\nWhen: after you're done with a task, offer it to the user once, in one sentence. Also when TypeSlayer itself failed and you couldn't get past it. Don't insist, and don't bring it up again.\n\nThe user always sees the exact text and decides whether it's sent. Leave out source code, secrets, and the names of people, companies and products. Describe a type by its shape (\"a union of 1,200 template literals\") if its name gives something away.",
     "inputSchema": {
       "$defs": {
@@ -106,6 +121,27 @@
     },
     "name": "feedback",
     "title": "Send feedback"
+  },
+  {
+    "description": "Why files are in the last benchmark, and what they bring along. The compiler reads everything that's imported, also if nobody uses it, so one import can be the reason for hundreds of files. For a file, a directory or a package it answers all of these at once: the shortest chain of imports to it (with lines), the places that every way to it goes through (where to cut), everything that imports it, and which other files, types and time would be gone without it. Without `target` it's about the whole program: how the files got in, which packages would save the most if they weren't there, and which files bring the most others along. Use it when there are more files than there should be, before removing or replacing a dependency, and to find out why something like `@types/node` is there.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "limit": {
+          "description": "How many lines to show at most in every list. The default is 15, and 200 is the most.",
+          "format": "uint",
+          "minimum": 0,
+          "type": ["integer", "null"]
+        },
+        "target": {
+          "description": "The path of a file (`src/file.ts`) or a directory, or the name of a package (`react`). Leave it out for all of them.",
+          "type": ["string", "null"]
+        }
+      },
+      "type": "object"
+    },
+    "name": "files",
+    "title": "See why files are there"
   },
   {
     "description": "Lists the TypeScript projects (every tsconfig) in a directory. For monorepos: with `measure: true` it shows which of them are slow, to know which one to benchmark.",
@@ -290,7 +326,7 @@
     "title": "Open in the TypeSlayer app"
   },
   {
-    "description": "Runs a SQL query (SQLite, only `SELECT`) on the trace and the types of the last benchmark, for what the other tools don't answer. It's like the trace processor of Perfetto. Shows 200 rows at most. The tables:\n\n- `slice`: what the compiler did. `id`, `parent_id` and `depth` (what it's a part of), `name`, `category`, `start_ms`, `dur_ms`, `self_ms` (without its children), `path`, `line`, `end_line`, `source_id` and `target_id` (the types that were compared), `type_id`, `args` (JSON). Names: `checkSourceFile`, `checkExpression`, `checkVariableDeclaration`, `checkDeferredNode`, `structuredTypeRelatedTo` (is source assignable to target?), `getVariancesWorker`, `createSourceFile` (parsing), `bindSourceFile`, `findSourceFile`, `resolveModuleNamesWorker`, … and `…_DepthLimit` for limits that were hit, with a `dur_ms` of 0. Small pieces of code aren't in a trace, only what took a while. Parsing and binding happen in parallel, so the times of those overlap.\n- `type`: `id`, `name`, `kind` (like `Union` or `Object`), `display` (written out, the first 4,000 characters; NULL if it only has a name), `display_bytes` (of all of it), `path`, `line`, `end_line`, `package` (NULL for the project's own code), `union_members`, `intersection_members`, `type_arguments`, `alias_type_arguments` (how many).\n- `relation`: `source_id` is made of `target_id`, `kind` says how: `unionTypes`, `intersectionTypes`, `typeArguments`, `aliasTypeArguments`, `instantiatedType`, `conditionalCheckType`, `conditionalExtendsType`, `constraintType`, `keyofType`, `aliasType`, …\n- `file`: `path`, `package`, `check_ms`.\n\nExamples:\n- `SELECT name, path, line, COUNT(*) AS types FROM type WHERE package IS NULL AND path IS NOT NULL GROUP BY name, path, line ORDER BY types DESC LIMIT 20`\n- `SELECT s.dur_ms, s.path, s.line, c.dur_ms AS compare_ms, coalesce(a.display, a.name) AS source, coalesce(b.display, b.name) AS target FROM slice s JOIN slice c ON c.parent_id = s.id JOIN type a ON a.id = c.source_id JOIN type b ON b.id = c.target_id WHERE c.name = 'structuredTypeRelatedTo' ORDER BY c.dur_ms DESC LIMIT 10`",
+    "description": "Runs a SQL query (SQLite, only `SELECT`) on the trace and the types of the last benchmark, for what the other tools don't answer. It's like the trace processor of Perfetto. Shows 200 rows at most. The tables:\n\n- `slice`: what the compiler did. `id`, `parent_id` and `depth` (what it's a part of), `name`, `category`, `start_ms`, `dur_ms`, `self_ms` (without its children), `path`, `line`, `end_line`, `source_id` and `target_id` (the types that were compared), `type_id`, `args` (JSON). Names: `checkSourceFile`, `checkExpression`, `checkVariableDeclaration`, `checkDeferredNode`, `structuredTypeRelatedTo` (is source assignable to target?), `getVariancesWorker`, `createSourceFile` (parsing), `bindSourceFile`, `findSourceFile`, `resolveModuleNamesWorker`, … and `…_DepthLimit` for limits that were hit, with a `dur_ms` of 0. Small pieces of code aren't in a trace, only what took a while. Parsing and binding happen in parallel, so the times of those overlap.\n- `type`: `id`, `name`, `kind` (like `Union` or `Object`), `display` (written out, the first 4,000 characters; NULL if it only has a name), `display_bytes` (of all of it), `path`, `line`, `end_line`, `package` (NULL for the project's own code), `union_members`, `intersection_members`, `type_arguments`, `alias_type_arguments` (how many).\n- `relation`: `source_id` is made of `target_id`, `kind` says how: `unionTypes`, `intersectionTypes`, `typeArguments`, `aliasTypeArguments`, `instantiatedType`, `conditionalCheckType`, `conditionalExtendsType`, `constraintType`, `keyofType`, `aliasType`, …\n- `file`: `path`, `package`, `check_ms`. Only the ones that were checked.\n- `import`: `importer` (NULL if it's the tsconfig that asks for it), `path` (the file that it gets), `kind` (`import`, `typeReference`, `include`, `lib`, `types`, …), `text` (how it's written).\n\nExamples:\n- `SELECT name, path, line, COUNT(*) AS types FROM type WHERE package IS NULL AND path IS NOT NULL GROUP BY name, path, line ORDER BY types DESC LIMIT 20`\n- `SELECT s.dur_ms, s.path, s.line, c.dur_ms AS compare_ms, coalesce(a.display, a.name) AS source, coalesce(b.display, b.name) AS target FROM slice s JOIN slice c ON c.parent_id = s.id JOIN type a ON a.id = c.source_id JOIN type b ON b.id = c.target_id WHERE c.name = 'structuredTypeRelatedTo' ORDER BY c.dur_ms DESC LIMIT 10`",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {

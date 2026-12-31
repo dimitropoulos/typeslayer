@@ -11,6 +11,10 @@ import type {
   NodesAndLinks,
   SourceFileDetails,
   SourceFilesStats,
+  Branch,
+  Checkers,
+  LoadBearingType,
+  WhyFiles,
   TextFile,
   TextFileContents,
   TreemapNode,
@@ -185,6 +189,11 @@ export const sourceFiles: SourceFilesStats = {
     checkTime,
   })) as SourceFilesStats["files"],
   typesWithoutFile: 2,
+  graph: {
+    starts: [0, 1],
+    imports: [[], [2, 3], [], []],
+    bringsAlong: [0, 2, 0, 0],
+  },
 };
 
 const config = `project_root = "${projectRoot}"
@@ -300,6 +309,90 @@ const answers = {
     types: [[1, 1]],
     checkStart: 1_000,
   }),
+  get_why_files: ({ paths }: { paths: string[] }): WhyFiles | null => ({
+    way: [
+      {
+        path: demons,
+        kind: "include",
+        text: "src",
+        line: null,
+        isOnlyWay: true,
+      },
+      ...(paths[0] === demons
+        ? []
+        : [
+            {
+              path: paths[0],
+              kind: "import" as const,
+              text: "zod",
+              line: 6,
+              isOnlyWay: true,
+            },
+          ]),
+    ],
+    importers:
+      paths[0] === demons
+        ? []
+        : [{ path: demons, kind: "import", text: "zod", line: 6 }],
+    bringsAlong: paths[0] === demons ? [weapons, zod] : [],
+  }),
+  get_checkers: (): Checkers | null => null,
+  measure_checkers: () => null,
+  get_load_bearing_types: () => ({
+    types: [
+      {
+        id: 1,
+        name: "Imp",
+        path: demons,
+        line: 1,
+        own: 1,
+        hanging: 3,
+        owner: null,
+      },
+      {
+        id: 3,
+        name: "Baron",
+        path: demons,
+        line: 3,
+        own: 2,
+        hanging: 1,
+        owner: "Hell",
+      },
+    ] satisfies LoadBearingType[],
+    count: 2,
+  }),
+  get_what_hangs_on: (): Branch => ({
+    id: 1,
+    name: "Imp",
+    path: demons,
+    line: 1,
+    own: 1,
+    hanging: 3,
+    others: { branches: 1, types: 1 },
+    branches: [
+      {
+        id: 3,
+        name: "Baron",
+        path: demons,
+        line: 3,
+        own: 1,
+        hanging: 1,
+        others: { branches: 0, types: 0 },
+        branches: [
+          {
+            id: 2,
+            name: null,
+            path: null,
+            line: null,
+            own: 1,
+            hanging: 0,
+            others: { branches: 0, types: 0 },
+            branches: [],
+          },
+        ],
+      },
+    ],
+  }),
   get_treemap_data: (): TreemapNode[] => [
     { name: "demons.ts", value: 1_200_000, path: demons },
     { name: "index.d.ts", value: 300_000, path: zod },
@@ -388,7 +481,7 @@ export const withoutOutputs: Answers = {
   get_app_stats: () => ({ typesCount: 0, linksCount: 0, traceEventsCount: 0 }),
   get_output_file_sizes: () => ({}),
   get_compilation_files: () => [],
-  get_source_files: () => ({ files: [], typesWithoutFile: 0 }),
+  get_source_files: () => ({ files: [], typesWithoutFile: 0, graph: null }),
   get_treemap_data: () => [],
   get_trace_json: () => [],
   get_type_kinds: () => [],

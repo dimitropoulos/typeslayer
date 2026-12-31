@@ -10,6 +10,7 @@ use crate::{
     app_data::AppData,
     bug_report::{self, BugReportFile, DESCRIPTION, PRIVACY, REPORT, STDERR},
     feedback::{Feedback, MAX_REPORT_BYTES, MAX_TEXT_LENGTH, Outcome},
+    file_reasons::FILE_REASONS_FILENAME,
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::OUTPUTS_DIRECTORY,
     validate::{trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME},
@@ -369,6 +370,11 @@ pub async fn prepare(
                 std::fs::copy(run.outputs_dir.join(filename), outputs_dir.join(filename))
                     .map_err(fail)?;
             }
+            // the app can do without this one
+            let _ = std::fs::copy(
+                run.outputs_dir.join(FILE_REASONS_FILENAME),
+                outputs_dir.join(FILE_REASONS_FILENAME),
+            );
             analyze_trace(&outputs_dir.to_string_lossy(), None)?;
             let graph = TypeGraph::from_types(&run.types, findings_limit);
             let graph = serde_json::to_vec(&graph).map_err(|e| e.to_string())?;
