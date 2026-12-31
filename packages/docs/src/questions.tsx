@@ -905,6 +905,46 @@ npm install --save-dev @vue/content-mapper@alpha`}
     ),
   },
   {
+    id: "yarn-pnp",
+    title: "does it work with Yarn Plug'n'Play?",
+    name: "Yarn Plug'n'Play",
+    summary:
+      "TypeScript 7 doesn't support Yarn Plug'n'Play yet, so TypeSlayer can't look at a project that uses it. here's what to do instead.",
+    body: (
+      <Stack
+        sx={{
+          gap: 1,
+        }}
+      >
+        <Typography>
+          not yet, because TypeScript 7 doesn't. it can't find any of your
+          packages, so you get{" "}
+          <InlineCode>TS2307: Cannot find module</InlineCode> for all of them.
+          it's the same if you run <InlineCode>yarn tsc</InlineCode> yourself.
+        </Typography>
+        <Typography>
+          until then, tell Yarn to make a normal{" "}
+          <InlineCode>node_modules</InlineCode>. put this in{" "}
+          <InlineCode>.yarnrc.yml</InlineCode>, and run{" "}
+          <InlineCode>yarn install</InlineCode>:
+        </Typography>
+        <Code value="nodeLinker: node-modules" disableSyntaxHighlighting />
+        <Typography>
+          if you don't want that in your project, do it in a separate git
+          worktree. what makes your types slow is the same in there.
+        </Typography>
+        <Typography>
+          TypeSlayer is ready for it, so once TypeScript can do it, this works
+          without changing anything.{" "}
+          <ExternalLink href="https://github.com/microsoft/TypeScript/issues/63769">
+            this is where they're talking about that
+          </ExternalLink>
+          .
+        </Typography>
+      </Stack>
+    ),
+  },
+  {
     id: "manual-mode",
     title: "what if I already have trace files?",
     name: "your own trace files",

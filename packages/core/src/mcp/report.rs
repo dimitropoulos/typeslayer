@@ -244,7 +244,7 @@ pub fn report(
     if let Some(baseline) = baseline {
         write_comparison(&mut out, run, baseline, previous, paths);
     } else {
-        if let Some(missing) = setup::what_is_missing(&run.errors) {
+        if let Some(missing) = setup::what_is_missing(&run.errors, &run.project.root) {
             let _ = writeln!(out, "\n{missing}");
         }
         write_errors(&mut out, &run.errors);

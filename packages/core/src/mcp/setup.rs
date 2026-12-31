@@ -3,8 +3,9 @@
 //! These are the reasons why generating a trace failed for people. There are two sorts: most of these stop the compiler
 //! before it checks anything, but with some it goes on without a part of the project, and then the benchmark is wrong.
 
+use crate::app_data::compiler::uses_yarn_pnp;
 use regex::Regex;
-use std::{collections::BTreeSet, sync::OnceLock};
+use std::{collections::BTreeSet, path::Path, sync::OnceLock};
 
 pub const TOO_OLD: &str = "\
 The TypeScript of this project is too old. Tell the user this, and ask before you upgrade it for them. TypeScript 7 is a rewrite of the compiler that's about 10 times as fast, so upgrading may be all that's needed. If they agree:
@@ -12,6 +13,22 @@ The TypeScript of this project is too old. Tell the user this, and ask before yo
 2. If tools in the project import `typescript` themselves (typescript-eslint, ts-jest, vue-tsc, Angular, …), keep version 6 for those, next to 7. That's what the TypeScript team recommends, and TypeSlayer finds it. In `devDependencies`: `\"typescript\": \"npm:@typescript/typescript6@^6.0.2\"` and `\"@typescript/native\": \"npm:typescript@^7.1.0\"`. If there are no such tools, upgrade `typescript` itself.
 3. In a monorepo, do that everywhere that has a version of `typescript` (every package.json, or the catalog). Then install, and run `benchmark` again.
 If they don't want it in the project yet, do it in a separate git worktree. What makes the types slow there is mostly the same in the older version.";
+
+const YARN_PNP: &str = "\
+This project uses Yarn's Plug'n'Play, and TypeScript 7 doesn't support that yet (https://github.com/microsoft/TypeScript/issues/63769), so it can't find any packages. Installing them again doesn't help.
+Put `nodeLinker: node-modules` in `.yarnrc.yml` and run `yarn install`. To keep the project as it is, do that in a separate git worktree.";
+
+/// What to do if the compiler can't find packages because of how Yarn installed them. The first line is a summary.
+pub fn yarn_pnp_problem(output: &str, project_root: &Path) -> Option<&'static str> {
+    static REGEX: OnceLock<Regex> = OnceLock::new();
+    // an import of a file that's missing has nothing to do with it
+    let misses_packages = REGEX
+        .get_or_init(|| {
+            Regex::new(r"error TS(?:2307: Cannot find module '[^'./#]|2688: )").unwrap()
+        })
+        .is_match(output);
+    (misses_packages && uses_yarn_pnp(project_root)).then_some(YARN_PNP)
+}
 
 const TEMPORARY_TSCONFIG: &str = "To benchmark it without changing the project's configuration, make a `tsconfig.typeslayer.json` next to this tsconfig with only `{ \"extends\": \"./<name of this tsconfig>\" }`, and pass that as `project`. `references` aren't inherited, so then it checks the source of the other projects too. Delete that file when you're done.";
 
@@ -222,10 +239,11 @@ fn missing_modules(errors: &[String]) -> Vec<String> {
 }
 
 /// Why a benchmark that worked isn't one of the whole project
-pub fn what_is_missing(errors: &[String]) -> Option<String> {
+pub fn what_is_missing(errors: &[String], project_root: &Path) -> Option<String> {
     const MAX_MODULES: usize = 8;
     let output = errors.join("\n");
     let codes = codes_in(&output);
+    let yarn_pnp = yarn_pnp_problem(&output, project_root);
     let found: Vec<&Problem> = INCOMPLETE
         .iter()
         .filter(|problem| problem.codes.iter().any(|code| codes.contains(code)))
@@ -237,7 +255,11 @@ pub fn what_is_missing(errors: &[String]) -> Option<String> {
     let mut lines =
         vec!["**The compiler couldn't find all of the project, so this can be faster than it really is:**".to_string()];
     for problem in found {
-        let mut line = format!("- {} {}", problem.summary, problem.advice);
+        let advice = match yarn_pnp {
+            Some(yarn_pnp) if problem.codes.contains(&2307) => yarn_pnp,
+            _ => problem.advice,
+        };
+        let mut line = format!("- {} {}", problem.summary, advice.replace('\n', " "));
         if problem.codes.contains(&5083)
             && let Some(generators) = generators(&output)
         {
@@ -271,6 +293,7 @@ pub fn what_is_missing(errors: &[String]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utils::tests::TempDir;
 
     fn errors(errors: &[&str]) -> Vec<String> {
         errors.iter().map(|error| error.to_string()).collect()
@@ -338,7 +361,7 @@ mod tests {
     #[test]
     fn notices_that_a_part_of_the_project_is_missing() {
         assert_eq!(
-            what_is_missing(&errors(&["a.ts(1,1): error TS2322: Type"])),
+            what_is_missing(&errors(&["a.ts(1,1): error TS2322: Type"]), Path::new("/")),
             None
         );
 
@@ -347,7 +370,7 @@ mod tests {
             "a.ts(1,1): error TS2307: Cannot find module 'zod' or its corresponding type declarations.",
             "b.ts(1,1): error TS2307: Cannot find module 'zod' or its corresponding type declarations.",
             "a.ts(2,1): error TS2307: Cannot find module './generated' or its corresponding type declarations.",
-        ]))
+        ]), Path::new("/"))
         .unwrap();
         for part in [
             "all of its settings are missing",
@@ -360,10 +383,28 @@ mod tests {
 
         let not_built = what_is_missing(&errors(&[
             "error TS6305: Output file '/a/dist/a.d.ts' has not been built from source file '/a/a.ts'.",
-        ]))
+        ]), Path::new("/"))
         .unwrap();
         assert!(
             not_built.contains("tsc --build") && not_built.contains("tsconfig.typeslayer.json")
         );
+    }
+
+    #[test]
+    fn knows_that_yarn_pnp_is_the_reason() {
+        let project = TempDir::new();
+        let package = "a.ts(1,1): error TS2307: Cannot find module 'zod' or its corresponding type declarations.";
+        let types = "error TS2688: Cannot find type definition file for 'node'.";
+        let file = "a.ts(1,1): error TS2307: Cannot find module './b' or its corresponding type declarations.";
+        assert_eq!(yarn_pnp_problem(package, project.path()), None);
+
+        std::fs::write(project.path().join(".pnp.cjs"), "").unwrap();
+        assert_eq!(yarn_pnp_problem(package, project.path()), Some(YARN_PNP));
+        assert_eq!(yarn_pnp_problem(types, project.path()), Some(YARN_PNP));
+        assert_eq!(yarn_pnp_problem(file, project.path()), None);
+
+        let missing = what_is_missing(&errors(&[package]), project.path()).unwrap();
+        assert!(missing.contains("nodeLinker"), "{missing}");
+        assert!(!missing.contains("Install the dependencies"), "{missing}");
     }
 }

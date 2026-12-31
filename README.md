@@ -80,7 +80,9 @@ it does what [Microsoft's analyze-trace](https://typeslayer.dev/docs/analyze-tra
 
 ## support
 
-TypeSlayer runs on Linux x64 (glibc 2.39+), macOS ARM64 (Apple Silicon), and Windows x64. please note that next year is the year of the Linux desktop 📯.
+TypeSlayer runs on Linux x64, macOS ARM64 (Apple Silicon), and Windows x64. please note that next year is the year of the Linux desktop 📯.
+
+on Linux the app needs glibc 2.39 or later (like Ubuntu 24.04 or Debian 13), and WebKitGTK 4.1 (`sudo apt install libwebkit2gtk-4.1-0`). [the command line](https://typeslayer.dev/docs/cli) needs neither of those.
 
 ## contributing
 

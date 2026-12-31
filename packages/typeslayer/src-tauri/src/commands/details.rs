@@ -5,9 +5,9 @@ use crate::{
     app_data::AppData,
     build_info::{delete_build_info, find_build_info},
     mcp::{
+        bench::reason_for,
         insights::{Names, describe},
         report::explain_limit,
-        setup::how_to_unblock,
     },
     source_files::{Excerpt, Place, SourceFiles},
     validate::utils::TypeId,
@@ -111,11 +111,15 @@ pub async fn get_limit_explanations() -> Result<Vec<LimitExplanation>, String> {
         .collect())
 }
 
-/// What to do about errors that keep the compiler from checking anything, one step per line. The advice is written for
+/// What to do about what stopped the compiler, one step per line. The advice is written for
 /// agents, but it's the same for people.
 #[tauri::command]
-pub async fn explain_failure(output: String) -> Result<Vec<String>, String> {
-    Ok(how_to_unblock(&output)
+pub async fn explain_failure(
+    state: State<'_, &Mutex<AppData>>,
+    output: String,
+) -> Result<Vec<String>, String> {
+    let directory = project_directory(state).await?;
+    Ok(reason_for(&output, None, &directory)
         .map(|advice| {
             advice
                 .lines()
@@ -124,6 +128,12 @@ pub async fn explain_failure(output: String) -> Result<Vec<String>, String> {
                     line.replace("pass that as `project`", "select it here as the tsconfig")
                         .replace(" Fixing that is up to the user.", "")
                         .replace(" That's up to the user.", "")
+                        .replace(
+                            "check that `project` is the right package",
+                            "check that you selected the right package",
+                        )
+                        .replace("pass another one as `project`", "select another one here")
+                        .replace(" of the MCP server", "")
                 })
                 .collect()
         })

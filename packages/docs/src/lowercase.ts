@@ -1,6 +1,6 @@
 /** Words that always start with a capital letter. Everything else only does because a sentence starts. */
 const names = new Set(
-  "TypeScript TypeSlayer GitHub GitLab Microsoft Linux Windows Node Perfetto SpeedScope Chrome Claude Codex Cursor Svelte Vue Doom Michigan Dimitri Treemap Leaderboard I I'd I'm I'll I've".split(
+  "TypeScript TypeSlayer GitHub GitLab Microsoft Linux Windows Node Perfetto SpeedScope Chrome Claude Codex Cursor Svelte Vue Yarn Doom Michigan Dimitri Treemap Leaderboard I I'd I'm I'll I've".split(
     " ",
   ),
 );

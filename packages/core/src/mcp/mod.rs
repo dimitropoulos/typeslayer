@@ -2206,7 +2206,7 @@ mod tests {
             r#", "extends": "./.nuxt/tsconfig.json""#,
         );
         let run = benchmark(&base).await.unwrap();
-        let missing = setup::what_is_missing(&run.errors).unwrap();
+        let missing = setup::what_is_missing(&run.errors, project.path()).unwrap();
         assert!(missing.contains("nuxt prepare"), "{missing}");
 
         write(&project, "one.ts", "export const one = {;\n");

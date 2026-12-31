@@ -160,6 +160,27 @@ export const start: Doc = {
           <DocLink id="cli">the command line</DocLink>.
         </Typography>
       </Section>
+      <Section title="what your computer needs" id="system-requirements">
+        <Typography>
+          on macOS (Apple Silicon) and Windows (x64), nothing else. on Linux
+          (x64) the app needs:
+        </Typography>
+        <Typography component="ul" sx={{ m: 0, pl: 3 }}>
+          <li>glibc 2.39 or later, like in Ubuntu 24.04 or Debian 13.</li>
+          <li>
+            the library WebKitGTK 4.1. a lot of desktops have it already, but a
+            new Ubuntu or WSL may not:
+          </li>
+        </Typography>
+        <Code
+          value="sudo apt install libwebkit2gtk-4.1-0"
+          disableSyntaxHighlighting
+        />
+        <Typography>
+          <DocLink id="cli">the command line</DocLink> needs neither of those,
+          so that one also works on a server, or on an older Linux.
+        </Typography>
+      </Section>
       <Section title="what your project needs">{prerequisites}</Section>
     </Text>
   ),

@@ -20,7 +20,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::OnceLock,
     time::{Duration, Instant, SystemTime},
 };
@@ -178,7 +178,7 @@ impl Benchmark<'_> {
             traced = trace(&app, &controller).await?;
         }
         if traced.metrics.files == 0 {
-            return Err(explain_failure(&traced.stdout, "", None));
+            return Err(explain_failure(&traced.stdout, "", None, &app.project_root));
         }
 
         let started = Instant::now();
@@ -229,7 +229,12 @@ impl Benchmark<'_> {
             ));
             let output = app.call_typescript(&controller, String::new()).await?;
             let timed = Metrics::parse(&output.stdout).ok_or_else(|| {
-                explain_failure(&output.stdout, &output.stderr, output.status.code())
+                explain_failure(
+                    &output.stdout,
+                    &output.stderr,
+                    output.status.code(),
+                    &app.project_root,
+                )
             })?;
             if metrics.as_ref().is_none_or(|best| timed.check < best.check) {
                 metrics = Some(timed);
@@ -271,7 +276,7 @@ async fn trace(app: &AppData, controller: &ProcessController) -> Result<Traced, 
     let started = Instant::now();
     let (output, normalized) = run_generate_trace(app, controller)
         .await
-        .map_err(|e| explain_failure("", &e, None))?;
+        .map_err(|e| explain_failure("", &e, None, &app.project_root))?;
     let CommandOutput {
         status,
         stdout,
@@ -294,10 +299,13 @@ async fn trace(app: &AppData, controller: &ProcessController) -> Result<Traced, 
                         "The compiler finished, but TypeSlayer couldn't process its files. Try it again.\n\n```\n{e}\n```"
                     )
                 }
-                Err(e) if metrics.is_some() => {
-                    explain_failure(&stdout, &format!("{stderr}\n{e}"), status.code())
-                }
-                _ => explain_failure(&stdout, &stderr, status.code()),
+                Err(e) if metrics.is_some() => explain_failure(
+                    &stdout,
+                    &format!("{stderr}\n{e}"),
+                    status.code(),
+                    &app.project_root,
+                ),
+                _ => explain_failure(&stdout, &stderr, status.code(), &app.project_root),
             };
             EventGenerateTraceFail::send(
                 app,
@@ -383,28 +391,33 @@ pub async fn measure(base: &AppData, project: &Project) -> Result<(Metrics, usiz
     let output = app
         .call_typescript(&controller, String::new())
         .await
-        .map_err(|e| explain_failure("", &e, None))?;
-    let metrics = Metrics::parse(&output.stdout)
-        .ok_or_else(|| explain_failure(&output.stdout, &output.stderr, output.status.code()))?;
+        .map_err(|e| explain_failure("", &e, None, &app.project_root))?;
+    let metrics = Metrics::parse(&output.stdout).ok_or_else(|| {
+        explain_failure(
+            &output.stdout,
+            &output.stderr,
+            output.status.code(),
+            &app.project_root,
+        )
+    })?;
     Ok((metrics, parse_errors(&output.stdout).len()))
 }
 
 const CONFIG_ADVICE: &str = "The compiler didn't accept the configuration, so it didn't check anything. Fix this in the tsconfig first.";
 
-/// What went wrong and what to do about it. The first line is a summary.
-pub fn explain_failure(stdout: &str, stderr: &str, exit_code: Option<i32>) -> String {
-    let output = format!("{stdout}\n{stderr}");
+/// Why the compiler stopped before it was done and what to do about that, if it's something that's known. The first line is
+/// a summary.
+pub fn reason_for(output: &str, exit_code: Option<i32>, project_root: &Path) -> Option<String> {
     let has = |texts: &[&str]| texts.iter().any(|text| output.contains(text));
     static CONFIG_ERROR: OnceLock<Regex> = OnceLock::new();
     let config_error = CONFIG_ERROR
         .get_or_init(|| Regex::new(r"(?m)^\S.*\.json\(\d+,\d+\): error TS\d+: ").unwrap());
-
-    let how_to_unblock = setup::how_to_unblock(&output);
     let advice = if has(&["TypeSlayer needs TypeScript"]) {
         setup::TOO_OLD
     } else if has(&[
-        "Cannot find module 'typescript",
+        "Error: Cannot find module 'typescript",
         "Cannot find package 'typescript",
+        "Error: Cannot find module '@typescript/native/",
         "tried to access typescript",
     ]) {
         "TypeScript isn't installed in this project. Install the dependencies with the project's package manager, or add `typescript` to the `devDependencies` if it's missing. In a monorepo, check that `project` is the right package."
@@ -418,9 +431,11 @@ pub fn explain_failure(stdout: &str, stderr: &str, exit_code: Option<i32>) -> St
         "The compiler ran out of memory. Make a temporary tsconfig next to this one that extends it and has only part of the files in `include`, and pass that as `project`. Repeat with other parts to find the one that needs all the memory. A type that grows without end is the usual reason."
     } else if has(&["panic:", "goroutine ", "Debug Failure", "SIGSEGV"]) {
         "The compiler crashed. That's a bug in TypeScript, not in the project. Check whether a newer version of TypeScript fixes it, or find the file that causes it by benchmarking parts of the project with a temporary tsconfig."
-    } else if let Some(advice) = &how_to_unblock {
+    } else if let Some(advice) = setup::yarn_pnp_problem(output, project_root) {
         advice
-    } else if config_error.is_match(&output) {
+    } else if let Some(advice) = setup::how_to_unblock(output) {
+        return Some(advice);
+    } else if config_error.is_match(output) {
         CONFIG_ADVICE
     } else if has(&["error TS18002", "error TS18003"]) {
         "There are no files to check. Look at `files`, `include` and `exclude` in the tsconfig, or pass another one as `project`."
@@ -430,11 +445,28 @@ pub fn explain_failure(stdout: &str, stderr: &str, exit_code: Option<i32>) -> St
         "is not recognized as an internal",
     ]) {
         "The package manager of this project, or Node.js, isn't on the PATH of the MCP server."
-    } else if has(&["error TS"]) {
-        CONFIG_ADVICE
     } else {
-        "The compiler stopped before it was done."
+        return None;
     };
+    Some(advice.to_string())
+}
+
+/// What went wrong and what to do about it. The first line is a summary.
+pub fn explain_failure(
+    stdout: &str,
+    stderr: &str,
+    exit_code: Option<i32>,
+    project_root: &Path,
+) -> String {
+    let output = format!("{stdout}\n{stderr}");
+    let advice = reason_for(&output, exit_code, project_root).unwrap_or_else(|| {
+        // whatever else the compiler complains about before it checks anything is in the configuration
+        if output.contains("error TS") {
+            CONFIG_ADVICE.to_string()
+        } else {
+            "The compiler stopped before it was done.".to_string()
+        }
+    });
 
     let mut lines: Vec<&str> = output
         .lines()
@@ -599,7 +631,12 @@ mod tests {
             ("sh: 1: yarn: not found", Some(127), "isn't on the PATH"),
             ("something else", Some(1), "stopped before it was done"),
         ] {
-            let explanation = explain_failure(&format!("{output}\n{DIAGNOSTICS}"), "", code);
+            let explanation = explain_failure(
+                &format!("{output}\n{DIAGNOSTICS}"),
+                "",
+                code,
+                Path::new("/"),
+            );
             assert!(explanation.contains(expected), "{output}: {explanation}");
             assert!(explanation.contains(output.lines().next().unwrap_or("")));
             assert!(!explanation.contains("Check time"));
