@@ -11,7 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useNavigate } from "@tanstack/react-router";
-import { headingStyles, metal } from "@typeslayer/common";
+import { codeStyles, headingStyles, metal } from "@typeslayer/common";
 import {
   type TypeId,
   typeRelationInfo,
@@ -298,6 +298,8 @@ export const Legend = ({
             <Box
               component="span"
               sx={{
+                ...codeStyles,
+                fontSize: "0.82rem",
                 flexGrow: 1,
                 whiteSpace: "nowrap",
                 overflow: "hidden",

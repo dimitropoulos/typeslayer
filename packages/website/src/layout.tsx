@@ -126,7 +126,6 @@ const footerLinks = [
   { title: "agents and MCP", href: "/docs/mcp" },
   { title: "CI", href: "/docs/ci" },
   { title: "CLI", href: "/docs/cli" },
-  { title: "what it sends", href: "/docs/data-tracking" },
   { title: "GitHub", href: REPOSITORY },
   { title: "npm", href: "https://www.npmjs.com/package/typeslayer" },
 ];

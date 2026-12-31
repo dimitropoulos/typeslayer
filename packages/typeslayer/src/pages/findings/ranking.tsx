@@ -20,7 +20,12 @@ import {
   PageLink,
 } from "../../components/page";
 import { tableStyles } from "../../components/table-styles";
-import { TypeFacts, useTypeName } from "../../components/type-header";
+import {
+  TypeFacts,
+  useTypeName,
+  TypeTitle,
+} from "../../components/type-header";
+import { SidePane } from "../../components/side-pane";
 import { TypeList } from "../../components/type-list";
 import {
   useFriendlyPackageName,
@@ -86,20 +91,7 @@ const Detail = ({
   const prompt = `The type "${name}" (id ${item.id} in the types.json of TypeScript's --generateTrace${item.path ? `, declared in ${item.path}` : ""}) has ${item.value.toLocaleString()} ${unit}. Find out where it comes from, and whether that makes type checking slow. If it does, make it smaller without changing what the code accepts, and check with the \`benchmark\` tool of TypeSlayer that it's faster than before.`;
   return (
     <Stack sx={{ gap: 2 }}>
-      <Typography
-        variant="h3"
-        component="h2"
-        sx={{
-          overflowWrap: "anywhere",
-          display: "-webkit-box",
-          WebkitLineClamp: 3,
-          WebkitBoxOrient: "vertical",
-          overflow: "hidden",
-        }}
-        title={name}
-      >
-        {name}
-      </Typography>
+      <TypeTitle name={name} />
       <TypeFacts type={type} />
       <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
         <PageButton
@@ -128,6 +120,9 @@ const Detail = ({
     </Stack>
   );
 };
+
+/** Next to a wide pane there's no space for all of the columns */
+const WIDE = "@container (min-width: 680px)";
 
 /** A list of types, from the one with the most of something to the one with the least */
 export const Ranking = ({
@@ -188,6 +183,7 @@ export const Ranking = ({
     <Stack direction="row" sx={{ height: "100%" }}>
       <Stack
         sx={{
+          containerType: "inline-size",
           flex: "1 1 0",
           minWidth: 0,
           height: "100%",
@@ -265,7 +261,11 @@ export const Ranking = ({
               <th>type</th>
               <Box
                 component="th"
-                sx={{ width: "17%", display: { xs: "none", lg: "table-cell" } }}
+                sx={{
+                  width: "17%",
+                  display: "none",
+                  [WIDE]: { display: "table-cell" },
+                }}
               >
                 from
               </Box>
@@ -324,7 +324,7 @@ export const Ranking = ({
                       noWrap
                       variant="body2"
                       color="textSecondary"
-                      sx={{ display: { lg: "none" } }}
+                      sx={{ [WIDE]: { display: "none" } }}
                     >
                       {friendlyPackageName(path)}
                     </Typography>
@@ -335,7 +335,8 @@ export const Ranking = ({
                   sx={{
                     color: "text.secondary",
                     fontSize: "0.9rem",
-                    display: { xs: "none", lg: "table-cell" },
+                    display: "none",
+                    [WIDE]: { display: "table-cell" },
                   }}
                   title={path}
                 >
@@ -368,20 +369,16 @@ export const Ranking = ({
           </Typography>
         )}
       </Stack>
-      <Box
-        sx={{
-          flex: { xs: "0 0 300px", lg: "0 1 400px" },
-          minWidth: 0,
-          height: "100%",
-          overflowY: "auto",
-          borderLeft: 1,
-          borderColor: "divider",
-          px: 3,
-          py: 3,
-        }}
+      <SidePane
+        id="findings"
+        label="the selected type"
+        defaultWidth={window.innerWidth < 1200 ? 300 : 400}
+        minRest={420}
       >
-        {selected && <Detail item={selected} unit={unit} list={list} />}
-      </Box>
+        <Box sx={{ height: "100%", overflowY: "auto", px: 3, py: 3 }}>
+          {selected && <Detail item={selected} unit={unit} list={list} />}
+        </Box>
+      </SidePane>
     </Stack>
   );
 };

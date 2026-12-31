@@ -1,3 +1,4 @@
+export * from "./agent-icon";
 export * from "./bar";
 export * from "./code";
 export * from "./headline";

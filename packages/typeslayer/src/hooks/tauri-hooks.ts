@@ -1,5 +1,6 @@
 import type { ToolDefinition } from "@typeslayer/docs";
 import {
+  keepPreviousData,
   type QueryClient,
   useMutation,
   useQuery,
@@ -1074,6 +1075,8 @@ export const useFindTypes = (name: string) => {
     queryFn: () => invoke<FoundType[]>("find_types", { name }),
     enabled: name !== "",
     staleTime: Number.POSITIVE_INFINITY,
+    // while somebody is typing, there's always something to see
+    placeholderData: keepPreviousData,
   });
 };
 

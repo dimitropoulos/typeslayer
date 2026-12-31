@@ -232,6 +232,13 @@ export const muiTheme: Theme = createTheme({
         root: {
           height: 36,
           padding: `12px 11px`,
+          "&.MuiSwitch-sizeSmall": {
+            width: 40,
+            height: 24,
+            padding: 7,
+            "& .MuiSwitch-thumb": { width: 14, height: 14 },
+            "& .MuiSwitch-switchBase": { padding: 5 },
+          },
         },
       },
     },

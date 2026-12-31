@@ -1,5 +1,11 @@
 import { Box, Link, Stack, Typography } from "@mui/material";
-import { codeStyles, CopyButton, metal } from "@typeslayer/common";
+import {
+  AgentIcon,
+  agentCorners,
+  codeStyles,
+  CopyButton,
+  metal,
+} from "@typeslayer/common";
 import type { ReactNode } from "react";
 
 const COMMAND = "npx typeslayer";
@@ -10,13 +16,13 @@ const Way = ({
   prompt,
   value,
   copyLabel,
-  isCode = false,
+  isForAgent = false,
 }: {
   label: ReactNode;
   prompt: string;
   value: string;
   copyLabel: string;
-  isCode?: boolean;
+  isForAgent?: boolean;
 }) => (
   <Stack sx={{ gap: 0.5 }}>
     <Typography color="textSecondary">{label}</Typography>
@@ -31,7 +37,7 @@ const Way = ({
         pr: { xs: 0.5, md: 1 },
         border: 1,
         borderColor: metal[5],
-        backgroundColor: metal[0],
+        background: isForAgent ? agentCorners(metal[0], metal[0]) : metal[0],
         // the question fits on one line of a phone
         fontSize: { xs: "min(1.3rem, 4.1vw)", md: "1.3rem" },
         lineHeight: 1.35,
@@ -52,7 +58,7 @@ const Way = ({
         >
           {prompt}
         </Box>
-        <Box sx={isCode ? codeStyles : undefined}>{value}</Box>
+        <Box sx={isForAgent ? undefined : codeStyles}>{value}</Box>
       </Stack>
       <CopyButton value={value} label={copyLabel} />
     </Stack>
@@ -67,7 +73,6 @@ export const TwoWays = () => (
       prompt="$"
       value={COMMAND}
       copyLabel="copy the command"
-      isCode
     />
     <Way
       label={
@@ -75,14 +80,21 @@ export const TwoWays = () => (
           href="/#agents"
           color="inherit"
           underline="hover"
-          sx={{ fontWeight: "inherit" }}
+          sx={{
+            display: "inline-flex",
+            gap: 0.75,
+            alignItems: "center",
+            fontWeight: "inherit",
+          }}
         >
+          <AgentIcon fontSize="small" />
           agent
         </Link>
       }
       prompt=">"
       value={QUESTION}
       copyLabel="copy what to ask your agent"
+      isForAgent
     />
   </Stack>
 );

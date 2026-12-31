@@ -196,10 +196,15 @@ const Loaded = ({ files }: { files: TreemapNode[] }) => {
             fontFamily: headingFont,
             fontSize: 15,
             fontWeight: 600,
+            padding: [0, 8],
             formatter: ({ name, value }) =>
               `${name}   ${formatMicroseconds(value as number)}`,
           },
-          emphasis: { itemStyle: { borderColor: heat.top } },
+          emphasis: {
+            itemStyle: { borderColor: heat.top },
+            // the border is what's behind it, and that's bright now
+            upperLabel: { show: true, color: metal[0], padding: [0, 8] },
+          },
           levels: [
             {
               upperLabel: { show: false },

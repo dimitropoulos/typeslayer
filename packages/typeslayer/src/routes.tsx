@@ -51,9 +51,9 @@ const searchTypesRoute = createRoute({
 });
 
 const searchTypesChildRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/search/$typeId",
-  component: SearchTypes,
+  // the page stays when there's another type, and with it the field that somebody is typing into
+  getParentRoute: () => searchTypesRoute,
+  path: "$typeId",
 });
 
 const findingsRoute = createRoute({
@@ -173,8 +173,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   startRoute,
   setupRoute,
-  searchTypesRoute,
-  searchTypesChildRoute,
+  searchTypesRoute.addChildren([searchTypesChildRoute]),
   findingsRoute,
   findingsChildRoute,
   TypeGraphRoute,

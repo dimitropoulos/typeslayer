@@ -147,7 +147,13 @@ mod tests {
             if let Ok(path) = page.path(Some(12)) {
                 assert!(is_page(&path), "{path}");
                 let path = path.replace("12", "$typeId");
-                assert!(routes.contains(&format!("path: \"/{path}\"")), "{path}");
+                let is_child = matches!(page, Page::Search)
+                    && routes
+                        .contains("getParentRoute: () => searchTypesRoute,\n  path: \"$typeId\"");
+                assert!(
+                    is_child || routes.contains(&format!("path: \"/{path}\"")),
+                    "{path}"
+                );
             }
         }
         assert!(!is_page("//example.com"));

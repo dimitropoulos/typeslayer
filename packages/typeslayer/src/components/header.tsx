@@ -10,9 +10,10 @@ import {
 } from "@mui/material";
 import { createLink, useLocation, useNavigate } from "@tanstack/react-router";
 import { headingStyles, metal, selectedTab } from "@typeslayer/common";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import typeslayerLogo from "../assets/typeslayer-nightmare.png";
 import { useRun } from "../contexts/run-context";
+import { useTypeSearch } from "../contexts/type-search-context";
 import { useProjectRoot, useTaskProgressEvents } from "../hooks/tauri-hooks";
 import {
   times,
@@ -97,8 +98,7 @@ const Summary = () => {
 
 /** Types by what they're called, or by their id */
 const TypeSearch = () => {
-  const navigate = useNavigate();
-  const [text, setText] = useState("");
+  const field = useTypeSearch();
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -115,21 +115,9 @@ const TypeSearch = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const search = (event: FormEvent) => {
-    event.preventDefault();
-    const query = text.trim();
-    if (/^\d+$/.test(query)) {
-      void navigate({ to: "/search/$typeId", params: { typeId: query } });
-    } else if (query) {
-      void navigate({ to: "/search", search: { name: query } });
-    }
-  };
-
   return (
     <Box
-      component="form"
       role="search"
-      onSubmit={search}
       sx={{
         display: "flex",
         alignItems: "center",
@@ -148,8 +136,7 @@ const TypeSearch = () => {
       <SearchIcon fontSize="small" color="disabled" />
       <InputBase
         fullWidth
-        value={text}
-        onChange={event => setText(event.target.value)}
+        {...field}
         inputRef={input}
         placeholder="search types by name or id"
         inputProps={{

@@ -1,5 +1,5 @@
 import { Box } from "@mui/material";
-import { metal } from "@typeslayer/common";
+import { codeStyles, metal } from "@typeslayer/common";
 import type { TypeId } from "@typeslayer/validate";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { GraphView } from "./graph-view";
@@ -112,11 +112,12 @@ export const Labels = ({
         <div key={id}>
           <Box
             sx={{
+              ...codeStyles,
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
               fontWeight: 700,
-              fontSize: isSelected ? "1.1rem" : "0.9rem",
+              fontSize: isSelected ? "1rem" : "0.82rem",
               color: isSelected ? "primary.light" : "text.primary",
             }}
           >

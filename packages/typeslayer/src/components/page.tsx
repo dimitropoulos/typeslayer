@@ -1,7 +1,7 @@
 import Done from "@mui/icons-material/Done";
-import SmartToy from "@mui/icons-material/SmartToy";
 import { Box, Button, type ButtonProps, Link, Stack } from "@mui/material";
 import { createLink } from "@tanstack/react-router";
+import { AgentIcon, agentCorners, metal } from "@typeslayer/common";
 import { type ReactNode, useState } from "react";
 
 /** To another page of the app, without loading all of it again */
@@ -32,12 +32,21 @@ export const Page = ({
   </Box>
 );
 
+/** A button has two corners that are cut off. Here they are red, and that's only for what goes to an agent. */
+const agentButton = {
+  clipPath: "none",
+  "&, &:hover": {
+    background: agentCorners(metal[4]),
+  },
+} as const;
+
 /** Only what's needed, because it's quicker to check than all of the ones that a button has */
 interface CopyButtonProps {
   title?: string;
   size?: ButtonProps["size"];
   variant?: ButtonProps["variant"];
   startIcon?: ReactNode;
+  sx?: typeof agentButton;
 }
 
 /** Says that it worked, because nothing else changes */
@@ -75,7 +84,8 @@ export const CopyPromptButton = ({
   <CopyTextButton
     text={prompt}
     title={prompt}
-    startIcon={<SmartToy />}
+    startIcon={<AgentIcon />}
+    sx={agentButton}
     {...props}
   >
     copy a prompt for my agent

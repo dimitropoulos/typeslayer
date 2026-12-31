@@ -1,9 +1,9 @@
 import SearchIcon from "@mui/icons-material/Search";
 import { Box, InputBase, Stack, Typography } from "@mui/material";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useParams, useSearch } from "@tanstack/react-router";
 import { codeStyles, InlineCode, metal } from "@typeslayer/common";
 import { TYPES_JSON_FILENAME, type TypeId } from "@typeslayer/validate";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Callout } from "../components/callout";
 import { CenterLoader } from "../components/center-loader";
 import { Code } from "../components/code";
@@ -15,8 +15,9 @@ import {
   PageLink,
 } from "../components/page";
 import { tableStyles } from "../components/table-styles";
-import { TypeFacts, useTypeName } from "../components/type-header";
+import { TypeFacts, TypeTitle, useTypeName } from "../components/type-header";
 import { MadeOf, UsedBy } from "../components/type-relations";
+import { useTypeSearch } from "../contexts/type-search-context";
 import {
   useFindTypes,
   useFriendlyPackageName,
@@ -50,44 +51,15 @@ const WhatIsAnId = () => (
   </Callout>
 );
 
-const SearchField = ({ query }: { query: string }) => {
-  const navigate = useNavigate();
-  const [text, setText] = useState(query);
+const SearchField = () => {
+  const field = useTypeSearch();
   const { data: stats } = useGetAppStats();
-
-  useEffect(() => setText(query), [query]);
-
-  const open = (value: string) => {
-    const search = value.trim();
-    if (search === "") {
-      void navigate({ to: "/search" });
-    } else if (/^\d+$/.test(search)) {
-      void navigate({ to: "/search/$typeId", params: { typeId: search } });
-    } else {
-      void navigate({ to: "/search", search: { name: search } });
-    }
-  };
-
   return (
-    <Box
-      component="form"
-      role="search"
-      onSubmit={(event: FormEvent) => {
-        event.preventDefault();
-        open(text);
-      }}
-    >
+    <Box role="search">
       <InputBase
         id="type-search"
         fullWidth
-        value={text}
-        onChange={event => {
-          setText(event.target.value);
-          // an id is found right away, but every letter of a name isn't worth a step back
-          if (/^\d*$/.test(event.target.value)) {
-            open(event.target.value);
-          }
-        }}
+        {...field}
         placeholder="search by type id or name"
         inputProps={{ "aria-label": "search by type id or name" }}
         startAdornment={<SearchIcon sx={{ mr: 1.5, opacity: 0.7 }} />}
@@ -223,13 +195,7 @@ const TypePage = ({ typeId }: { typeId: TypeId }) => {
         sx={{ gap: 3, alignItems: "flex-start", flexWrap: "wrap" }}
       >
         <Stack sx={{ gap: 1.25, flex: "1 1 460px", minWidth: 0 }}>
-          <Typography
-            variant="h2"
-            component="h1"
-            sx={{ overflowWrap: "anywhere" }}
-          >
-            {name}
-          </Typography>
+          <TypeTitle name={name} component="h1" isLarge />
           <TypeFacts type={type} />
         </Stack>
         <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
@@ -298,7 +264,7 @@ export const SearchTypes = () => {
 
   return (
     <Page width={1320}>
-      <SearchField query={typeId ?? name ?? ""} />
+      <SearchField />
       {id > 0 ? (
         <TypePage key={id} typeId={id} />
       ) : name ? (

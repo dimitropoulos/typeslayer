@@ -7,6 +7,8 @@ import {
   Typography,
 } from "@mui/material";
 import {
+  AgentIcon,
+  agentCorners,
   Bar,
   CopyButton,
   headingStyles,
@@ -224,9 +226,10 @@ const Prompt = () => (
       alignItems: "center",
       border: 1,
       borderColor: metal[5],
-      backgroundColor: metal[1],
+      background: agentCorners(metal[1]),
     }}
   >
+    <AgentIcon fontSize="large" />
     <Typography sx={{ fontSize: "1.2rem", fontWeight: 600, flexGrow: 1 }}>
       {askForIt}
     </Typography>

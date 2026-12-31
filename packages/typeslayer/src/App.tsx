@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 import { Header } from "./components/header";
 import { StatusBar } from "./components/status-bar";
+import { TypeSearchProvider } from "./contexts/type-search-context";
 
 export function App() {
   // F11 is fullscreen for the whole app
@@ -20,20 +21,22 @@ export function App() {
   }, []);
 
   return (
-    <Stack sx={{ height: "100vh" }}>
-      <Header />
-      <Box
-        component="main"
-        sx={{
-          position: "relative",
-          flexGrow: 1,
-          minHeight: 0,
-          overflow: "hidden",
-        }}
-      >
-        <Outlet />
-      </Box>
-      <StatusBar />
-    </Stack>
+    <TypeSearchProvider>
+      <Stack sx={{ height: "100vh" }}>
+        <Header />
+        <Box
+          component="main"
+          sx={{
+            position: "relative",
+            flexGrow: 1,
+            minHeight: 0,
+            overflow: "hidden",
+          }}
+        >
+          <Outlet />
+        </Box>
+        <StatusBar />
+      </Stack>
+    </TypeSearchProvider>
   );
 }

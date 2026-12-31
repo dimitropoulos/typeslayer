@@ -1,4 +1,5 @@
 import { Box, Chip, Stack, Typography } from "@mui/material";
+import { codeStyles } from "@typeslayer/common";
 import type { ResolvedType, TypeId } from "@typeslayer/validate";
 import {
   useGetResolvedTypeById,
@@ -39,6 +40,39 @@ export const useTypeName = (typeId: TypeId | undefined) => {
         : name,
   };
 };
+
+/** The name of a type as a heading. It's code, so it looks like code. */
+export const TypeTitle = ({
+  name,
+  component = "h2",
+  isLarge = false,
+}: {
+  name: string;
+  component?: "h1" | "h2";
+  isLarge?: boolean;
+}) => (
+  <Box
+    component={component}
+    title={name}
+    sx={{
+      ...codeStyles,
+      m: 0,
+      flexGrow: 1,
+      fontSize: isLarge ? "1.9rem" : "1.35rem",
+      fontWeight: 700,
+      lineHeight: 1.3,
+      overflowWrap: "anywhere",
+      ...(!isLarge && {
+        display: "-webkit-box",
+        WebkitLineClamp: 3,
+        WebkitBoxOrient: "vertical",
+        overflow: "hidden",
+      }),
+    }}
+  >
+    {name}
+  </Box>
+);
 
 /** The chips, the id and the file of a type */
 export const TypeFacts = ({ type }: { type: ResolvedType }) => {

@@ -1,4 +1,3 @@
-import AutoAwesome from "@mui/icons-material/AutoAwesome";
 import AutoStories from "@mui/icons-material/AutoStories";
 import Biotech from "@mui/icons-material/Biotech";
 import Dashboard from "@mui/icons-material/Dashboard";
@@ -11,6 +10,7 @@ import PlayCircle from "@mui/icons-material/PlayCircle";
 import Search from "@mui/icons-material/Search";
 import Settings from "@mui/icons-material/Settings";
 import Speed from "@mui/icons-material/Speed";
+import { AgentIcon } from "@typeslayer/common";
 import type { ReactNode } from "react";
 
 export interface Page {
@@ -41,7 +41,7 @@ export const views = [
 ];
 
 export const integrations = [
-  page("Agents", "/mcp/setup", <AutoAwesome />),
+  page("Agents", "/mcp/setup", <AgentIcon />),
   page("CI", "/cicd-integration/github", <Dvr />),
   page("Leaderboard", "/leaderboard", <MilitaryTech />),
   page("Docs", "/docs", <AutoStories />),
