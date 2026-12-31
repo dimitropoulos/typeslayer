@@ -10,13 +10,14 @@ use crate::{
 };
 use clap::{Args, ValueEnum, builder::PossibleValuesParser};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fmt::Write,
     path::{Path, PathBuf},
     process::ExitCode,
     sync::OnceLock,
 };
 use typeslayer_core::{
+    analytics::event_cli_command_success::CliCheck,
     analyze_trace::{
         AnalyzeTraceOptions, AnalyzeTraceResult, DepthLimitKind, analyze, analyze_with_origins,
     },
@@ -374,8 +375,44 @@ fn explain(outcome: Result<Outcome, String>) -> String {
     }
 }
 
-/// 1 if there's something wrong with the project
-pub async fn run(arguments: CheckArguments) -> Result<ExitCode, String> {
+/// For the analytics
+fn summarize(projects: &[(Checked, Comparison)], has_baseline: bool, passed: bool) -> CliCheck {
+    let mut summary = CliCheck {
+        passed,
+        projects: projects.len(),
+        has_baseline,
+        ..CliCheck::default()
+    };
+    let mut too_much = BTreeSet::new();
+    let mut check_time = 0.0;
+    for (checked, comparison) in projects {
+        for hit in checked.failures() {
+            *summary.limits.entry(hit.limit.clone()).or_default() += hit.times;
+        }
+        let increased = comparison.changes.iter();
+        too_much.extend(
+            increased
+                .filter(|change| change.exceeded.is_some())
+                .map(|change| change.metric)
+                .chain(comparison.too_much.iter().map(|too_much| too_much.metric)),
+        );
+        if let Some(metrics) = &checked.metrics {
+            check_time += metrics.check;
+            summary.type_count += metrics.types;
+            summary.instantiations += metrics.instantiations;
+        }
+        summary.type_errors += checked.type_errors.unwrap_or_default();
+    }
+    summary.check_time = (check_time * 1000.0).round() as u64;
+    summary.too_much = too_much
+        .into_iter()
+        .map(|metric| metric.argument().to_string())
+        .collect();
+    summary
+}
+
+/// The exit code is 1 if there's something wrong with the project
+pub async fn run(arguments: CheckArguments) -> Result<(ExitCode, CliCheck), String> {
     let session = open_session().await?;
     let configuration = Configuration::find(&session.working_directory, &limit_names())?;
     let options = AnalyzeTraceOptions {
@@ -473,6 +510,7 @@ pub async fn run(arguments: CheckArguments) -> Result<ExitCode, String> {
         print(&texts.join("\n"))?;
     }
 
+    let summary = summarize(&projects, baseline.is_some(), !fails);
     let results = Results {
         ok: !fails,
         ..Results::new(projects.into_iter().map(|(checked, _)| checked).collect())
@@ -483,5 +521,5 @@ pub async fn run(arguments: CheckArguments) -> Result<ExitCode, String> {
     if let Some(path) = &arguments.save {
         results.write(path)?;
     }
-    Ok(ExitCode::from(u8::from(fails)))
+    Ok((ExitCode::from(u8::from(fails)), summary))
 }

@@ -375,7 +375,7 @@ instantiations = "5%"`}
           <Typography>
             it counts how much work the compiler does, and that's the same on
             every computer. so a busy CI machine never makes it fail. it runs in
-            your CI and it doesn't send analytics.{" "}
+            your CI, and your code stays there.{" "}
             <Link href="/docs/ci">here's everything it does</Link>.
           </Typography>
         </Stack>

@@ -18,27 +18,44 @@ import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { InlineCode } from "@typeslayer/common";
 import { useEffect, useState } from "react";
 import {
+  COMMAND_SOURCES,
   type EventName,
   type EventSummary,
   isEventName,
-  type McpTool,
+  type Outcome,
+  isMcpTool,
+  isCliCommand,
+  type Source,
+  type Tool,
 } from "../../shared/api";
 import { ButtonLink, ListItemLink } from "../components/links";
 import { PackageManagerIcon } from "../components/package-manager-icon";
 import { QueryView, useTitle } from "../components/page";
 import { PlatformIcon } from "../components/platform-detection";
 import { EVENT_KINDS } from "../event-kinds";
-import { useEventCounts, useEvents, useTool } from "../hooks";
+import { useEventCounts, useEvents, useSource, useTool } from "../hooks";
 import { HEADER_HEIGHT } from "../layout";
-import { baseName, formatAgo, formatNumber, formatTime } from "../utils";
+import {
+  baseName,
+  formatAgo,
+  formatNumber,
+  formatTime,
+  SOURCE_LABELS,
+} from "../utils";
 import { NotFoundPage } from "./not-found";
+
+/** Tool calls and commands can be only the ones of one tool, or from one source */
+export interface ToolFilter {
+  tool?: Tool;
+  source?: Source;
+}
 
 const EventRow = ({
   event,
-  tool,
+  filter,
 }: {
   event: EventSummary;
-  tool: McpTool | undefined;
+  filter: ToolFilter;
 }) => {
   const { id, name, timestamp, platform, packageManager, version } = event;
   const project = event.projectRoot
@@ -48,7 +65,7 @@ const EventRow = ({
     <ListItemLink
       to="/events/$name/$id"
       params={{ name, id: String(id) }}
-      search={tool ? { tool } : {}}
+      search={filter}
       activeOptions={{ includeSearch: false }}
       activeProps={{ selected: true }}
       sx={{ px: 1 }}
@@ -61,7 +78,9 @@ const EventRow = ({
             sx={{ gap: 1, justifyContent: "space-between" }}
           >
             <Typography noWrap>
-              {event.tool && !tool ? `${event.tool} · ${project}` : project}
+              {event.tool && !filter.tool
+                ? `${event.tool} · ${project}`
+                : project}
             </Typography>
             <Typography
               variant="body2"
@@ -104,21 +123,43 @@ const useDebounced = (value: string) => {
   return debounced;
 };
 
-const CALLS = [
-  { name: "mcp_tool_call_success", outcome: "success", label: "worked" },
-  { name: "mcp_tool_call_fail", outcome: "fail", label: "failed" },
+const OUTCOMES = [
+  { outcome: "success", label: "worked" },
+  { outcome: "fail", label: "failed" },
 ] as const;
 
-/** For tool calls, because the menu has a row for each tool instead of these two */
+/** For tool calls and commands, because the menu has a row for each tool instead of these two */
 const OutcomePicker = ({
   name,
-  tool,
+  filter: { tool, source },
 }: {
   name: EventName;
-  tool: McpTool | undefined;
+  filter: ToolFilter;
 }) => {
   const navigate = useNavigate();
   const { data } = useEventCounts();
+  const { page } = EVENT_KINDS[name];
+
+  const countOf = (value: EventName, outcome: Outcome) => {
+    if (!data) {
+      return undefined;
+    }
+    if (page === "mcp") {
+      return isMcpTool(tool)
+        ? data.tools[tool][outcome]
+        : (data.events[value] ?? 0);
+    }
+    return COMMAND_SOURCES.filter(
+      candidate => source === undefined || candidate === source,
+    )
+      .flatMap(candidate =>
+        isCliCommand(tool)
+          ? [data.commands[candidate][tool]]
+          : Object.values(data.commands[candidate]),
+      )
+      .reduce((sum, outcomes) => sum + outcomes[outcome], 0);
+  };
+
   return (
     <ToggleButtonGroup
       exclusive
@@ -131,25 +172,25 @@ const OutcomePicker = ({
           navigate({
             to: "/events/$name",
             params: { name: value },
-            search: tool ? { tool } : {},
+            search: { tool, source },
           });
         }
       }}
       sx={{ px: 2, pt: 2 }}
     >
-      {CALLS.map(({ name: value, outcome, label }) => {
-        const count = tool
-          ? data?.tools[tool][outcome]
-          : (data?.events[value] ?? 0);
+      {OUTCOMES.map(({ outcome, label }) => {
+        const value: EventName =
+          page === "mcp"
+            ? `mcp_tool_call_${outcome}`
+            : `cli_command_${outcome}`;
+        const count = countOf(value, outcome);
         return (
           <ToggleButton
             key={value}
             value={value}
             sx={{ textTransform: "none", borderRadius: 0 }}
           >
-            {data && count !== undefined
-              ? `${label} (${formatNumber(count)})`
-              : label}
+            {count === undefined ? label : `${label} (${formatNumber(count)})`}
           </ToggleButton>
         );
       })}
@@ -159,13 +200,18 @@ const OutcomePicker = ({
 
 const EventList = ({
   name,
-  tool,
+  filter,
 }: {
   name: EventName;
-  tool: McpTool | undefined;
+  filter: ToolFilter;
 }) => {
   const [search, setSearch] = useState("");
-  const query = useEvents(name, useDebounced(search.trim()), tool);
+  const query = useEvents(
+    name,
+    useDebounced(search.trim()),
+    filter.tool,
+    filter.source,
+  );
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
 
   return (
@@ -200,7 +246,7 @@ const EventList = ({
             <>
               <List aria-label="events">
                 {events.map(event => (
-                  <EventRow key={event.id} event={event} tool={tool} />
+                  <EventRow key={event.id} event={event} filter={filter} />
                 ))}
               </List>
               {hasNextPage && (
@@ -227,16 +273,26 @@ const PANE_HEIGHT = `calc(100dvh - ${HEADER_HEIGHT}px)`;
 export const EventsPage = () => {
   const { name = "", id } = useParams({ strict: false });
   const isKnown = isEventName(name);
-  const isToolCall = isKnown && EVENT_KINDS[name].page === "mcp";
+  const kind = isKnown ? EVENT_KINDS[name] : undefined;
   const selectedTool = useTool();
-  const tool = isToolCall ? selectedTool : undefined;
-  useTitle(tool ?? (isKnown ? EVENT_KINDS[name].title : "not found"));
+  const selectedSource = useSource();
+  const isCommand = kind?.page === "cli";
+  const isToolCall = kind?.page === "mcp";
+  const filter: ToolFilter = {
+    ...((isCommand ? isCliCommand : isToolCall ? isMcpTool : () => false)(
+      selectedTool,
+    ) && { tool: selectedTool }),
+    ...(isCommand && selectedSource && { source: selectedSource }),
+  };
+  const where =
+    filter.source === undefined ? "" : ` · ${SOURCE_LABELS[filter.source]}`;
+  const title = `${filter.tool ?? kind?.title ?? "not found"}${where}`;
+  useTitle(title);
 
   if (!isKnown) {
     return <NotFoundPage />;
   }
-  const { page } = EVENT_KINDS[name];
-  const title = tool ?? EVENT_KINDS[name].title;
+  const page = filter.source === "CI" ? "ci" : EVENT_KINDS[name].page;
 
   return (
     <Box sx={{ display: "flex" }}>
@@ -270,8 +326,14 @@ export const EventsPage = () => {
             statistics
           </ButtonLink>
         </Stack>
-        {isToolCall && <OutcomePicker name={name} tool={tool} />}
-        <EventList key={`${name} ${tool}`} name={name} tool={tool} />
+        {(isToolCall || isCommand) && (
+          <OutcomePicker name={name} filter={filter} />
+        )}
+        <EventList
+          key={`${name} ${filter.tool} ${filter.source}`}
+          name={name}
+          filter={filter}
+        />
       </Box>
       <Box
         sx={{
@@ -284,7 +346,7 @@ export const EventsPage = () => {
           <ButtonLink
             to="/events/$name"
             params={{ name }}
-            search={tool ? { tool } : {}}
+            search={filter}
             variant="text"
             startIcon={<ArrowBack />}
             sx={{ display: { lg: "none" }, m: 1, mb: 0 }}

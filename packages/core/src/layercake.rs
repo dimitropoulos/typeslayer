@@ -596,7 +596,7 @@ impl LayerCake {
         cur.as_integer().and_then(|i| i.try_into().ok())
     }
 
-    fn get_config_array_of_strings(&self, key_path: &str) -> Option<Vec<String>> {
+    pub fn get_config_array_of_strings(&self, key_path: &str) -> Option<Vec<String>> {
         let mut cur = self.cfg.as_ref()?;
         for segment in key_path.split('.') {
             cur = cur.get(segment)?;
@@ -611,6 +611,11 @@ impl LayerCake {
             }
         }
         Some(out)
+    }
+
+    /// Whether nothing counted more than the file. `key` is the name of the environment variable, without the prefix
+    pub fn is_from_file(&self, key: &str) -> bool {
+        self.source_history.from_file.iter().any(|name| name == key)
     }
 
     /// Check whether a CLI flag was provided (e.g. `--project-root`).

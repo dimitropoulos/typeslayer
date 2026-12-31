@@ -37,6 +37,20 @@ fn link_dir(target: &Path, link: &Path) {
     assert!(output.status.success(), "{output:?}");
 }
 
+/// The only way to start it here, so that a test is never counted as someone who uses it
+fn program(directory: &Path, data: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_typeslayer-cli"));
+    command
+        .current_dir(directory)
+        .env("TYPESLAYER_DATA_DIR", data)
+        .env("TYPESLAYER_DISABLE_ANALYTICS", "true")
+        // these tests run in a pull request too, and that's not what they're about
+        .env_remove("GITHUB_REPOSITORY")
+        .env_remove("GITHUB_SERVER_URL")
+        .stdin(Stdio::null());
+    command
+}
+
 impl Project {
     /// `None` when the dependencies aren't installed
     fn new(files: &[(&str, &str)]) -> Option<Self> {
@@ -71,14 +85,8 @@ impl Project {
     }
 
     fn run(&self, arguments: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_typeslayer-cli"))
+        program(&self.root(), &self.dir.path().join("data"))
             .args(arguments)
-            .current_dir(self.root())
-            .env("TYPESLAYER_DATA_DIR", self.dir.path().join("data"))
-            // these tests run in a pull request too, and that's not what they're about
-            .env_remove("GITHUB_REPOSITORY")
-            .env_remove("GITHUB_SERVER_URL")
-            .stdin(Stdio::null())
             .output()
             .unwrap()
     }
@@ -98,6 +106,45 @@ impl Project {
     fn json(&self, arguments: &[&str]) -> Value {
         serde_json::from_str(&self.succeeds(arguments)).unwrap()
     }
+}
+
+/// It's in the log of the computer, also if it isn't sent
+#[test]
+fn records_what_it_did_without_names() {
+    let Some(project) = Project::new(&[("secret.ts", TOO_LARGE)]) else {
+        return;
+    };
+    let last_event = || -> Value {
+        let log = project.dir.path().join("data/events.ndjson");
+        let log = std::fs::read_to_string(log).unwrap();
+        serde_json::from_str(log.lines().last().unwrap()).unwrap()
+    };
+
+    project.fails(1, &["check"]);
+    let event = last_event();
+    assert_eq!(event["name"], "cli_command_success");
+    assert_eq!(event["data"]["command"], "check");
+    let check = &event["data"]["check"];
+    assert_eq!(check["passed"], false);
+    assert_eq!(
+        check["limits"],
+        serde_json::json!({ "checkCrossProductUnion": 1 })
+    );
+    assert!(check["typeCount"].as_u64() > Some(0));
+    assert!(!event.to_string().contains("secret"), "{event}");
+
+    project.succeeds(&["benchmark"]);
+    assert_eq!(last_event()["data"]["benchmark"]["number"], 1);
+
+    project.fails(2, &["inspect", "secret.tsx"]);
+    let event = last_event();
+    assert_eq!(event["name"], "cli_command_fail");
+    assert!(!event.to_string().contains("secret"), "{event}");
+
+    // with this flag there's no trace of it at all, wherever it is
+    project.succeeds(&["--disable-analytics", "guide"]);
+    project.succeeds(&["guide", "--disable-analytics"]);
+    assert_eq!(last_event(), event);
 }
 
 #[test]
@@ -449,13 +496,8 @@ fn checks_vue_and_svelte() {
         }
         let data = TempDir::new();
         let run = |arguments: &[&str]| {
-            let output = Command::new(env!("CARGO_BIN_EXE_typeslayer-cli"))
+            let output = program(&root, data.path())
                 .args(arguments)
-                .current_dir(&root)
-                .env("TYPESLAYER_DATA_DIR", data.path())
-                .env_remove("GITHUB_REPOSITORY")
-                .env_remove("GITHUB_SERVER_URL")
-                .stdin(Stdio::null())
                 .output()
                 .unwrap();
             let stdout = String::from_utf8(output.stdout).unwrap();

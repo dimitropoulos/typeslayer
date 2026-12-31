@@ -9,19 +9,21 @@ import {
 import {
   type Audience,
   isAudience,
-  isMcpTool,
   isRange,
   isSource,
-  type McpTool,
+  isTool,
   type Range,
   readFilters,
   type Source,
+  type Tool,
   type VisitFilters,
 } from "../shared/api";
 import { App } from "./App";
 import { EventDetailPage } from "./pages/event-detail";
 import { EventsPage, NoEventSelected } from "./pages/events";
 import { ExploreAnalyzeTracePage } from "./pages/explore-analyze-trace";
+import { ExploreCiPage } from "./pages/explore-ci";
+import { ExploreCliPage } from "./pages/explore-cli";
 import { ExploreAppStartedPage } from "./pages/explore-app-started";
 import { ExploreGenerateTracePage } from "./pages/explore-generate-trace";
 import { ExploreMcpPage } from "./pages/explore-mcp";
@@ -46,12 +48,12 @@ const rootRoute = createRootRoute({
   ): {
     range?: Range;
     source?: Source;
-    tool?: McpTool;
+    tool?: Tool;
     audience?: Audience;
   } & VisitFilters => ({
     ...(isRange(search.range) && { range: search.range }),
     ...(isSource(search.source) && { source: search.source }),
-    ...(isMcpTool(search.tool) && { tool: search.tool }),
+    ...(isTool(search.tool) && { tool: search.tool }),
     ...(isAudience(search.audience) && { audience: search.audience }),
     ...readFilters(search),
   }),
@@ -93,6 +95,16 @@ const routeTree = rootRoute.addChildren([
     getParentRoute,
     path: "/explore/mcp",
     component: ExploreMcpPage,
+  }),
+  createRoute({
+    getParentRoute,
+    path: "/explore/cli",
+    component: ExploreCliPage,
+  }),
+  createRoute({
+    getParentRoute,
+    path: "/explore/ci",
+    component: ExploreCiPage,
   }),
   createRoute({
     getParentRoute,

@@ -21,7 +21,6 @@ import type {
   FeedbackCounts,
   FeedbackFilter,
   FeedbackResponse,
-  McpTool,
   Me,
   PeopleResponse,
   Profile,
@@ -30,6 +29,7 @@ import type {
   Source,
   StatsByPage,
   StatsPage,
+  Tool,
 } from "../shared/api";
 import { api } from "./api";
 
@@ -78,7 +78,7 @@ export const useViews = (audience: Audience) => {
   });
 };
 
-/** Undefined for both */
+/** Undefined for all of them */
 export const useSource = (): Source | undefined =>
   useSearch({ strict: false }).source;
 
@@ -98,16 +98,17 @@ export const useStats = <Page extends StatsPage>(
 };
 
 /** Undefined for all of them */
-export const useTool = (): McpTool | undefined =>
+export const useTool = (): Tool | undefined =>
   useSearch({ strict: false }).tool;
 
 export const useEvents = (
   name: EventName,
   search: string,
-  tool: McpTool | undefined,
+  tool: Tool | undefined,
+  source: Source | undefined,
 ) =>
   useInfiniteQuery({
-    queryKey: ["events", name, search, tool],
+    queryKey: ["events", name, search, tool, source],
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams();
       if (search) {
@@ -115,6 +116,9 @@ export const useEvents = (
       }
       if (tool) {
         params.set("tool", tool);
+      }
+      if (source) {
+        params.set("source", source);
       }
       if (pageParam) {
         params.set("before", pageParam);

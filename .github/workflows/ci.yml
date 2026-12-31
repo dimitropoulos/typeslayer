@@ -14,6 +14,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # these aren't people who use TypeSlayer
+  TYPESLAYER_DISABLE_ANALYTICS: true
+
 jobs:
   test:
     strategy:

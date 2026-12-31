@@ -14,6 +14,8 @@ export const EVENT_NAMES = [
   "type_graph_fail",
   "mcp_tool_call_success",
   "mcp_tool_call_fail",
+  "cli_command_success",
+  "cli_command_fail",
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 
@@ -39,18 +41,51 @@ export type McpTool = (typeof MCP_TOOLS)[number];
 export const isMcpTool = (tool: unknown): tool is McpTool =>
   (MCP_TOOLS as readonly unknown[]).includes(tool);
 
+/** The commands of `typeslayer-cli`. They're in `packages/cli/src/main.rs`. */
+export const CLI_COMMANDS = [
+  "check",
+  "benchmark",
+  "inspect",
+  "findings",
+  "treemap",
+  "query",
+  "find-projects",
+  "analyze-trace",
+  "open",
+  "guide",
+  "bug-report",
+  "feedback",
+] as const;
+export type CliCommand = (typeof CLI_COMMANDS)[number];
+
+export const isCliCommand = (command: unknown): command is CliCommand =>
+  (CLI_COMMANDS as readonly unknown[]).includes(command);
+
+/** What was used. Some commands are called like the tool that does the same. */
+export type Tool = McpTool | CliCommand;
+
+export const isTool = (tool: unknown): tool is Tool =>
+  isMcpTool(tool) || isCliCommand(tool);
+
 export const RANGES = ["7d", "30d", "90d", "1y", "all"] as const;
 export type Range = (typeof RANGES)[number];
 
 export const isRange = (range: unknown): range is Range =>
   (RANGES as readonly unknown[]).includes(range);
 
-/** Where TypeSlayer was used: in its window, or by an agent */
-export const SOURCES = ["GUI", "MCP"] as const;
+/** Where TypeSlayer was used: in its window, by an agent, on the command line, or on the command line of a CI */
+export const SOURCES = ["GUI", "MCP", "CLI", "CI"] as const;
 export type Source = (typeof SOURCES)[number];
 
 export const isSource = (source: unknown): source is Source =>
   (SOURCES as readonly unknown[]).includes(source);
+
+/** The ones that are a server or a window, so they start and then something can happen */
+export const APP_SOURCES = ["GUI", "MCP"] as const satisfies Source[];
+export type AppSource = (typeof APP_SOURCES)[number];
+
+export const COMMAND_SOURCES = ["CLI", "CI"] as const satisfies Source[];
+export type CommandSource = (typeof COMMAND_SOURCES)[number];
 
 /** What still has to be looked at, or everything else */
 export const FEEDBACK_FILTERS = ["open", "done"] as const;
@@ -114,6 +149,7 @@ export interface PeopleResponse {
 export interface EventCounts {
   events: Partial<Record<EventName, number>>;
   tools: Record<McpTool, Outcomes>;
+  commands: Record<CommandSource, Record<CliCommand, Outcomes>>;
 }
 
 interface EventBase {
@@ -127,7 +163,7 @@ interface EventBase {
 }
 
 export interface EventSummary extends EventBase {
-  /** only for MCP tool calls */
+  /** only for MCP tool calls, and for commands */
   tool: string | null;
   packageManager: string | null;
   projectRoot: string | null;
@@ -233,7 +269,11 @@ export interface Usage {
 }
 
 export interface OverviewStats {
-  usage: Record<Source, Usage>;
+  usage: Record<AppSource, Usage>;
+  /** Every run is a session of its own */
+  commands: Record<CommandSource, Outcomes>;
+  /** the runs of `check` in CI: `fail` is that it found something */
+  checks: Outcomes;
   /** `used` for the equally long time before that */
   previouslyUsed: Record<Source, number> | null;
   /** sessions where something was done */
@@ -265,13 +305,40 @@ export interface McpStats {
   };
 }
 
+/** For the command line and for CI, one at a time */
+export interface CommandStats {
+  /** whether it could do what it should. A `check` that finds something did that */
+  outcomes: Outcomes;
+  overTime: Series<Outcome>;
+  failures: FailureKind[];
+  commands: ({ label: string } & Outcomes)[];
+  /** of each run, because there's nothing that says which ones are from the same project */
+  platforms: Tally[];
+  versions: Tally[];
+  benchmarkDuration: Spread | null;
+  /** which CI it was */
+  providers: Tally[];
+  checks: {
+    /** `fail` is that it found something */
+    outcomes: Outcomes;
+    /** how many had something to compare with */
+    withBaseline: number;
+    duration: Spread | null;
+    typeCount: Spread | null;
+    /** how many failed for each limit */
+    limits: Tally[];
+    /** how many failed because this increased too much */
+    tooMuch: Tally[];
+  };
+}
+
 export interface AppStartedStats {
-  launches: Record<Source, number>;
+  launches: Record<AppSource, number>;
   /** app launches that an agent asked for */
   openedByMcp: number;
   projects: number;
   firstOpens: number;
-  overTime: Series<Source>;
+  overTime: Series<AppSource>;
   /** in all of these a project counts once, with its latest launch */
   platforms: Tally[];
   versions: Tally[];
@@ -469,5 +536,7 @@ export interface StatsByPage {
   "analyze-trace": AnalyzeTraceStats;
   "type-graph": TypeGraphStats;
   mcp: McpStats;
+  cli: CommandStats;
+  ci: CommandStats;
 }
 export type StatsPage = keyof StatsByPage;

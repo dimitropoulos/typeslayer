@@ -1,24 +1,33 @@
 import { Box, Typography } from "@mui/material";
 import type { ReactNode } from "react";
-import type {
-  BigOne,
-  EventName,
-  FailureKind,
-  Outcome,
-  Series,
-  Source,
+import {
+  APP_SOURCES,
+  type BigOne,
+  type EventName,
+  type FailureKind,
+  type Outcome,
+  type Outcomes,
+  type Series,
+  type Source,
+  SOURCES,
 } from "../../shared/api";
 import { COLORS } from "../colors";
 import { BarList } from "../components/bar-list";
 import { TextLink } from "../components/links";
 import { Panel } from "../components/page";
+import { StatTile } from "../components/stats";
 import { type ChartKey, TimeChart } from "../components/time-chart";
-import { baseName, SOURCE_LABELS } from "../utils";
+import { baseName, formatNumber, formatShare, SOURCE_LABELS } from "../utils";
 
-export const SOURCE_KEYS: ChartKey<Source>[] = [
-  { key: "GUI", label: SOURCE_LABELS.GUI, color: COLORS.GUI },
-  { key: "MCP", label: SOURCE_LABELS.MCP, color: COLORS.MCP },
-];
+const keysOf = <S extends Source>(sources: readonly S[]): ChartKey<S>[] =>
+  sources.map(source => ({
+    key: source,
+    label: SOURCE_LABELS[source],
+    color: COLORS[source],
+  }));
+
+export const SOURCE_KEYS = keysOf(SOURCES);
+export const APP_SOURCE_KEYS = keysOf(APP_SOURCES);
 
 const OUTCOME_KEYS: ChartKey<Outcome>[] = [
   { key: "success", label: "worked", color: COLORS.success },
@@ -29,6 +38,19 @@ export const OutcomesPanel = ({ series }: { series: Series<Outcome> }) => (
   <Panel title="over time">
     <TimeChart series={series} keys={OUTCOME_KEYS} />
   </Panel>
+);
+
+/** Finding something isn't a failure of the command */
+export const ChecksTile = ({
+  outcomes: { success, fail },
+}: {
+  outcomes: Outcomes;
+}) => (
+  <StatTile
+    label="checks that found something"
+    value={formatShare(fail, success + fail)}
+    note={`${formatNumber(fail)} of ${formatNumber(success + fail)}`}
+  />
 );
 
 const EventLink = ({

@@ -174,6 +174,8 @@ there's no evil empire here: it's very useful to have very basic "someone somewh
 
 that's the same when your agent uses it: it follows the settings of the app. for that it's which of TypeSlayer's tools was called, by which program (like `claude-code`), how long it took, whether it worked, and how long your project took to type check. not what the agent asked about.
 
+on the command line and in CI it's which command it was, how long it took, whether it worked, and which CI it is (like GitHub Actions). for `check` also whether it found something, which limits it hit, and how many projects, types and type errors there are. with that come your version of TypeSlayer and your operating system. there are no paths, no names, and no code in it, and nothing that says whose project it is. to turn it off, use `--disable-analytics`, or set `TYPESLAYER_DISABLE_ANALYTICS=true` for your CI. if it can't be sent then nothing fails, and it never waits for more than two seconds.
+
 it couldn't be more transparent: the settings page shows an example of exactly what's sent for each event individually. so, if you consider things like "the number of types in your project" to be secret (completely independent of any way to link it back to you or your project) (??????) then in this case you really can "shut that whole thing down" (as the politicians say).
 
 ## why does the Type Graph keep moving?

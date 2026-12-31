@@ -2,7 +2,9 @@
 
 Finds out why type checking a TypeScript project is slow, and fails your CI when the compiler gives up on a type without telling you.
 
-It can do everything that [TypeSlayer's MCP server](https://github.com/dimitropoulos/typeslayer#readme) can, for people and for scripts. It works with TypeScript 7.1 and newer, and it never sends analytics.
+It can do everything that [TypeSlayer's MCP server](https://github.com/dimitropoulos/typeslayer#readme) can, for people and for scripts. It works with TypeScript 7.1 and newer.
+
+It sends anonymous statistics: which command it was, how long it took, whether it worked, which CI and operating system it runs on, and numbers like how many types there are. No code, names or paths. Turn that off with `--disable-analytics`, or with the environment variable `TYPESLAYER_DISABLE_ANALYTICS=true`. [Here's everything about it](https://typeslayer.dev/docs/data-tracking).
 
 ```bash
 npx @typeslayer/cli benchmark

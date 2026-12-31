@@ -4,6 +4,8 @@ use crate::{
         event_analyze_trace_success::EventAnalyzeTraceSuccess,
         event_app_started_fail::EventAppStartedFail,
         event_app_started_success::EventAppStartedSuccess,
+        event_cli_command_fail::EventCliCommandFail,
+        event_cli_command_success::EventCliCommandSuccess,
         event_generate_trace_fail::EventGenerateTraceFail,
         event_generate_trace_success::EventGenerateTraceSuccess,
         event_mcp_tool_call_fail::EventMcpToolCallFail,
@@ -204,6 +206,11 @@ pub async fn get_analytics_consent(
             "MCP Tool Call".to_string(),
             get_event_info::<EventMcpToolCallSuccess>(enabled_events),
             get_event_info::<EventMcpToolCallFail>(enabled_events),
+        ),
+        (
+            "Command Line and CI".to_string(),
+            get_event_info::<EventCliCommandSuccess>(enabled_events),
+            get_event_info::<EventCliCommandFail>(enabled_events),
         ),
     ];
 

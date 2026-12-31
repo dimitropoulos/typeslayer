@@ -437,6 +437,36 @@ npm install --save-dev @vue/content-mapper@alpha`}
           project) (??????) then in this case you really can "shut that whole
           thing down" (as the politicians say).
         </Typography>
+        <Section title="and when an agent uses it?" id="agent-analytics">
+          <Typography>
+            that follows the settings of the app. for that it's which of
+            TypeSlayer's tools was called, by which program (like{" "}
+            <InlineCode>claude-code</InlineCode>), how long it took, whether it
+            worked, and how long your project took to type check. not what the
+            agent asked about.
+          </Typography>
+        </Section>
+        <Section title="and on the command line, or in CI?" id="cli-analytics">
+          <Typography>
+            that's which command it was, how long it took, whether it worked,
+            and which CI it is (like GitHub Actions). for{" "}
+            <InlineCode>check</InlineCode> also whether it found something,
+            which limits it hit, and how many projects, types and type errors
+            there are. with that come your version of TypeSlayer and your
+            operating system. there are no paths, no names, and no code in it,
+            and nothing that says whose project it is.
+          </Typography>
+          <Typography>
+            to turn it off, use <InlineCode>--disable-analytics</InlineCode>, or
+            set <InlineCode>TYPESLAYER_DISABLE_ANALYTICS=true</InlineCode> for
+            your CI. on your own computer it also follows the settings of the
+            app. if it can't be sent then nothing fails, and it never waits for
+            more than two seconds.
+          </Typography>
+          <Typography>
+            up to version 0.3.0 the command line didn't send anything.
+          </Typography>
+        </Section>
         <Section title="and this website?" id="website">
           <Typography>
             typeslayer.dev counts visits on its server: which page, which

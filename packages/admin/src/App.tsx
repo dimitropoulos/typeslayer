@@ -30,7 +30,15 @@ import {
 import { Link, Outlet, useParams } from "@tanstack/react-router";
 import { InlineCode } from "@typeslayer/common";
 import { Fragment, type ReactNode, useState } from "react";
-import { EVENT_NAMES, MCP_TOOLS, type McpTool } from "../shared/api";
+import {
+  CLI_COMMANDS,
+  EVENT_NAMES,
+  MCP_TOOLS,
+  type EventCounts,
+  type Outcomes,
+  type Source,
+  type Tool,
+} from "../shared/api";
 import { ApiError } from "./api";
 import logo from "./assets/doom-nightmare-admin.png";
 import { PersonAvatar } from "./components/avatar";
@@ -41,6 +49,7 @@ import {
   useFeedbackCounts,
   useFilters,
   useMe,
+  useSource,
   useTool,
 } from "./hooks";
 import { HEADER_HEIGHT } from "./layout";
@@ -54,7 +63,9 @@ const COLLAPSED_WIDTH = 57;
 interface NavItem {
   to: string;
   /** only the calls of this one */
-  tool?: McpTool;
+  tool?: Tool;
+  /** only what came from there */
+  source?: Source;
   title: string;
   /** if the title is too long for the menu */
   label?: string;
@@ -74,12 +85,12 @@ const EventCount = ({ name }: { name: (typeof EVENT_NAMES)[number] }) => {
   ) : null;
 };
 
-const ToolCount = ({ tool }: { tool: McpTool }) => {
+const OutcomesCount = ({ of }: { of: (counts: EventCounts) => Outcomes }) => {
   const { data } = useEventCounts();
   if (!data) {
     return null;
   }
-  const { success, fail } = data.tools[tool];
+  const { success, fail } = of(data);
   return (
     <Stack direction="row" sx={{ gap: 1.5, alignItems: "center" }}>
       {fail > 0 && (
@@ -113,10 +124,40 @@ const TOOL_ITEMS = MCP_TOOLS.map((tool): NavItem => {
     tool,
     title: `MCP tool calls: ${tool}`,
     icon: <Icon />,
-    count: <ToolCount tool={tool} />,
+    count: <OutcomesCount of={({ tools }) => tools[tool]} />,
     child: { label: tool },
   };
 });
+
+/** People use all of them, and in CI it's nearly always `check` */
+const commandItems = (source: "CLI" | "CI", title: string) =>
+  CLI_COMMANDS.filter(command => source === "CLI" || command === "check").map(
+    (tool): NavItem => {
+      const Icon = TOOL_ICONS[tool];
+      return {
+        to: "/events/cli_command_success",
+        tool,
+        source,
+        title: `${title}: ${tool}`,
+        icon: <Icon />,
+        count: <OutcomesCount of={({ commands }) => commands[source][tool]} />,
+        child: { label: tool },
+      };
+    },
+  );
+
+const childrenOf = (page: (typeof EXPLORE_PAGES)[number]["page"]) => {
+  switch (page) {
+    case "mcp":
+      return TOOL_ITEMS;
+    case "cli":
+      return commandItems("CLI", "Command line");
+    case "ci":
+      return commandItems("CI", "CI");
+    default:
+      return undefined;
+  }
+};
 
 const NAVIGATION: { title: string; items: NavItem[] }[] = [
   {
@@ -125,25 +166,24 @@ const NAVIGATION: { title: string; items: NavItem[] }[] = [
       { to: "/", title: "Overview", icon: <Insights />, exact: true },
       ...EXPLORE_PAGES.flatMap(({ page, title, Icon }): NavItem[] => [
         { to: `/explore/${page}`, title, icon: <Icon /> },
-        ...(page === "mcp"
-          ? TOOL_ITEMS
-          : EVENT_NAMES.filter(name => EVENT_KINDS[name].page === page).map(
-              (name): NavItem => {
-                const worked = EVENT_KINDS[name].outcome === "success";
-                const label = worked ? "Worked" : "Failed";
-                return {
-                  to: `/events/${name}`,
-                  title: `${title}: ${label}`,
-                  icon: worked ? (
-                    <CheckCircleOutlined color="success" />
-                  ) : (
-                    <ErrorOutlineOutlined color="error" />
-                  ),
-                  count: <EventCount name={name} />,
-                  child: { label },
-                };
-              },
-            )),
+        ...(childrenOf(page) ??
+          EVENT_NAMES.filter(name => EVENT_KINDS[name].page === page).map(
+            (name): NavItem => {
+              const worked = EVENT_KINDS[name].outcome === "success";
+              const label = worked ? "Worked" : "Failed";
+              return {
+                to: `/events/${name}`,
+                title: `${title}: ${label}`,
+                icon: worked ? (
+                  <CheckCircleOutlined color="success" />
+                ) : (
+                  <ErrorOutlineOutlined color="error" />
+                ),
+                count: <EventCount name={name} />,
+                child: { label },
+              };
+            },
+          )),
       ]),
     ],
   },
@@ -216,15 +256,22 @@ const Navigation = ({
   const { name } = useParams({ strict: false });
   const currentTool = useTool();
   const filters = useFilters();
+  const currentSource = useSource();
   const showsToolCalls = name?.startsWith("mcp_tool_call_") ?? false;
+  const showsCommands = name?.startsWith("cli_command_") ?? false;
   /** Undefined if the address is enough to know it */
-  const isSelected = ({ to, tool }: NavItem) => {
+  const isSelected = ({ to, tool, source }: NavItem) => {
     if (tool) {
-      return showsToolCalls && tool === currentTool;
+      return source
+        ? showsCommands && tool === currentTool && source === currentSource
+        : showsToolCalls && tool === currentTool;
     }
-    return to === "/explore/mcp" && showsToolCalls && !currentTool
-      ? true
-      : undefined;
+    const isAboveIt =
+      !currentTool &&
+      ((to === "/explore/mcp" && showsToolCalls) ||
+        (to === "/explore/ci" && showsCommands && currentSource === "CI") ||
+        (to === "/explore/cli" && showsCommands && currentSource !== "CI"));
+    return isAboveIt ? true : undefined;
   };
 
   return (
@@ -237,7 +284,16 @@ const Navigation = ({
             </ListSubheader>
           )}
           {items.map(item => {
-            const { to, tool, title, icon, count, child, exact = false } = item;
+            const {
+              to,
+              tool,
+              source,
+              title,
+              icon,
+              count,
+              child,
+              exact = false,
+            } = item;
             const label = child?.label ?? item.label ?? title;
             const selected = isSelected(item);
             return (
@@ -248,7 +304,9 @@ const Navigation = ({
               >
                 <ListItemLink
                   to={to}
-                  search={tool ? { tool } : item.keepsFilters ? filters : {}}
+                  search={
+                    tool ? { tool, source } : item.keepsFilters ? filters : {}
+                  }
                   onClick={onNavigate}
                   activeOptions={{ exact, includeSearch: false }}
                   {...(selected === undefined

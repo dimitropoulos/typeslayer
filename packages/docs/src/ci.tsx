@@ -279,8 +279,10 @@ export const ci: Doc = {
           doing, and it makes sure that it doesn't get worse. a pull request
           that makes type checking much slower for everybody is a decision then,
           and not an accident. to try it without stopping anybody, use{" "}
-          <InlineCode>fail: false</InlineCode>. nothing leaves your CI: it's one
-          command, and it doesn't send analytics.
+          <InlineCode>fail: false</InlineCode>. it's one command that runs in
+          your CI, and your code stays there. it only sends anonymous numbers,
+          like how long it took and which limits it hit.{" "}
+          <DocLink id="data-tracking">here's how to turn that off</DocLink>.
         </Typography>
       </Section>
     </Text>

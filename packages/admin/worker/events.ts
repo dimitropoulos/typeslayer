@@ -1,25 +1,35 @@
 import {
+  CLI_COMMANDS,
+  type CliCommand,
+  COMMAND_SOURCES,
   type EventCounts,
   type EventDetail,
   type EventName,
   type EventSummary,
   type EventsResponse,
+  isCliCommand,
   isMcpTool,
   MCP_TOOLS,
-  type McpTool,
   type Outcomes,
+  type Source,
+  type Tool,
 } from "../shared/api";
 import type { Env } from "./env";
 import { HttpError } from "./http";
 
 const PAGE_SIZE = 50;
 
-/** `findings` was called `awards` until version 0.3.0 */
+/** The MCP tool, or the command. `findings` was called `awards` until version 0.3.0 */
 export const TOOL =
-  "iif(data ->> '$.tool' = 'awards', 'findings', data ->> '$.tool')";
+  "iif(data ->> '$.tool' = 'awards', 'findings', coalesce(data ->> '$.tool', data ->> '$.command'))";
+
+const nothing = <T extends Tool>(tools: readonly T[]) =>
+  Object.fromEntries(
+    tools.map(tool => [tool, { success: 0, fail: 0 }]),
+  ) as Record<T, Outcomes>;
 
 export const getCounts = async (env: Env): Promise<EventCounts> => {
-  const [events, calls] = await Promise.all([
+  const [events, calls, runs] = await Promise.all([
     env.DB.prepare(
       "SELECT name, COUNT(*) AS count FROM events GROUP BY name",
     ).all<{ name: string; count: number }>(),
@@ -30,11 +40,26 @@ export const getCounts = async (env: Env): Promise<EventCounts> => {
        FROM events WHERE name IN ('mcp_tool_call_success', 'mcp_tool_call_fail')
        GROUP BY tool`,
     ).all<{ tool: string | null } & Outcomes>(),
+    env.DB.prepare(
+      `SELECT mode, ${TOOL} AS command,
+         sum(name = 'cli_command_success') AS success,
+         sum(name = 'cli_command_fail') AS fail
+       FROM events WHERE name IN ('cli_command_success', 'cli_command_fail')
+       GROUP BY mode, command`,
+    ).all<{ mode: string | null; command: string | null } & Outcomes>(),
   ]);
 
-  const tools = Object.fromEntries(
-    MCP_TOOLS.map(tool => [tool, { success: 0, fail: 0 }]),
-  ) as Record<McpTool, Outcomes>;
+  const tools = nothing(MCP_TOOLS);
+  const commands = {
+    CLI: nothing<CliCommand>(CLI_COMMANDS),
+    CI: nothing<CliCommand>(CLI_COMMANDS),
+  };
+  for (const { mode, command, success, fail } of runs.results) {
+    const source = COMMAND_SOURCES.find(source => source === mode);
+    if (source && isCliCommand(command)) {
+      commands[source][command] = { success, fail };
+    }
+  }
   for (const { tool, success, fail } of calls.results) {
     // anybody can send events, so there can be others
     if (isMcpTool(tool)) {
@@ -46,6 +71,7 @@ export const getCounts = async (env: Env): Promise<EventCounts> => {
       events.results.map(({ name, count }) => [name, count]),
     ),
     tools,
+    commands,
   };
 };
 
@@ -55,7 +81,8 @@ export const listEvents = async (
   name: EventName,
   search: string,
   before: string | null,
-  tool: McpTool | null = null,
+  tool: Tool | null = null,
+  source: Source | null = null,
 ): Promise<EventsResponse> => {
   const where = ["name = ?"];
   const params: (string | number)[] = [name];
@@ -63,6 +90,10 @@ export const listEvents = async (
   if (tool !== null) {
     where.push(`${TOOL} = ?`);
     params.push(tool);
+  }
+  if (source !== null) {
+    where.push("mode = ?");
+    params.push(source);
   }
   if (before !== null) {
     const match = before.match(/^(\d+)-(\d+)$/);
@@ -78,7 +109,7 @@ export const listEvents = async (
       id || ' ' || session_id || ' ' || coalesce(platform, '') || ' v' || coalesce(version, '') || ' ' ||
       coalesce(mode, '') || ' ' || coalesce(data ->> '$.projectRoot', '') || ' ' ||
       coalesce(data ->> '$.packageManager', '') || ' ' || coalesce(${TOOL}, '') || ' ' ||
-      coalesce(data ->> '$.client.name', '')
+      coalesce(data ->> '$.client.name', '') || ' ' || coalesce(data ->> '$.ci', '')
     ), ?) > 0`);
     params.push(text);
   }

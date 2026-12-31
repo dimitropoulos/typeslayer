@@ -899,17 +899,7 @@ impl Shared {
             history.previous.as_ref(),
             &Paths(self.working_directory.clone()),
         );
-        let milliseconds = |metrics: &bench::Metrics| (metrics.check * 1000.0).round() as u64;
-        let benchmark = McpBenchmark {
-            number,
-            check_time: milliseconds(&run.metrics),
-            baseline_check_time: history
-                .baseline
-                .as_ref()
-                .map(|baseline| milliseconds(&baseline.metrics)),
-            type_count: run.metrics.types,
-            type_errors: run.errors.len(),
-        };
+        let benchmark = McpBenchmark::new(&run, history.baseline.as_ref());
         let summary = Summary::from(&run);
         if history.baseline.is_none() {
             history.baseline = Some(summary.clone());

@@ -45,4 +45,11 @@ impl EventMetadata {
             ..Self::example()
         }
     }
+
+    pub fn ci_example() -> Self {
+        Self {
+            mode: AppMode::CI,
+            ..Self::example()
+        }
+    }
 }

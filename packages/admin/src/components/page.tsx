@@ -13,7 +13,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { panelBackground } from "@typeslayer/common";
 import { type ReactNode, useEffect } from "react";
-import { isRange, isSource, RANGES, SOURCES } from "../../shared/api";
+import { isRange, isSource, RANGES, APP_SOURCES } from "../../shared/api";
 import { useRange, useSource } from "../hooks";
 import { RANGE_LABELS, SOURCE_LABELS } from "../utils";
 
@@ -164,7 +164,7 @@ export const SourcePicker = () => {
         }
       }}
     >
-      {(["all", ...SOURCES] as const).map(value => (
+      {(["all", ...APP_SOURCES] as const).map(value => (
         <ToggleButton
           key={value}
           value={value}

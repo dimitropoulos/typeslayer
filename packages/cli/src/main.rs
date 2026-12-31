@@ -1,5 +1,6 @@
 //! TypeSlayer for the command line and for CI. It can do everything that the MCP server can.
 
+mod analytics;
 mod annotations;
 mod check;
 mod ci;
@@ -22,8 +23,11 @@ use std::{
     io::{self, BufRead, IsTerminal, Write},
     path::PathBuf,
     process::ExitCode,
+    time::Instant,
 };
+use tokio::sync::OnceCell;
 use typeslayer_core::{
+    analytics::{event_cli_command_success::CliCheck, event_mcp_tool_call_success::McpBenchmark},
     analyze_trace::{AnalyzeTraceOptions, analyze},
     app_data::{AppData, AppMode},
     bug_report::{downloads_dir, filename},
@@ -45,6 +49,9 @@ use wording::for_command_line;
 struct Cli {
     #[command(subcommand)]
     command: Command,
+    /// Don't send statistics about this. TYPESLAYER_DISABLE_ANALYTICS=true does the same
+    #[arg(long, global = true)]
+    disable_analytics: bool,
 }
 
 #[derive(Subcommand)]
@@ -217,8 +224,20 @@ fn on_stage(stage: &str) {
     eprintln!("{stage}…");
 }
 
+/// The settings, and everything else that's the same for all of the commands
+async fn base() -> Result<AppData, String> {
+    static BASE: OnceCell<AppData> = OnceCell::const_new();
+    let mode = if ci::provider().is_some() {
+        AppMode::CI
+    } else {
+        AppMode::CLI
+    };
+    let base = BASE.get_or_try_init(|| AppData::new(get_typeslayer_base_data_dir(), mode));
+    base.await.cloned()
+}
+
 async fn open_session() -> Result<Session, String> {
-    let base = AppData::new(get_typeslayer_base_data_dir(), AppMode::CLI).await?;
+    let base = base().await?;
     let working_directory = std::env::current_dir().map_err(|e| e.to_string())?;
     Ok(Session::open(base, working_directory))
 }
@@ -285,7 +304,19 @@ async fn send_feedback(session: &Session, arguments: FeedbackArguments) -> Resul
     print("Nothing was sent.")
 }
 
-async fn run(command: Command) -> Result<ExitCode, String> {
+/// A command that worked, which includes a `check` that found something
+struct Done {
+    code: ExitCode,
+    benchmark: Option<McpBenchmark>,
+    check: Option<CliCheck>,
+}
+
+async fn run(command: Command) -> Result<Done, String> {
+    let mut done = Done {
+        code: ExitCode::SUCCESS,
+        benchmark: None,
+        check: None,
+    };
     match command {
         Command::AnalyzeTrace(arguments) => {
             let options = AnalyzeTraceOptions {
@@ -297,7 +328,11 @@ async fn run(command: Command) -> Result<ExitCode, String> {
             };
             print_json(&analyze(&arguments.directory, &options)?)?;
         }
-        Command::Check(arguments) => return check::run(arguments).await,
+        Command::Check(arguments) => {
+            let (code, check) = check::run(arguments).await?;
+            done.code = code;
+            done.check = Some(check);
+        }
         Command::Guide { topic } => print(&for_command_line(&topic.text()))?,
         Command::FindProjects { directory, measure } => {
             let session = open_session().await?;
@@ -320,6 +355,7 @@ async fn run(command: Command) -> Result<ExitCode, String> {
             let mut session = open_session().await?;
             let project = projects::resolve(project.as_deref(), &session.working_directory)?;
             let result = session.benchmark(project, new_baseline, &on_stage).await?;
+            done.benchmark = Some(McpBenchmark::new(&result.run, result.baseline.as_ref()));
             if json {
                 let run = &result.run;
                 print_json(&json!({
@@ -407,7 +443,7 @@ async fn run(command: Command) -> Result<ExitCode, String> {
         }
         Command::Feedback(arguments) => send_feedback(&open_session().await?, arguments).await?,
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(done)
 }
 
 /// The tables are in the description of the MCP server's tool already.
@@ -426,6 +462,8 @@ fn describe_tables(command: clap::Command) -> clap::Command {
 async fn main() -> ExitCode {
     let matches = describe_tables(Cli::command()).get_matches();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    let name = matches.subcommand_name().unwrap_or_default();
+    let started = Instant::now();
     let result = tokio::select! {
         result = run(cli.command) => result,
         // this stops the compiler too, along with everything that it started
@@ -434,11 +472,17 @@ async fn main() -> ExitCode {
             return ExitCode::from(130);
         }
     };
-    result.unwrap_or_else(|e| {
-        eprintln!("{}", for_command_line(&e));
+    if let Err(e) = &result {
+        eprintln!("{}", for_command_line(e));
+    }
+    if !cli.disable_analytics {
+        analytics::record(name, started.elapsed(), &result).await;
+    }
+    match result {
+        Ok(done) => done.code,
         // 1 means that `check` found something
-        ExitCode::from(2)
-    })
+        Err(_) => ExitCode::from(2),
+    }
 }
 
 #[cfg(test)]
@@ -462,7 +506,12 @@ mod tests {
             .map(|command| {
                 let arguments: Vec<_> = command
                     .get_arguments()
-                    .filter(|argument| !argument.is_hide_set() && argument.get_id() != "help")
+                    .filter(|argument| {
+                        // the ones of all commands are in the text above them
+                        !argument.is_hide_set()
+                            && !argument.is_global_set()
+                            && argument.get_id() != "help"
+                    })
                     .map(|argument| {
                         let values: Vec<_> = argument
                             .get_possible_values()

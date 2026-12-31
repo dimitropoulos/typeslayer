@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { EventName } from "../shared/api";
+import type { EventName, Source } from "../shared/api";
 import {
   createKv,
   openDatabase,
@@ -16,7 +16,7 @@ export interface FakeEvent {
   timestamp?: number;
   sessionId?: string;
   platform?: string;
-  mode?: "GUI" | "MCP";
+  mode?: Source;
 }
 
 export const createEnv = (events: FakeEvent[] = []): Env => {

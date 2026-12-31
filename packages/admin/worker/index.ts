@@ -2,9 +2,9 @@ import {
   isAudience,
   isEventName,
   isFeedbackFilter,
-  isMcpTool,
   isRange,
   isSource,
+  isTool,
   readFilters,
 } from "../shared/api";
 import { findMe, signedInEmail } from "./auth";
@@ -43,6 +43,14 @@ const decode = (part: string) => {
   } catch {
     throw new HttpError(400, "That's not a valid address.");
   }
+};
+
+const readSource = (searchParams: URLSearchParams) => {
+  const source = searchParams.get("source");
+  if (source !== null && !isSource(source)) {
+    throw new HttpError(400, "That's not a source.");
+  }
+  return source;
 };
 
 const handle = async (request: Request, env: Env, ctx: ExecutionContext) => {
@@ -90,11 +98,7 @@ const handle = async (request: Request, env: Env, ctx: ExecutionContext) => {
     if (!isRange(range)) {
       throw new HttpError(400, "That's not a range.");
     }
-    const source = searchParams.get("source");
-    if (source !== null && !isSource(source)) {
-      throw new HttpError(400, "That's not a source.");
-    }
-    return json(await getStats(env, first, range, source));
+    return json(await getStats(env, first, range, readSource(searchParams)));
   }
 
   if (route === "GET website" && second === undefined) {
@@ -121,10 +125,11 @@ const handle = async (request: Request, env: Env, ctx: ExecutionContext) => {
       const search = searchParams.get("search") ?? "";
       const before = searchParams.get("before");
       const tool = searchParams.get("tool");
-      if (tool !== null && !isMcpTool(tool)) {
+      if (tool !== null && !isTool(tool)) {
         throw new HttpError(400, "That's not a tool.");
       }
-      return json(await listEvents(env, first, search, before, tool));
+      const source = readSource(searchParams);
+      return json(await listEvents(env, first, search, before, tool, source));
     }
     if (/^\d+$/.test(second)) {
       return json(await getEvent(env, first, Number(second)));

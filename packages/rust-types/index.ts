@@ -1,4 +1,5 @@
 export type { AppMode } from "./AppMode";
+export type { CliCheck } from "./CliCheck";
 export type { CountAndMax } from "./CountAndMax";
 export type { DepthLimitKind } from "./DepthLimitKind";
 export type { EventAnalyzeTraceFail } from "./EventAnalyzeTraceFail";
@@ -10,6 +11,10 @@ export type { EventAppStartedFailData } from "./EventAppStartedFailData";
 export type { EventAppStartedSuccess } from "./EventAppStartedSuccess";
 export type { EventAppStartedSuccessArgs } from "./EventAppStartedSuccessArgs";
 export type { EventAppStartedSuccessData } from "./EventAppStartedSuccessData";
+export type { EventCliCommandFail } from "./EventCliCommandFail";
+export type { EventCliCommandFailData } from "./EventCliCommandFailData";
+export type { EventCliCommandSuccess } from "./EventCliCommandSuccess";
+export type { EventCliCommandSuccessData } from "./EventCliCommandSuccessData";
 export type { EventGenerateTraceFail } from "./EventGenerateTraceFail";
 export type { EventGenerateTraceFailData } from "./EventGenerateTraceFailData";
 export type { EventGenerateTraceSuccess } from "./EventGenerateTraceSuccess";

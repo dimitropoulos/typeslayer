@@ -1,4 +1,5 @@
 use crate::{
+    analytics::with_new_events,
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
     app_data::Settings,
     layercake::{
@@ -282,13 +283,19 @@ pub fn init_settings(cake: &mut LayerCake) -> Settings {
     let analytics_consent = if disable_analytics {
         Vec::new()
     } else {
-        cake.resolve_array_of_strings(ResolveArrayOfStringsArgs {
+        let consent = cake.resolve_array_of_strings(ResolveArrayOfStringsArgs {
             env: "ANALYTICS_CONSENT",
             flag: "--analytics-consent",
             file: "settings.analyticsConsent",
             default: || Settings::default().analytics_consent,
             validate: |items| Ok(items.to_vec()),
-        })
+        });
+        if cake.is_from_file("ANALYTICS_CONSENT") {
+            let known = cake.get_config_array_of_strings("known_analytics_events");
+            with_new_events(consent, known)
+        } else {
+            consent
+        }
     };
 
     let findings_limit = cake.resolve_number(ResolveNumberArgs {

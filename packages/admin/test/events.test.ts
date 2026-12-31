@@ -142,7 +142,7 @@ test("only what was done counts as use, separately for the app and MCP", async (
         traces: { success: 1, fail: 0 },
       },
     },
-    previouslyUsed: { GUI: 0, MCP: 1 },
+    previouslyUsed: { GUI: 0, MCP: 1, CLI: 0, CI: 0 },
     toolCalls: { success: 2, fail: 0 },
   });
   const total = (key: "GUI" | "MCP") =>
@@ -204,7 +204,7 @@ test("counts and lists the calls of each tool", async () => {
     // anybody can send events
     toolCall("b", "something else"),
   ]);
-  expect(await getCounts(env)).toEqual({
+  expect(await getCounts(env)).toMatchObject({
     events: {
       app_started_success: 1,
       mcp_tool_call_success: 5,
@@ -241,6 +241,70 @@ test("counts and lists the calls of each tool", async () => {
   ]);
 });
 
+const command = (
+  mode: "CLI" | "CI",
+  name: string,
+  rest: { reason?: string; check?: unknown } = {},
+): FakeEvent => ({
+  name: rest.reason ? "cli_command_fail" : "cli_command_success",
+  sessionId: `${mode} ${name} ${JSON.stringify(rest)}`,
+  mode,
+  timestamp: DAY_AGO,
+  data: {
+    command: name,
+    duration: 3000,
+    ci: mode === "CI" ? "GitHub Actions" : null,
+    benchmark: null,
+    check: null,
+    ...rest,
+  },
+});
+
+test("keeps the command line and CI apart", async () => {
+  const check = (passed: boolean, limits = {}, tooMuch: string[] = []) => ({
+    check: { passed, hasBaseline: !passed, limits, tooMuch, typeCount: 500 },
+  });
+  const env = createEnv([
+    command("CLI", "benchmark"),
+    command("CLI", "query", { reason: "The query didn't work." }),
+    command("CI", "check", check(true)),
+    command("CI", "check", check(false, { instantiateType: 3 }, ["types"])),
+    command("CI", "check", { reason: "TypeScript isn't installed." }),
+    toolCall("a", "benchmark"),
+  ]);
+  expect(await getStats(env, "cli", "all")).toMatchObject({
+    outcomes: { success: 1, fail: 1 },
+    failures: [{ label: "query: The query didn't work.", count: 1 }],
+    benchmarkDuration: { median: 3000 },
+    checks: { outcomes: { success: 0, fail: 0 }, limits: [] },
+  });
+  expect(await getStats(env, "ci", "all")).toMatchObject({
+    outcomes: { success: 2, fail: 1 },
+    commands: [{ label: "check", success: 2, fail: 1 }],
+    providers: [{ label: "GitHub Actions", count: 3 }],
+    checks: {
+      outcomes: { success: 1, fail: 1 },
+      withBaseline: 1,
+      typeCount: { median: 500 },
+      limits: [{ label: "instantiateType", count: 1 }],
+      tooMuch: [{ label: "types", count: 1 }],
+    },
+  });
+  expect(await getStats(env, "overview", "all")).toMatchObject({
+    commands: { CLI: { success: 1, fail: 1 }, CI: { success: 2, fail: 1 } },
+    checks: { success: 1, fail: 1 },
+  });
+  const { commands, tools } = await getCounts(env);
+  expect(commands.CLI.benchmark).toEqual({ success: 1, fail: 0 });
+  expect(commands.CI.check).toEqual({ success: 2, fail: 1 });
+  expect(tools.benchmark).toEqual({ success: 1, fail: 0 });
+
+  const list = (source: "CLI" | "CI") =>
+    listEvents(env, "cli_command_success", "", null, null, source);
+  expect((await list("CLI")).events).toMatchObject([{ tool: "benchmark" }]);
+  expect((await list("CI")).events).toHaveLength(2);
+});
+
 test("every page has statistics, even without any events", async () => {
   const env = createEnv();
   for (const page of [
@@ -250,6 +314,8 @@ test("every page has statistics, even without any events", async () => {
     "analyze-trace",
     "type-graph",
     "mcp",
+    "cli",
+    "ci",
   ] as const) {
     for (const range of ["30d", "90d", "1y", "all"] as const) {
       await expect(getStats(env, page, range)).resolves.toBeDefined();

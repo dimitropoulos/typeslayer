@@ -1,6 +1,10 @@
 import {
+  APP_SOURCES,
+  type AppSource,
   type AnalyzeTraceStats,
   type AppStartedStats,
+  type CommandSource,
+  type CommandStats,
   type EventName,
   type GenerateTraceStats,
   type Outcome,
@@ -31,14 +35,14 @@ interface Context {
   now: number;
   since: number;
   previousSince: number | null;
-  /** null for both */
+  /** null for all of them */
   source: Source | null;
 }
 
 /** The events of one kind in the range. Needs `name` and `since` as its first two parameters. */
 const EVENTS = "FROM events WHERE name = ?1 AND timestamp >= ?2";
 
-/** For events that both the app and the MCP server have. It's safe in SQL, because it's one of two words. */
+/** For events that come from more than one of them. It's safe in SQL, because it's one of a few words. */
 const from = (source: Source | null) =>
   source === null ? "" : `AND mode = '${source}'`;
 
@@ -62,7 +66,12 @@ const isPositive = (value: number | null): value is number =>
 
 const OUTCOMES = ["success", "fail"] as const satisfies Outcome[];
 
-type Step = "generate_trace" | "analyze_trace" | "type_graph" | "mcp_tool_call";
+type Step =
+  | "generate_trace"
+  | "analyze_trace"
+  | "type_graph"
+  | "mcp_tool_call"
+  | "cli_command";
 
 const countOutcomes = async (
   { env, since, source }: Context,
@@ -100,7 +109,7 @@ const launchesOverTime = async (context: Context) => {
     `SELECT date(timestamp / 1000, 'unixepoch') AS day, mode AS key, COUNT(*) AS count
      ${EVENTS} GROUP BY day, mode`,
   );
-  return toSeries(rows, SOURCES, context.range, context.now);
+  return toSeries(rows, APP_SOURCES, context.range, context.now);
 };
 
 /** Sessions where something was done. A session belongs to the day it was first used. */
@@ -165,6 +174,9 @@ const overview = async (context: Context): Promise<OverviewStats> => {
     analyzeTrace,
     typeGraph,
     toolCalls,
+    cli,
+    ci,
+    checks,
   ] = await Promise.all([
     countLaunches(context),
     countUsed(env, since, Number.MAX_SAFE_INTEGER),
@@ -175,8 +187,17 @@ const overview = async (context: Context): Promise<OverviewStats> => {
     countOutcomes(context, "analyze_trace"),
     countOutcomes(context, "type_graph"),
     countOutcomes(context, "mcp_tool_call"),
+    countOutcomes({ ...context, source: "CLI" }, "cli_command"),
+    countOutcomes({ ...context, source: "CI" }, "cli_command"),
+    query<Outcomes>(
+      context,
+      "cli_command_success",
+      `SELECT coalesce(sum(data ->> '$.check.passed' = 1), 0) AS success,
+         coalesce(sum(data ->> '$.check.passed' = 0), 0) AS fail
+       ${EVENTS} ${from("CI")}`,
+    ),
   ]);
-  const usageOf = (source: Source, traces: Outcomes): Usage => ({
+  const usageOf = (source: AppSource, traces: Outcomes): Usage => ({
     launches: launches(source),
     used: used(source).used,
     projects: used(source).projects,
@@ -187,7 +208,11 @@ const overview = async (context: Context): Promise<OverviewStats> => {
     previouslyUsed: previous && {
       GUI: previous("GUI").used,
       MCP: previous("MCP").used,
+      CLI: previous("CLI").used,
+      CI: previous("CI").used,
     },
+    commands: { CLI: cli, CI: ci },
+    checks: checks[0],
     usedOverTime: overTime,
     analyzeTrace,
     typeGraph,
@@ -294,6 +319,110 @@ const mcp = async (context: Context): Promise<McpStats> => {
     },
   };
 };
+
+/** How many there are of each, the most first */
+const tally = (labels: (string | null)[]): Tally[] => {
+  const counts = new Map<string, number>();
+  for (const label of labels) {
+    counts.set(label ?? "Unknown", (counts.get(label ?? "Unknown") ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+};
+
+const commands =
+  (source: CommandSource) =>
+  async (everything: Context): Promise<CommandStats> => {
+    const context = { ...everything, source };
+    /** What's in a list or in an object of the checks that failed */
+    const checksWith = (path: string, column: "key" | "value") =>
+      query<Tally>(
+        context,
+        "cli_command_success",
+        `SELECT found.${column} AS label, COUNT(*) AS count
+         FROM events, json_each(events.data, '${path}') AS found
+         WHERE events.name = ?1 AND events.timestamp >= ?2 ${from(source)}
+         GROUP BY label ORDER BY count DESC, label`,
+      );
+    const [outcomes, overTime, successes, failures, limits, tooMuch] =
+      await Promise.all([
+        countOutcomes(context, "cli_command"),
+        outcomesOverTime(context, "cli_command"),
+        query<{
+          label: string | null;
+          platform: string | null;
+          version: string | null;
+          provider: string | null;
+          duration: number | null;
+          passed: 0 | 1 | null;
+          hasBaseline: 0 | 1 | null;
+          typeCount: number | null;
+        }>(
+          context,
+          "cli_command_success",
+          `SELECT ${TOOL} AS label, platform, version,
+             data ->> '$.ci' AS provider,
+             data ->> '$.duration' AS duration,
+             data ->> '$.check.passed' AS passed,
+             data ->> '$.check.hasBaseline' AS hasBaseline,
+             data ->> '$.check.typeCount' AS typeCount
+           ${EVENTS} ${from(source)}`,
+        ),
+        query<{
+          id: number;
+          label: string | null;
+          platform: string | null;
+          version: string | null;
+          provider: string | null;
+          reason: string | null;
+        }>(
+          context,
+          "cli_command_fail",
+          `SELECT id, ${TOOL} AS label, platform, version,
+             data ->> '$.ci' AS provider,
+             data ->> '$.reason' AS reason
+           ${EVENTS} ${from(source)} ORDER BY timestamp DESC, id DESC`,
+        ),
+        checksWith("$.check.limits", "key"),
+        checksWith("$.check.tooMuch", "value"),
+      ]);
+
+    const runs = [...successes, ...failures];
+    const checks = successes.filter(({ passed }) => passed !== null);
+    return {
+      outcomes,
+      overTime,
+      failures: countFailures(
+        failures.map(({ id, label, reason }) => ({
+          id,
+          label: `${label ?? "unknown"}: ${reason || "No reason given"}`,
+        })),
+      ),
+      commands: countByLabel(successes, failures),
+      platforms: tally(runs.map(({ platform }) => platform)),
+      versions: tally(runs.map(({ version }) => version)),
+      benchmarkDuration: spreadOf(
+        successes
+          .filter(({ label }) => label === "benchmark")
+          .map(({ duration }) => duration)
+          .filter(isPositive),
+      ),
+      providers: tally(runs.map(({ provider }) => provider)),
+      checks: {
+        outcomes: {
+          success: checks.filter(({ passed }) => passed === 1).length,
+          fail: checks.filter(({ passed }) => passed === 0).length,
+        },
+        withBaseline: checks.filter(({ hasBaseline }) => hasBaseline === 1)
+          .length,
+        duration: spreadOf(checks.map(c => c.duration).filter(isPositive)),
+        typeCount: spreadOf(checks.map(c => c.typeCount).filter(isPositive)),
+        limits,
+        tooMuch,
+      },
+    };
+  };
 
 const appStarted = async (context: Context): Promise<AppStartedStats> => {
   // With `max(timestamp)`, SQLite takes the other columns from that same row
@@ -540,6 +669,8 @@ const PAGES: {
   "analyze-trace": analyzeTrace,
   "type-graph": typeGraph,
   mcp,
+  cli: commands("CLI"),
+  ci: commands("CI"),
 };
 
 export const isStatsPage = (page: string): page is StatsPage =>

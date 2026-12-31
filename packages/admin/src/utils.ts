@@ -87,6 +87,8 @@ export const RANGE_LABELS: Record<Range, string> = {
 export const SOURCE_LABELS: Record<Source, string> = {
   GUI: "app",
   MCP: "MCP",
+  CLI: "command line",
+  CI: "CI",
 };
 
 /** Hours are in your own time zone. The others are in UTC, see `worker/numbers.ts`. */

@@ -11,6 +11,35 @@ pub fn variable(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
 }
 
+/// Which CI this runs in, if it does. Every one of them sets a variable of its own, and nearly all of them `CI`.
+pub fn provider() -> Option<&'static str> {
+    provider_from(|name| variable(name).filter(|value| value != "false"))
+}
+
+fn provider_from(variable: impl Fn(&str) -> Option<String>) -> Option<&'static str> {
+    [
+        ("GITHUB_ACTIONS", "GitHub Actions"),
+        ("GITLAB_CI", "GitLab CI"),
+        ("CIRCLECI", "CircleCI"),
+        ("BUILDKITE", "Buildkite"),
+        ("JENKINS_URL", "Jenkins"),
+        ("TF_BUILD", "Azure Pipelines"),
+        ("BITBUCKET_BUILD_NUMBER", "Bitbucket Pipelines"),
+        ("TEAMCITY_VERSION", "TeamCity"),
+        ("CODEBUILD_BUILD_ID", "AWS CodeBuild"),
+        ("TRAVIS", "Travis CI"),
+        ("DRONE", "Drone"),
+        ("VERCEL", "Vercel"),
+        ("NETLIFY", "Netlify"),
+        ("WORKERS_CI", "Cloudflare Workers Builds"),
+        ("CF_PAGES", "Cloudflare Pages"),
+        ("CI", "another one"),
+    ]
+    .into_iter()
+    .find(|(name, _)| variable(name).is_some())
+    .map(|(_, provider)| provider)
+}
+
 /// The directory that the paths in a pull request are relative to
 pub fn repository_root(working_directory: &Path) -> PathBuf {
     working_directory
@@ -104,6 +133,16 @@ fn gitlab_files() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_which_ci_it_is() {
+        let of = |names: &[&str]| {
+            provider_from(|name| names.contains(&name).then(|| "true".to_string()))
+        };
+        assert_eq!(of(&["CI", "GITHUB_ACTIONS"]), Some("GitHub Actions"));
+        assert_eq!(of(&["CI"]), Some("another one"));
+        assert_eq!(of(&[]), None);
+    }
 
     #[test]
     fn links_to_files_of_the_repository() {

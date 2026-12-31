@@ -20,14 +20,17 @@ import { Code, LinkKindTable } from "@typeslayer/common";
 import type {
   EventAnalyzeTraceSuccess,
   EventAppStartedSuccess,
+  EventCliCommandFail,
+  EventCliCommandSuccess,
   EventGenerateTraceFail,
   EventGenerateTraceSuccess,
   EventMcpToolCallFail,
   EventMcpToolCallSuccess,
   EventTypeGraphSuccess,
+  McpBenchmark,
 } from "@typeslayer/rust-types";
 import type { ReactNode } from "react";
-import { type EventDetail, isEventName, isMcpTool } from "../../shared/api";
+import { type EventDetail, isEventName, isTool } from "../../shared/api";
 import { classifyTraceFailure } from "../../shared/failure-kinds";
 import { ListItemLink } from "../components/links";
 import { PackageManagerIcon } from "../components/package-manager-icon";
@@ -273,6 +276,76 @@ const BuiltTypeGraph = ({ data }: { data: Data<EventTypeGraphSuccess> }) => (
   </>
 );
 
+const BenchmarkPanel = ({ benchmark }: { benchmark: McpBenchmark }) => (
+  <Panel title={`benchmark ${benchmark.number} of this session`}>
+    <Facts
+      facts={[
+        ["check time", formatDuration(benchmark.checkTime)],
+        [
+          "check time of the baseline",
+          benchmark.baselineCheckTime === null
+            ? "this is the baseline"
+            : formatDuration(benchmark.baselineCheckTime),
+        ],
+        ["types", formatNumber(benchmark.typeCount)],
+        ["type errors", formatNumber(benchmark.typeErrors)],
+      ]}
+    />
+  </Panel>
+);
+
+const CommandRun = ({
+  data,
+}: {
+  data: Data<EventCliCommandSuccess> | Data<EventCliCommandFail>;
+}) => {
+  const benchmark = "benchmark" in data ? data.benchmark : null;
+  const check = "check" in data ? data.check : null;
+  const limits = Object.entries(check?.limits ?? {});
+  return (
+    <>
+      {"reason" in data && <Alert severity="error">{data.reason}</Alert>}
+      {check && (
+        <Alert severity={check.passed ? "success" : "warning"}>
+          {check.passed ? "nothing was wrong." : "it found something."}
+        </Alert>
+      )}
+      <Chips>
+        <StatChip label="command" value={data.command ?? "–"} />
+        <NumberChip
+          label="duration"
+          value={data.duration}
+          format={formatDuration}
+        />
+        {data.ci && <StatChip label="CI" value={data.ci} />}
+      </Chips>
+      {benchmark && <BenchmarkPanel benchmark={benchmark} />}
+      {check && (
+        <Panel title="what it checked">
+          <Facts
+            facts={[
+              ["projects", formatNumber(check.projects)],
+              ["compared with a baseline", check.hasBaseline ? "yes" : "no"],
+              ...limits.map(([limit, times]): [string, string] => [
+                `${limit} hit`,
+                formatNumber(times),
+              ]),
+              ...check.tooMuch.map((metric): [string, string] => [
+                metric,
+                "too much",
+              ]),
+              ["check time", formatDuration(check.checkTime)],
+              ["types", formatNumber(check.typeCount)],
+              ["instantiations", formatNumber(check.instantiations)],
+              ["type errors", formatNumber(check.typeErrors)],
+            ]}
+          />
+        </Panel>
+      )}
+    </>
+  );
+};
+
 const McpToolCall = ({
   data,
 }: {
@@ -299,23 +372,7 @@ const McpToolCall = ({
           <StatChip label="MCP version" value={data.client.protocolVersion} />
         )}
       </Chips>
-      {benchmark && (
-        <Panel title={`benchmark ${benchmark.number} of this session`}>
-          <Facts
-            facts={[
-              ["check time", formatDuration(benchmark.checkTime)],
-              [
-                "check time of the baseline",
-                benchmark.baselineCheckTime === null
-                  ? "this is the baseline"
-                  : formatDuration(benchmark.baselineCheckTime),
-              ],
-              ["types", formatNumber(benchmark.typeCount)],
-              ["type errors", formatNumber(benchmark.typeErrors)],
-            ]}
-          />
-        </Panel>
-      )}
+      {benchmark && <BenchmarkPanel benchmark={benchmark} />}
     </>
   );
 };
@@ -339,6 +396,9 @@ const Content = ({ event: { name, data } }: { event: EventDetail }) => {
     case "mcp_tool_call_success":
     case "mcp_tool_call_fail":
       return <McpToolCall data={data} />;
+    case "cli_command_success":
+    case "cli_command_fail":
+      return <CommandRun data={data} />;
     default:
       return (
         <Alert severity="error" sx={{ overflowWrap: "anywhere" }}>
@@ -356,7 +416,7 @@ const Session = ({ event: { session } }: { event: EventDetail }) => (
           key={id}
           to="/events/$name/$id"
           params={{ name, id: String(id) }}
-          search={isMcpTool(tool) ? { tool } : {}}
+          search={isTool(tool) ? { tool } : {}}
           activeOptions={{ includeSearch: false }}
           activeProps={{ selected: true }}
           sx={{ px: 1, py: 0.25, mx: 0 }}

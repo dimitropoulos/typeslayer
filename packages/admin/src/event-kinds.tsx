@@ -1,6 +1,7 @@
 import AccountTree from "@mui/icons-material/AccountTree";
 import Bolt from "@mui/icons-material/Bolt";
 import BugReport from "@mui/icons-material/BugReport";
+import FactCheck from "@mui/icons-material/FactCheck";
 import Feedback from "@mui/icons-material/Feedback";
 import GeneratingTokens from "@mui/icons-material/GeneratingTokens";
 import Hub from "@mui/icons-material/Hub";
@@ -12,16 +13,18 @@ import PowerSettingsNew from "@mui/icons-material/PowerSettingsNew";
 import SmartToy from "@mui/icons-material/SmartToy";
 import Speed from "@mui/icons-material/Speed";
 import TableChart from "@mui/icons-material/TableChart";
+import Terminal from "@mui/icons-material/Terminal";
 import ViewQuilt from "@mui/icons-material/ViewQuilt";
 import ZoomIn from "@mui/icons-material/ZoomIn";
 import type { SvgIconComponent } from "@mui/icons-material";
-import type { EventName, McpTool, Outcome, StatsPage } from "../shared/api";
+import type { EventName, Outcome, StatsPage, Tool } from "../shared/api";
 
 interface EventKind {
   title: string;
   outcome: Outcome;
   Icon: SvgIconComponent;
-  page: Exclude<StatsPage, "overview">;
+  /** CI has a page of its own, but its events are the ones of the command line */
+  page: Exclude<StatsPage, "overview" | "ci">;
 }
 
 const kind = (
@@ -67,9 +70,16 @@ export const EVENT_KINDS: Record<EventName, EventKind> = {
   type_graph_fail: kind("Graph failed", "fail", Hub, "type-graph"),
   mcp_tool_call_success: kind("MCP tool used", "success", SmartToy, "mcp"),
   mcp_tool_call_fail: kind("MCP tool failed", "fail", SmartToy, "mcp"),
+  cli_command_success: kind("command worked", "success", Terminal, "cli"),
+  cli_command_fail: kind("command failed", "fail", Terminal, "cli"),
 };
 
-export const TOOL_ICONS: Record<McpTool, SvgIconComponent> = {
+export const TOOL_ICONS: Record<Tool, SvgIconComponent> = {
+  check: FactCheck,
+  "find-projects": AccountTree,
+  "analyze-trace": ZoomIn,
+  open: OpenInNew,
+  "bug-report": BugReport,
   benchmark: Speed,
   inspect: ManageSearch,
   findings: Insights,

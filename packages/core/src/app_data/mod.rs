@@ -5,7 +5,7 @@ pub mod settings;
 
 use crate::{
     analytics::{
-        TypeSlayerEvent,
+        TypeSlayerEvent, all_events,
         event_app_started_success::{EventAppStartedSuccess, EventAppStartedSuccessArgs},
     },
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
@@ -44,7 +44,15 @@ use ts_rs::TS;
 pub enum AppMode {
     GUI,
     CLI,
+    /// The command line too, but nobody is watching
+    CI,
     MCP,
+}
+
+impl AppMode {
+    pub fn is_command_line(&self) -> bool {
+        matches!(self, Self::CLI | Self::CI)
+    }
 }
 
 #[derive(Clone)]
@@ -349,6 +357,8 @@ struct TypeSlayerConfig<'a> {
     verbose: bool,
     platform: &'a str,
     version: &'a str,
+    /// so that the ones that come later can be on, see `with_new_events`
+    known_analytics_events: Vec<String>,
     settings: &'a Settings,
     outputs: OutputTimestamps,
 }
@@ -378,6 +388,7 @@ impl AppData {
             verbose: self.verbose,
             platform: &self.platform,
             version: &self.version,
+            known_analytics_events: all_events(),
             settings: &self.settings,
             outputs,
         };

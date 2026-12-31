@@ -5,7 +5,7 @@ import { TimeChart } from "../components/time-chart";
 import { useStats } from "../hooks";
 import { formatNumber, formatShare } from "../utils";
 import { groupPlatforms, PlatformsPanel } from "./platforms";
-import { SOURCE_KEYS } from "./shared";
+import { APP_SOURCE_KEYS } from "./shared";
 
 export const ExploreAppStartedPage = () => (
   <Page title="App launches" actions={<RangePicker />}>
@@ -45,7 +45,7 @@ export const ExploreAppStartedPage = () => (
             />
           </StatTiles>
           <Panel title="over time">
-            <TimeChart series={overTime} keys={SOURCE_KEYS} />
+            <TimeChart series={overTime} keys={APP_SOURCE_KEYS} />
           </Panel>
           <Grid>
             <PlatformsPanel projects={projects} platforms={platforms} />

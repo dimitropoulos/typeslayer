@@ -5,6 +5,8 @@
 export const COLORS = {
   GUI: "#c98500",
   MCP: "#9085e9",
+  CLI: "#199e70",
+  CI: "#3987e5",
   success: "#4fae66",
   fail: "#b02e2e",
 } as const;
