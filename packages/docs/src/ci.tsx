@@ -3,7 +3,7 @@ import { Code, InlineCode } from "@typeslayer/common";
 import type { Doc } from "./doc";
 import { GitHubComment } from "./github-comment";
 import { Definition, Section, Text } from "./layout";
-import { DocLink } from "./platform";
+import { DocLink, ExternalLink } from "./platform";
 
 export const CiIntroduction = () => (
   <Typography>
@@ -16,7 +16,11 @@ export const CiIntroduction = () => (
   </Typography>
 );
 
-const workflow = `name: Types
+/** Where somebody picks the repositories for it */
+export const GITHUB_APP =
+  "https://github.com/apps/typeslayer/installations/new";
+
+const createWorkflow = (permissions: string, step: string) => `name: Types
 
 on:
   pull_request:
@@ -24,8 +28,7 @@ on:
     branches: [main] # what the pull requests are compared with
 
 permissions:
-  contents: read
-  pull-requests: write # to comment, or to give it a thumbs-up
+  contents: read${permissions}
 
 jobs:
   types:
@@ -36,15 +39,29 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - uses: dimitropoulos/typeslayer@v0`;
+      - uses: dimitropoulos/typeslayer@v0${step}`;
+
+const appWorkflow = createWorkflow(
+  "",
+  `
+        with:
+          app: true`,
+);
+
+const ownWorkflow = createWorkflow(
+  `
+  pull-requests: write # to comment, or to give it a thumbs-up`,
+  "",
+);
 
 const workflowOptions = `      - uses: dimitropoulos/typeslayer@v0
         with:
+          app: true
           # several projects, in a monorepo
           projects: packages/api packages/web
           # comment with the numbers too if everything is fine
           comment: always
-          # only comment, and never fail
+          # only advice, it never fails
           fail: false`;
 
 const thresholds = `[check]
@@ -95,27 +112,77 @@ const Thresholds = () => (
 export const CiGitHub = () => (
   <Stack sx={{ gap: 2 }}>
     <Typography>
-      add this workflow, and install your dependencies the way you always do:
+      there's an app for that. it gives a pull request a 👍 if everything is
+      within <DocLink id="ci#thresholds">your thresholds</DocLink>. if something
+      isn't, then its check fails and it comments: what's wrong, where it is,
+      how to fix it, and a prompt that you can give to your agent. once it's
+      fixed, the comment goes away.
     </Typography>
-    <Code lang="yaml" title=".github/workflows/types.yml" value={workflow} />
-    <Typography>
-      if everything is within{" "}
-      <DocLink id="ci#thresholds">your thresholds</DocLink>, then the pull
-      request gets a 👍 and that's it. if something isn't, then the 👍 goes away
-      and there's a comment: what's wrong, where it is, how to fix it, and a
-      prompt that you can give to your agent. once it's fixed, the comment goes
-      away too.
-    </Typography>
+    <Section title="1. install the app" id="install">
+      <Typography>
+        <ExternalLink href={GITHUB_APP}>
+          pick the repositories that it's for
+        </ExternalLink>
+        . it's free.
+      </Typography>
+    </Section>
+    <Section title="2. add the workflow" id="workflow">
+      <Typography>
+        your own CI does the work, so install your dependencies the way you
+        always do:
+      </Typography>
+      <Code
+        lang="yaml"
+        title=".github/workflows/types.yml"
+        value={appWorkflow}
+      />
+      <Typography>
+        and that's it. the first pull request has nothing to compare with. that
+        starts once the workflow has run on the main branch. to make sure that
+        nobody merges something that isn't fine, make{" "}
+        <InlineCode>TypeSlayer</InlineCode> a required check.
+      </Typography>
+    </Section>
     <GitHubComment />
-    <Section title="more options">
+    <Section title="more options" id="options">
       <Code lang="yaml" value={workflowOptions} />
     </Section>
-    <Typography>
-      the first pull request has nothing to compare with. that starts once the
-      workflow has run on the main branch. a pull request from a fork gets no
-      comment and no 👍, because GitHub doesn't allow that, but the same report
-      is in the summary of the job.
-    </Typography>
+    <Section title="what the app can see" id="permissions">
+      <Typography>
+        not your code. GitHub only lets it read what your workflows made, and
+        write checks and comments. the workflow gives it the report that you see
+        in the comment, with paths, line numbers and how much work the compiler
+        had. the app puts that on the pull request, and doesn't keep it. nothing
+        in your workflow needs permission to write anything.
+      </Typography>
+      <Typography>
+        it also works for pull requests from forks. a workflow can't comment on
+        those by itself.
+      </Typography>
+    </Section>
+    <Section title="roll your own" id="roll-your-own">
+      <Typography>
+        you don't need the app. the action can do the same with the token of the
+        job. that's for you if you're on GitHub Enterprise Server, if your
+        company doesn't allow apps from somebody else, or if you'd just rather
+        not have another one:
+      </Typography>
+      <Code
+        lang="yaml"
+        title=".github/workflows/types.yml"
+        value={ownWorkflow}
+      />
+      <Typography>
+        then the step itself fails if something is wrong. a pull request from a
+        fork gets no comment and no 👍, because GitHub doesn't allow that, but
+        the same report is in the summary of the job.
+      </Typography>
+      <Typography>
+        and if you want to do all of it yourself,{" "}
+        <DocLink id="ci-package-json">it's only a command</DocLink>, with a
+        report in Markdown or JSON.
+      </Typography>
+    </Section>
   </Stack>
 );
 
@@ -261,7 +328,8 @@ export const ci: Doc = {
     <Text>
       <CiIntroduction />
       <Definition term={<DocLink id="ci-github">on GitHub</DocLink>}>
-        an action that gives a 👍, or comments with what to fix
+        an app that gives a 👍, or comments with what to fix. or roll your own,
+        without it
       </Definition>
       <Definition term={<DocLink id="ci-gitlab">on GitLab</DocLink>}>
         a template that does the same for merge requests
@@ -294,7 +362,7 @@ export const ciGitHub: Doc = {
   title: "how do I use it on GitHub?",
   name: "GitHub",
   summary:
-    "a GitHub action that gives a thumbs-up if the types are fine, and comments with what's wrong and how to fix it if they aren't.",
+    "a GitHub app that gives a thumbs-up if the types are fine, and comments with what's wrong and how to fix it if they aren't. or roll your own.",
   body: <CiGitHub />,
 };
 

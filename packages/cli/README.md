@@ -67,6 +67,8 @@ The exit code is 0 if everything is fine, 1 if there's something wrong with the 
 
 ### On GitHub
 
+There's [an app](https://github.com/apps/typeslayer/installations/new) that gives a pull request a 👍, or comments with what's wrong, also if it's from a fork. Install it, and add this workflow:
+
 ```yaml
 name: Types
 
@@ -77,7 +79,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write # to comment, or to give it a thumbs-up
 
 jobs:
   types:
@@ -89,9 +90,15 @@ jobs:
           node-version: 24
       - run: npm ci
       - uses: dimitropoulos/typeslayer@v0
+        with:
+          app: true
 ```
 
-If everything is within the thresholds, then the pull request gets a 👍 and that's it. If something isn't, then the 👍 goes away, and there's a comment that says what's wrong, where it is, and how to fix it, with a prompt for an agent. Once it's fixed, the comment goes away again. The limits are next to the code too, and all of the numbers are in the summary of the job. [action.yml](https://github.com/dimitropoulos/typeslayer/blob/main/action.yml) has all of the options. It keeps what it finds on the main branch in the cache of GitHub Actions, so the first pull request has nothing to compare with. One from a fork can't get a comment or a 👍, because GitHub doesn't allow that, but the same report is in the summary of the job.
+If everything is within the thresholds, then the pull request gets a 👍 and that's it. If something isn't, then the 👍 goes away, and there's a comment that says what's wrong, where it is, and how to fix it, with a prompt for an agent. Once it's fixed, the comment goes away again. The limits are next to the code too, and all of the numbers are in the summary of the job. [action.yml](https://github.com/dimitropoulos/typeslayer/blob/main/action.yml) has all of the options. It keeps what it finds on the main branch in the cache of GitHub Actions, so the first pull request has nothing to compare with.
+
+The app can't read your code. It only gets the report that your workflow made, and doesn't keep it.
+
+If you'd rather not use an app, or you can't, then leave out `app: true` and give the workflow the permission `pull-requests: write`. The action does the same with that, and the step fails if something is wrong. Only one from a fork can't get a comment or a 👍 then, because GitHub doesn't allow that, but the same report is in the summary of the job.
 
 ### On GitLab
 

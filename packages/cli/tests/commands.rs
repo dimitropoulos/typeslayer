@@ -317,6 +317,22 @@ fn check_can_only_fail_for_what_is_new() {
         report.starts_with("### 🟡 the compiler gave up twice"),
         "{report}"
     );
+
+    // what the GitHub App gets
+    let arguments = [&only_new[..], &["--github-app", "app.json"]].concat();
+    project.fails(1, &arguments);
+    let app = std::fs::read_to_string(project.root().join("app.json")).unwrap();
+    let app: Value = serde_json::from_str(&app).unwrap();
+    assert_eq!(app["format"], 1);
+    assert_eq!(app["ok"], false);
+    assert_eq!(app["fine"], false);
+    assert_eq!(app["comment"], "problems");
+    assert_eq!(app["annotations"].as_array().unwrap().len(), 1);
+    assert_eq!(app["annotations"][0]["path"], "src/another.ts");
+    let title = app["title"].as_str().unwrap();
+    let report = app["report"].as_str().unwrap();
+    assert!(report.starts_with(&format!("### {title}")), "{report}");
+
     let error = project.fails(2, &["check", "--only-new"]);
     assert!(error.contains("--baseline"), "{error}");
 }

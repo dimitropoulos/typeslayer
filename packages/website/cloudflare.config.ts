@@ -1,6 +1,13 @@
 import { bindings, defineConfig } from "cf/config";
 import * as entrypoint from "./worker/index.ts" with { type: "cf-worker" };
 
+/** The previews use the same ones, so that a pull request can try out the GitHub App */
+const secret = (secretName: string) =>
+  bindings.secretsStoreSecret({
+    storeId: "bcd97117409846f792a2c8b5f317cc71",
+    secretName,
+  });
+
 export default defineConfig(({ isPreview, mode }) => ({
   accountId: "e1e688c40fb67f44eda57c81b1eeea5e",
   worker: {
@@ -60,6 +67,8 @@ export default defineConfig(({ isPreview, mode }) => ({
           ? "1f8efb32368f4ba784a94a0005984c46"
           : "d51f01aef41243aab1a7d982fe1fa194",
       }),
+      GITHUB_APP_KEY: secret("TYPESLAYER_GITHUB_APP_KEY"),
+      GITHUB_WEBHOOK_SECRET: secret("TYPESLAYER_GITHUB_WEBHOOK_SECRET"),
       LIMIT: bindings.rateLimit({
         namespace: isPreview ? "4768" : "4766",
         simple: { limit: 5, period: 60 },

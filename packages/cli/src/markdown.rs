@@ -155,7 +155,7 @@ impl Report<'_> {
                 .any(|(_, comparison)| comparison.exceeds())
     }
 
-    fn title(&self) -> String {
+    pub fn title(&self) -> String {
         let hits = self.all_shown();
         let is_expensive = self
             .projects

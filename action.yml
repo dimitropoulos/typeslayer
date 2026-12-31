@@ -27,6 +27,9 @@ inputs:
   baseline:
     description: A file that `typeslayer-cli check --save` made. By default it's what this action saved when it last ran on the branch that the pull request is for
     default: ""
+  app:
+    description: "`true` if the repository has the TypeSlayer GitHub App. Then the app adds a check, comments and gives the thumbs-up, also for forks, and this step doesn't need any permissions"
+    default: "false"
   comment:
     description: "`problems` gives the pull request a thumbs-up if everything is fine, and comments if it isn't. `always` comments with the numbers too if everything is fine. `never` does neither"
     default: problems
@@ -71,6 +74,8 @@ runs:
           echo "saved=~/$directory/baseline.json"
           echo "results=$HOME/$directory/results.json"
           echo "report=$HOME/$directory/report.md"
+          # the app looks for this name
+          echo "for-app=$HOME/$directory/typeslayer-$name.json"
         } >> "$GITHUB_OUTPUT"
         # it could be from an earlier job, if this isn't one of GitHub's own runners
         rm -f ~/"$directory"/*
@@ -116,6 +121,9 @@ runs:
         ONLY_NEW: ${{ inputs.only-new }}
         MAX_INCREASE: ${{ inputs.max-increase }}
         COMMENT: ${{ inputs.comment }}
+        FAIL: ${{ inputs.fail }}
+        FOR_APP: ${{ inputs.app == 'true' && steps.setup.outputs.for-app || '' }}
+        TYPESLAYER_GITHUB_APP: ${{ inputs.app == 'true' && 'true' || '' }}
       run: |
         set -f # `*` in an input isn't about files
         arguments=(--save "$RESULTS" --markdown "$REPORT" --annotate)
@@ -124,7 +132,12 @@ runs:
         for max in $MAX_INCREASE; do arguments+=(--max-increase "$max"); done
         if [ "$STRICT" = true ]; then arguments+=(--strict); fi
         if [ -n "$ONLY_NEW" ]; then arguments+=("--only-new=$ONLY_NEW"); fi
-        if [ "$COMMENT" != never ]; then arguments+=("--comment=$COMMENT"); fi
+        if [ -n "$FOR_APP" ]; then
+          arguments+=(--github-app "$FOR_APP" --app-comment "$COMMENT")
+          if [ "$FAIL" = false ]; then arguments+=(--advisory); fi
+        elif [ "$COMMENT" != never ]; then
+          arguments+=("--comment=$COMMENT")
+        fi
 
         code=0
         "$CLI" check "${arguments[@]}" -- $PROJECTS || code=$?
@@ -132,6 +145,15 @@ runs:
         if [ -f "$RESULTS" ]; then cp "$RESULTS" "${SAVED/#\~/$HOME}"; fi
         echo "ok=$([ $code = 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
         echo "code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Give it to the app
+      if: inputs.app == 'true' && steps.check.outputs.code != '2'
+      uses: actions/upload-artifact@v7
+      with:
+        path: ${{ steps.setup.outputs.for-app }}
+        archive: false # its name is the one of the file then
+        overwrite: true # if the job runs again
+        retention-days: 7
 
     # also if it failed, because then the next pull request isn't worse than this
     - name: Save it, to compare with later
@@ -145,6 +167,7 @@ runs:
       shell: bash
       env:
         CODE: ${{ steps.check.outputs.code }}
-        FAIL: ${{ inputs.fail }}
+        # with the app, its check is the one that fails
+        FAIL: ${{ inputs.app != 'true' && inputs.fail }}
       # 2 is that it couldn't be checked, so nobody knows if something is wrong
       run: if [ "$CODE" = 1 ] && [ "$FAIL" = false ]; then exit 0; else exit "$CODE"; fi

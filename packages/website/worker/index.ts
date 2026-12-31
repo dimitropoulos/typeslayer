@@ -1,5 +1,6 @@
 import { answer, receive, Refusal } from "@typeslayer/feedback/receive";
 import type { Env } from "./env";
+import { receiveWebhook } from "./github/webhook";
 import { recordView } from "./visits";
 
 const HOST = "typeslayer.dev";
@@ -16,10 +17,13 @@ const receiveFeedback = (request: Request, env: Env) =>
     return receive(request, env);
   });
 
-const respond = async (request: Request, env: Env) => {
+const respond = async (request: Request, env: Env, ctx: ExecutionContext) => {
   const url = new URL(request.url);
   if (url.pathname === "/feedback" && request.method === "POST") {
     return receiveFeedback(request, env);
+  }
+  if (url.pathname === "/github/webhook" && request.method === "POST") {
+    return receiveWebhook(request, env, ctx);
   }
   // so that search engines only know one address
   if (url.host === `www.${HOST}`) {
@@ -39,7 +43,7 @@ const respond = async (request: Request, env: Env) => {
 export default {
   async fetch(request, env, ctx) {
     const start = Date.now();
-    const response = await respond(request, env);
+    const response = await respond(request, env, ctx);
     // Nobody has to wait for this, and the website works without it
     ctx.waitUntil(
       recordView(request, response, Date.now() - start, env).catch(error =>

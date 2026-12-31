@@ -87,8 +87,7 @@ jobs:
   types:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      pull-requests: write # to comment, or to give it a thumbs-up
+      contents: read # the TypeSlayer app does the rest
     env:
       PROJECTS: packages/admin packages/typeslayer packages/validate packages/website
 
@@ -146,5 +145,6 @@ jobs:
       - name: Check the types
         uses: ./
         with:
+          app: true
           projects: ${{ env.PROJECTS }}
           baseline: ${{ github.event_name == 'pull_request' && format('{0}/before.json', runner.temp) || '' }}

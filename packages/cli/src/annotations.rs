@@ -5,6 +5,7 @@ use crate::{
     compare::Comparison,
     results::{Checked, Hit, kind_of},
 };
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::{collections::HashMap, fmt::Write, path::Path};
 use typeslayer_core::mcp::report::explain_limit;
@@ -44,7 +45,52 @@ fn too_expensive(comparison: &Comparison) -> Vec<String> {
     increased.chain(too_much).collect()
 }
 
-/// What GitHub looks for in the output of a step. `directory` is where the working directory is in the repository.
+/// Something to show next to the code
+#[derive(Serialize)]
+pub struct Annotation {
+    /// From the root of the repository
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub character: Option<usize>,
+    pub title: String,
+    pub message: String,
+}
+
+/// Everything that fails. `directory` is where the working directory is in the repository.
+pub fn of(projects: &[(Checked, Comparison)], directory: &Path) -> Vec<Annotation> {
+    let mut all = Vec::new();
+    for (checked, comparison) in projects {
+        all.extend(checked.failures().map(|hit| {
+            Annotation {
+                path: hit
+                    .path
+                    .as_deref()
+                    .map(|path| in_repository(directory, path)),
+                line: hit.likely_line(),
+                character: hit.character,
+                title: format!("TypeSlayer: {}", hit.limit),
+                message: explain(hit),
+            }
+        }));
+        all.extend(
+            too_expensive(comparison)
+                .into_iter()
+                .map(|message| Annotation {
+                    path: None,
+                    line: None,
+                    character: None,
+                    title: "TypeSlayer".to_string(),
+                    message,
+                }),
+        );
+    }
+    all
+}
+
+/// What GitHub looks for in the output of a step
 pub fn for_github(projects: &[(Checked, Comparison)], directory: &Path) -> String {
     // like @actions/core does it
     let escape = |text: &str| {
@@ -54,25 +100,19 @@ pub fn for_github(projects: &[(Checked, Comparison)], directory: &Path) -> Strin
     };
     let escape_property = |text: &str| escape(text).replace(':', "%3A").replace(',', "%2C");
     let mut out = String::new();
-    for (checked, comparison) in projects {
-        for hit in checked.failures() {
-            out.push_str("::error ");
-            if let Some(path) = &hit.path {
-                let path = in_repository(directory, path);
-                let _ = write!(out, "file={},", escape_property(&path));
-                if let Some(line) = hit.likely_line() {
-                    let _ = write!(out, "line={line},");
-                }
-                if let Some(character) = hit.character {
-                    let _ = write!(out, "col={character},");
-                }
+    for annotation in of(projects, directory) {
+        out.push_str("::error ");
+        if let Some(path) = &annotation.path {
+            let _ = write!(out, "file={},", escape_property(path));
+            if let Some(line) = annotation.line {
+                let _ = write!(out, "line={line},");
             }
-            let title = escape_property(&format!("TypeSlayer: {}", hit.limit));
-            let _ = writeln!(out, "title={title}::{}", escape(&explain(hit)));
+            if let Some(character) = annotation.character {
+                let _ = write!(out, "col={character},");
+            }
         }
-        for message in too_expensive(comparison) {
-            let _ = writeln!(out, "::error title=TypeSlayer::{}", escape(&message));
-        }
+        let title = escape_property(&annotation.title);
+        let _ = writeln!(out, "title={title}::{}", escape(&annotation.message));
     }
     out
 }

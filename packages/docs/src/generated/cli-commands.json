@@ -136,6 +136,12 @@
         "isOption": true,
         "name": "--code-quality <FILE>",
         "values": []
+      },
+      {
+        "description": "Write everything that the TypeSlayer GitHub App needs in this file. `action.yml` uploads it, and the app does the rest",
+        "isOption": true,
+        "name": "--github-app <FILE>",
+        "values": []
       }
     ],
     "description": "Fail if the compiler gave up on something, also if nobody sees that. Made for CI\n\nThe compiler has limits on how deep and how large types can be. When it hits one, it stops and assumes something. A `@ts-expect-error` can hide that, and for some limits there isn't an error at all.\n\nIt can also compare with an earlier time, fail if type checking became a lot more work, and comment on a pull request.\n\nThe exit code is 1 if a limit was hit or something increased too much, and 2 if the project couldn't be checked. Type errors don't matter for it.",

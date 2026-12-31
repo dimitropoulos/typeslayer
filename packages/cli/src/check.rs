@@ -1,5 +1,5 @@
 use crate::{
-    annotations,
+    annotations::{self, Annotation},
     ci::{Links, repository_root},
     comment::{Conversation, Outcome},
     compare::{Comparison, Max, MaxIncrease, compare},
@@ -9,6 +9,7 @@ use crate::{
     thresholds::{Configuration, Thresholds},
 };
 use clap::{Args, ValueEnum, builder::PossibleValuesParser};
+use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     fmt::Write,
@@ -99,6 +100,47 @@ pub struct CheckArguments {
     /// Write a Code Quality report in this file, which GitLab shows in the merge request
     #[arg(long, value_name = "FILE", help_heading = "Report")]
     code_quality: Option<PathBuf>,
+    /// Write everything that the TypeSlayer GitHub App needs in this file. `action.yml` uploads it, and the app does the rest
+    #[arg(
+        long,
+        value_name = "FILE",
+        conflicts_with = "comment",
+        help_heading = "Report"
+    )]
+    github_app: Option<PathBuf>,
+    /// The check of the app doesn't fail
+    #[arg(long, hide = true, requires = "github_app")]
+    advisory: bool,
+    /// When the app comments
+    #[arg(long, hide = true, requires = "github_app", value_name = "WHEN")]
+    app_comment: Option<AppComment>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum AppComment {
+    Problems,
+    Always,
+    Never,
+}
+
+/// The website's Worker reads this, see `packages/website/worker/github/report.ts`. It has to understand the ones of older
+/// versions as well.
+#[derive(Serialize)]
+struct ForApp<'a> {
+    format: u32,
+    /// The projects, if somebody said which ones
+    projects: &'a [String],
+    /// Whether nothing fails
+    ok: bool,
+    /// Whether there's nothing that somebody has to look at
+    fine: bool,
+    /// Whether it's only advice
+    advisory: bool,
+    comment: AppComment,
+    title: String,
+    report: &'a str,
+    annotations: Vec<Annotation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -473,7 +515,7 @@ pub async fn run(arguments: CheckArguments) -> Result<(ExitCode, CliCheck), Stri
         .working_directory
         .strip_prefix(&root)
         .unwrap_or(Path::new(""));
-    if arguments.markdown.is_some() || conversation.is_some() {
+    if arguments.markdown.is_some() || arguments.github_app.is_some() || conversation.is_some() {
         let report = Report {
             projects: &projects,
             has_baseline: baseline.is_some(),
@@ -483,6 +525,21 @@ pub async fn run(arguments: CheckArguments) -> Result<(ExitCode, CliCheck), Stri
         let text = report.write();
         if let Some(path) = &arguments.markdown {
             write_file(path, &text)?;
+        }
+        if let Some(path) = &arguments.github_app {
+            let for_app = ForApp {
+                format: 1,
+                projects: &arguments.projects,
+                ok: !fails,
+                fine: report.is_fine(),
+                advisory: arguments.advisory,
+                comment: arguments.app_comment.unwrap_or(AppComment::Problems),
+                title: report.title(),
+                report: &text,
+                annotations: annotations::of(&projects, directory),
+            };
+            let json = serde_json::to_string(&for_app).map_err(|e| e.to_string())?;
+            write_file(path, &json)?;
         }
         if let Some(conversation) = conversation {
             // so that several of these can be about the same pull request

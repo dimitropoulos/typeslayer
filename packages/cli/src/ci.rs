@@ -18,6 +18,8 @@ pub fn provider() -> Option<&'static str> {
 
 fn provider_from(variable: impl Fn(&str) -> Option<String>) -> Option<&'static str> {
     [
+        // from `action.yml`, if it's for the app
+        ("TYPESLAYER_GITHUB_APP", "GitHub App"),
         ("GITHUB_ACTIONS", "GitHub Actions"),
         ("GITLAB_CI", "GitLab CI"),
         ("CIRCLECI", "CircleCI"),
@@ -140,6 +142,10 @@ mod tests {
             provider_from(|name| names.contains(&name).then(|| "true".to_string()))
         };
         assert_eq!(of(&["CI", "GITHUB_ACTIONS"]), Some("GitHub Actions"));
+        assert_eq!(
+            of(&["CI", "GITHUB_ACTIONS", "TYPESLAYER_GITHUB_APP"]),
+            Some("GitHub App")
+        );
         assert_eq!(of(&["CI"]), Some("another one"));
         assert_eq!(of(&[]), None);
     }

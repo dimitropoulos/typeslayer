@@ -332,12 +332,19 @@ export type Routes = Paths<"home">;`}
       </Box>
       <Columns>
         <Stack sx={{ gap: 2, minWidth: 0 }}>
-          <Subheading>one step in your workflow</Subheading>
+          <Subheading>an app and one step in your workflow</Subheading>
           <Code
             lang="yaml"
             title=".github/workflows/types.yml"
-            value="- uses: dimitropoulos/typeslayer@v0"
+            value={`- uses: dimitropoulos/typeslayer@v0
+  with:
+    app: true`}
           />
+          <Typography>
+            the app can't read your code, it only gets the report. or{" "}
+            <Link href="/docs/ci-github#roll-your-own">roll your own</Link>,
+            without it.
+          </Typography>
           <Typography>
             up to 10% more is fine, unless you say something else:
           </Typography>
