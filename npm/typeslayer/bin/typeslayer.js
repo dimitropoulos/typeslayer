@@ -131,10 +131,10 @@ const main = async () => {
     binary = findBinary();
     if (!binary) {
       console.error(
-        "\n❌ Failed to download the platform binary. Please check the release assets or your network.",
+        "\n❌ Failed to download the platform binary. Please check your network, and then run `npx typeslayer@latest` again.",
       );
       console.error(
-        "You can manually download from: https://github.com/dimitropoulos/typeslayer/releases",
+        "If npm doesn't work for you, there's a backup: https://github.com/dimitropoulos/typeslayer/releases",
       );
       await reportLaunchFailure({ stage: "install", output, started, version });
       return 1;

@@ -14,7 +14,9 @@ run:
 npx typeslayer
 ```
 
-in the root package you want to inspect (i.e. colocated to your package.json). It needs to have TypeScript 7.1 or later. The tool will:
+in the root package you want to inspect (i.e. colocated to your package.json). It needs to have TypeScript 7.1 or later. there's nothing to install: `npx` gets you the newest version every time.
+
+The tool will:
 
 1. start a local web UI,
 2. run TypeScript tooling to produce traces and CPU profiles

@@ -122,7 +122,7 @@ const getBinaryInfo = () => {
   } catch (error) {
     console.error("❌ Failed to download binary:", error.message);
     console.error(
-      "You can manually download the binary from: https://github.com/dimitropoulos/typeslayer/releases",
+      "If npm doesn't work for you, there's a backup: https://github.com/dimitropoulos/typeslayer/releases",
     );
     // Don't fail the install, just warn
     process.exit(0);

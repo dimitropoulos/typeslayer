@@ -257,7 +257,7 @@ fn find_app() -> Result<tokio::process::Command, String> {
                 .find(|path| path.is_file())
         });
     program.map(tokio::process::Command::new).ok_or_else(|| {
-        "The TypeSlayer app isn't installed. Get it with `npm install --global typeslayer`, or say where it is with the environment variable TYPESLAYER_APP.".to_string()
+        "This needs the TypeSlayer app too. To get both, run `npx -p typeslayer -p @typeslayer/cli typeslayer-cli open`, or say where the app is with the environment variable TYPESLAYER_APP.".to_string()
     })
 }
 

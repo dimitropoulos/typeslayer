@@ -262,6 +262,17 @@ jobs:
           name: "TypeSlayer ${{ steps.taginfo.outputs.version }}"
           draft: false
           prerelease: false
+          # this is where people look for something to download, and that's not the way to get it
+          body: |
+            run this next to your `package.json`. it always gets you the newest version, and there's nothing to install:
+
+            ```bash
+            npx typeslayer
+            ```
+
+            or, for your agent: `claude mcp add typeslayer -- npx -y typeslayer mcp`, and for the command line: `npx @typeslayer/cli`.
+
+            the files below are only a backup, for when you can't use npm. they don't update themselves.
           files: |
             npm/linux-x64/typeslayer-${{ steps.taginfo.outputs.version }}-linux-x64
             npm/darwin-arm64/typeslayer-${{ steps.taginfo.outputs.version }}.darwin-arm64

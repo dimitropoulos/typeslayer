@@ -139,6 +139,13 @@ export const start: Doc = {
         your project. it needs TypeScript 7.1 or later in there, and it runs on
         Linux (x64), macOS (Apple Silicon) and Windows (x64).
       </Typography>
+      <Typography>
+        there's nothing to install either: <InlineCode>npx</InlineCode> gets you
+        the newest version every time. but if you did install it with npm once,
+        then <InlineCode>npx</InlineCode> keeps using that old one. to get rid
+        of it, run <InlineCode>npm uninstall --global typeslayer</InlineCode>,
+        or without <InlineCode>--global</InlineCode> if it's in your project.
+      </Typography>
       <Section title="what happens then">
         <Typography>
           press the button in <AppLink to="/start">Start</AppLink>. TypeSlayer
