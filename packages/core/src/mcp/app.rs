@@ -133,7 +133,10 @@ mod tests {
     #[test]
     fn opens_pages_that_exist() {
         let routes = concat!(env!("CARGO_MANIFEST_DIR"), "/../typeslayer/src/routes.tsx");
-        let routes = std::fs::read_to_string(routes).unwrap();
+        // Git gives it other line endings on Windows
+        let routes = std::fs::read_to_string(routes)
+            .unwrap()
+            .replace("\r\n", "\n");
         for page in [
             Page::TypeGraph,
             Page::Treemap,
