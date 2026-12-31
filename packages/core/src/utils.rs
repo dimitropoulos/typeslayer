@@ -220,4 +220,42 @@ pub mod tests {
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
+
+    #[cfg(test)]
+    mod project {
+        use super::{super::*, TempDir};
+
+        #[test]
+        fn a_package_json_stands_for_its_directory() {
+            let dir = TempDir::new();
+            let package = dir.path().join(PACKAGE_JSON_FILENAME);
+            let missing = package.to_string_lossy().to_string();
+            assert!(validate_project_root_path(&missing).is_err());
+
+            std::fs::write(&package, "{}").unwrap();
+            assert_eq!(validate_project_root_path(&missing).unwrap(), dir.path());
+            let directory = dir.path().to_string_lossy();
+            assert_eq!(validate_project_root_path(&directory).unwrap(), dir.path());
+
+            let other = dir.path().join("index.ts");
+            std::fs::write(&other, "").unwrap();
+            assert!(validate_project_root_path(&other.to_string_lossy()).is_err());
+        }
+
+        #[tokio::test]
+        async fn the_window_has_the_name_of_the_package() {
+            let dir = TempDir::new();
+            let title = || compute_window_title(dir.path().to_path_buf());
+            assert_eq!(title().await, "TypeSlayer");
+            let package = dir.path().join(PACKAGE_JSON_FILENAME);
+            for (text, expected) in [
+                (r#"{ "name": "@a/b" }"#, "TypeSlayer | @a/b"),
+                (r#"{ "name": "" }"#, "TypeSlayer"),
+                ("not json", "TypeSlayer"),
+            ] {
+                std::fs::write(&package, text).unwrap();
+                assert_eq!(title().await, expected);
+            }
+        }
+    }
 }

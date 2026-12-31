@@ -3,7 +3,7 @@ use crate::{
     app_data::AppData,
     process_controller::ProcessController,
     type_graph::{LinkKind, LinkKindData, NodeStatKind, NodeStatKindData},
-    utils::compute_window_title,
+    utils::{compute_window_title, validate_project_root_path},
     validate::{trace_json::TraceEvent, utils::TypeId},
 };
 use indexmap::IndexMap;
@@ -38,11 +38,13 @@ pub async fn set_project_root(
     project_root: String,
 ) -> Result<(), String> {
     let mut app_data = state.lock().await;
-    let path_buf = PathBuf::from(project_root.clone());
-    let window_title = compute_window_title(path_buf.clone()).await;
-    set_window_title(&app, window_title).await?;
-    app_data.set_project_root(path_buf).await?;
-    Ok(())
+    app_data
+        .set_project_root(validate_project_root_path(&project_root)?)
+        .await?;
+    // somebody can edit it, and an old project in there would come back with that
+    app_data.update_typeslayer_config_toml().await;
+    let window_title = compute_window_title(app_data.project_root.clone()).await;
+    set_window_title(&app, window_title).await
 }
 
 #[tauri::command]
