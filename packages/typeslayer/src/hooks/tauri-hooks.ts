@@ -791,7 +791,7 @@ export const useGetCpuProfilePreview = () => {
 
 export interface SourceFile {
   path: string;
-  /** null for the project's own code */
+  /** null if it isn't from one */
   package: string | null;
   isStandardLibrary: boolean;
   /** null if the file isn't on this computer */

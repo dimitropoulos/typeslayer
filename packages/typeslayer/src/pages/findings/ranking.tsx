@@ -1,14 +1,5 @@
 import OpenInNew from "@mui/icons-material/OpenInNew";
-import {
-  Box,
-  Checkbox,
-  FormControlLabel,
-  InputBase,
-  Stack,
-  Tab,
-  Tabs,
-  Typography,
-} from "@mui/material";
+import { Box, InputBase, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { CellText, codeStyles, Bar, metal } from "@typeslayer/common";
 import type { TypeId } from "@typeslayer/validate";
 import { type KeyboardEvent, type ReactNode, useMemo, useState } from "react";
@@ -39,9 +30,6 @@ export interface RankedType {
   value: number;
   path: string | undefined;
 }
-
-const isOwnCode = (path: string | undefined) =>
-  path !== undefined && !/[\\/]node_modules[\\/]/.test(path);
 
 const words = ["", "one", "two", "three", "four", "five", "six", "seven"];
 
@@ -144,7 +132,6 @@ export const Ranking = ({
   getList?: (item: RankedType) => { title: string; ids: TypeId[] } | undefined;
 }) => {
   const [filter, setFilter] = useState("");
-  const [isOnlyOwn, setIsOnlyOwn] = useState(false);
   const [selectedId, setSelectedId] = useState<TypeId | null>(null);
   const friendlyPackageName = useFriendlyPackageName();
   const { data: names } = useTypeDescriptions(items.map(({ id }) => id));
@@ -156,11 +143,10 @@ export const Ranking = ({
     .map((item, index) => ({ ...item, index }))
     .filter(
       ({ id, path }) =>
-        (!isOnlyOwn || isOwnCode(path)) &&
-        (query === "" ||
-          String(id).includes(query) ||
-          names?.[id]?.toLowerCase().includes(query) ||
-          path?.toLowerCase().includes(query)),
+        query === "" ||
+        String(id).includes(query) ||
+        names?.[id]?.toLowerCase().includes(query) ||
+        path?.toLowerCase().includes(query),
     );
   const selected = shown.find(({ id }) => id === selectedId) ?? shown[0];
   const list = selected && getList?.(selected);
@@ -229,16 +215,6 @@ export const Ranking = ({
               backgroundColor: metal[0],
               "&.Mui-focused": { borderColor: "secondary.main" },
             }}
-          />
-          <FormControlLabel
-            control={
-              <Checkbox
-                size="small"
-                checked={isOnlyOwn}
-                onChange={event => setIsOnlyOwn(event.target.checked)}
-              />
-            }
-            label="only my own code"
           />
           <Typography variant="body2" color="textSecondary" sx={{ ml: "auto" }}>
             {total !== undefined && total > items.length ? (
@@ -360,8 +336,7 @@ export const Ranking = ({
         </Box>
         {shown.length === 0 && (
           <Typography color="textSecondary">
-            none of the {items.length.toLocaleString()} largest are like that
-            {isOnlyOwn && ". TypeScript doesn't know the file of every type"}.
+            none of the {items.length.toLocaleString()} largest are like that .
           </Typography>
         )}
       </Stack>

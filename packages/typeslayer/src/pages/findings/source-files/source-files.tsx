@@ -72,7 +72,7 @@ const Note = ({
       return `the compiler only checked ${checked.length.toLocaleString()} of the ${count} files. it only reads the others, for example because of skipLibCheck.`;
     }
     default:
-      return "everything that the compiler had to read, with what your code imports.";
+      return "everything that the compiler had to read, with everything that gets imported.";
   }
 };
 
@@ -84,7 +84,7 @@ const Loaded = ({ stats }: { stats: SourceFilesStats }) => {
   const [query, setQuery] = useState("");
   // what somebody did to a group, because all of them open if there are only a few files
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(
-    new Map([["own", true]]),
+    new Map(),
   );
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
 
@@ -112,14 +112,9 @@ const Loaded = ({ stats }: { stats: SourceFilesStats }) => {
   );
   const fromOfPath = useMemo(() => {
     const from = new Map<string, string>();
-    for (const { name, files, folders } of groups) {
+    for (const { name, files } of groups) {
       for (const { path } of files) {
         from.set(path, name);
-      }
-      for (const folder of folders) {
-        for (const { path } of folder.files) {
-          from.set(path, `${name}, ${folder.name}`);
-        }
       }
     }
     return from;
@@ -165,22 +160,13 @@ const Loaded = ({ stats }: { stats: SourceFilesStats }) => {
     setScrollTo(null);
   }, [rows, scrollTo]);
 
-  const withValue = shown.filter(({ files }) => totalsOf(files)[measure] > 0);
-  const barGroups =
-    withValue.length === 1 && withValue[0].folders.length > 1
-      ? withValue[0].folders
-      : shown;
-
   const all = totalsOf(groups.flatMap(({ files }) => files));
-  const largest = groups
-    .map(({ name, kind, files }) => ({
+  const [first, second] = groups
+    .map(({ name, files }) => ({
       name,
-      kind,
       share: totalsOf(files)[measure] / Math.max(1, all[measure]),
     }))
     .sort((a, b) => b.share - a.share);
-  const own = largest.find(({ kind }) => kind === "own");
-  const other = largest.find(({ kind }) => kind !== "own");
 
   return (
     <Stack direction="row" sx={{ height: "100%" }}>
@@ -198,14 +184,13 @@ const Loaded = ({ stats }: { stats: SourceFilesStats }) => {
         }}
       >
         <Box sx={{ pt: 3 }}>
-          {" "}
           <CategoryHeader title="Source Files">
-            {own && (
+            {first.share > 0 && (
               <strong>
-                {formatShare(own.share)} of the {measures[measure]}{" "}
-                {measure === "checkTime" ? "is" : "are"} from your own code
-                {other && other.share > 0
-                  ? `, and ${formatShare(other.share)} from ${other.name}`
+                {formatShare(first.share)} of the {measures[measure]}{" "}
+                {measure === "checkTime" ? "is" : "are"} from {first.name}
+                {second && second.share > 0
+                  ? `, and ${formatShare(second.share)} from ${second.name}`
                   : ""}
                 .{" "}
               </strong>
@@ -285,15 +270,11 @@ const Loaded = ({ stats }: { stats: SourceFilesStats }) => {
         ) : (
           <>
             <ShareBar
-              groups={barGroups}
+              groups={shown}
               measure={measure}
               onPick={id => {
                 setIsGrouped(true);
-                setToggled(toggled =>
-                  new Map(toggled)
-                    .set(id, true)
-                    .set(id.startsWith("own/") ? "own" : id, true),
-                );
+                setToggled(toggled => new Map(toggled).set(id, true));
                 setScrollTo({ id });
               }}
             />

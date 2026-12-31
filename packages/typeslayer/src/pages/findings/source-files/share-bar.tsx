@@ -1,15 +1,9 @@
 import { Box } from "@mui/material";
-import { cold, metal } from "@typeslayer/common";
+import { metal } from "@typeslayer/common";
 import { type Group, type Measure, totalsOf } from "./groups";
 import { formatMeasure, formatShare } from "./format";
 
-const colors = {
-  own: { backgroundColor: "#DAD7D5", color: metal[0] },
-  library: { backgroundColor: cold, color: "#FFFFFF" },
-  package: { backgroundColor: metal[4], color: "#EDEBEA" },
-} as const;
-
-/** How much of everything each group is. The project's own code always comes first. */
+/** How much of everything each group is */
 export const ShareBar = ({
   groups,
   measure,
@@ -20,18 +14,13 @@ export const ShareBar = ({
   onPick: (id: string) => void;
 }) => {
   const parts = groups
-    .map(({ id, name, kind, files }) => ({
+    .map(({ id, name, files }) => ({
       id,
       name,
-      kind,
       value: totalsOf(files)[measure],
     }))
     .filter(({ value }) => value > 0)
-    .sort(
-      (a, b) =>
-        Number(b.kind === "own") - Number(a.kind === "own") ||
-        b.value - a.value,
-    );
+    .sort((a, b) => b.value - a.value);
   const total = parts.reduce((sum, { value }) => sum + value, 0);
 
   return total === 0 ? null : (
@@ -45,7 +34,7 @@ export const ShareBar = ({
         backgroundColor: metal[1],
       }}
     >
-      {parts.map(({ id, name, kind, value }) => {
+      {parts.map(({ id, name, value }) => {
         const share = value / total;
         const label = `${name}: ${formatMeasure(value, measure)}, ${formatShare(share)}`;
         return (
@@ -70,7 +59,7 @@ export const ShareBar = ({
               whiteSpace: "nowrap",
               lineHeight: 1.25,
               fontSize: "0.9rem",
-              ...colors[kind],
+              backgroundColor: metal[4],
               ...(share > 0.004 && {
                 borderRight: `2px solid ${metal[0]}`,
               }),

@@ -17,71 +17,51 @@ export interface FileEntry extends SourceFile {
   position: number;
 }
 
+/** A package, or a folder of the project. They're all equal, because they are for the compiler too. */
 export interface Group {
   id: string;
   name: string;
-  kind: "own" | "library" | "package";
   files: FileEntry[];
-  /** Only for the project's own code */
-  folders: Group[];
 }
-
-const OWN = "your code";
 
 const foldersOf = (files: FileEntry[]): Group[] => {
   const byPath = new Map(files.map(file => [file.path, file]));
-  const folders = groupByDirectory(
+  return groupByDirectory(
     // the slow ones are split up further, and the other ones by how many files there are
     files.map(({ path, checkTime }) => ({
       name: path,
       path,
       value: (checkTime ?? 0) + 1,
     })),
-  );
-  return folders.length < 2
-    ? []
-    : folders.map(({ name, files }) => ({
-        id: `own/${name}`,
-        name,
-        kind: "own",
-        files: files.flatMap(({ path }) => byPath.get(path ?? "") ?? []),
-        folders: [],
-      }));
+  ).map(({ name, files }) => ({
+    id: `folder ${name}`,
+    name,
+    files: files.flatMap(({ path }) => byPath.get(path ?? "") ?? []),
+  }));
 };
 
-/** By package, and the project's own code also by folder */
 export const groupFiles = (files: SourceFile[]): Group[] => {
-  const groups = new Map<string, Group>();
+  const outside: FileEntry[] = [];
+  const packages = new Map<string, Group>();
   for (const [index, file] of files.entries()) {
-    const id = file.isStandardLibrary ? "library" : (file.package ?? "own");
-    let group = groups.get(id);
-    if (!group) {
-      group = {
-        id,
-        name: file.isStandardLibrary
-          ? "TypeScript's own lib"
-          : (file.package ?? OWN),
-        kind: file.isStandardLibrary
-          ? "library"
-          : file.package
-            ? "package"
-            : "own",
-        files: [],
-        folders: [],
-      };
-      groups.set(id, group);
+    const entry = { ...file, position: index + 1 };
+    const name = file.isStandardLibrary ? "TypeScript's own lib" : file.package;
+    if (name === null) {
+      outside.push(entry);
+      continue;
     }
-    group.files.push({ ...file, position: index + 1 });
+    const group = packages.get(name);
+    if (group) {
+      group.files.push(entry);
+    } else {
+      packages.set(name, { id: `package ${name}`, name, files: [entry] });
+    }
   }
-  const own = groups.get("own");
-  if (own) {
-    own.folders = foldersOf(own.files);
-  }
-  return [...groups.values()];
+  return [
+    ...(outside.length > 0 ? foldersOf(outside) : []),
+    ...packages.values(),
+  ];
 };
-
-export const measureOf = (file: FileEntry, measure: Measure) =>
-  measure === "files" ? 1 : (file[measure] ?? 0);
 
 export const totalsOf = (files: FileEntry[]): Totals => {
   const totals = { files: files.length, lines: 0, types: 0, checkTime: 0 };
@@ -108,17 +88,7 @@ export const filterGroups = (groups: Group[], query: string): Group[] => {
     if (files.length === 0) {
       return [];
     }
-    const paths = new Set(files.map(({ path }) => path));
-    return {
-      ...group,
-      files,
-      folders: group.folders
-        .map(folder => ({
-          ...folder,
-          files: folder.files.filter(({ path }) => paths.has(path)),
-        }))
-        .filter(({ files }) => files.length > 0),
-    };
+    return { ...group, files };
   });
 };
 
@@ -145,7 +115,6 @@ export interface Row {
   depth: number;
   position: number;
   totals: Totals;
-  kind: Group["kind"];
   /** If it's a group, and whether what's in it is shown */
   isOpen?: boolean;
   /** If it's a file */
@@ -154,18 +123,12 @@ export interface Row {
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-const fileRows = (
-  files: FileEntry[],
-  kind: Group["kind"],
-  depth: number,
-  sortBy: SortBy,
-): Row[] =>
+const fileRows = (files: FileEntry[], depth: number, sortBy: SortBy): Row[] =>
   files
     .map(file => ({
       id: file.path,
       name: nameOf(file.path),
       depth,
-      kind,
       position: file.position,
       totals: totalsOf([file]),
       file,
@@ -174,7 +137,6 @@ const fileRows = (
 
 const groupRows = (
   groups: Group[],
-  depth: number,
   sortBy: SortBy,
   isOpen: (id: string) => boolean,
 ): Row[] =>
@@ -183,8 +145,7 @@ const groupRows = (
       group,
       id: group.id,
       name: group.name,
-      kind: group.kind,
-      depth,
+      depth: 0,
       position: group.files[0]?.position ?? 0,
       totals: totalsOf(group.files),
       isOpen: isOpen(group.id),
@@ -192,11 +153,7 @@ const groupRows = (
     .sort(compare(sortBy))
     .flatMap(({ group, ...row }) => [
       row,
-      ...(!row.isOpen
-        ? []
-        : group.folders.length > 0
-          ? groupRows(group.folders, depth + 1, sortBy, isOpen)
-          : fileRows(group.files, group.kind, depth + 1, sortBy)),
+      ...(!row.isOpen ? [] : fileRows(group.files, 1, sortBy)),
     ]);
 
 /** What's in the table */
@@ -212,7 +169,7 @@ export const rowsOf = ({
   isOpen: (id: string) => boolean;
 }): Row[] =>
   isGrouped
-    ? groupRows(groups, 0, sortBy, isOpen)
+    ? groupRows(groups, sortBy, isOpen)
     : groups
-        .flatMap(({ files, kind }) => fileRows(files, kind, 0, sortBy))
+        .flatMap(({ files }) => fileRows(files, 0, sortBy))
         .sort(compare(sortBy));
