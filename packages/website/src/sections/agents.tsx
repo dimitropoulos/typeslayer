@@ -1,18 +1,13 @@
-import {
-  Box,
-  ButtonBase,
-  Link,
-  Slider,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Box, ButtonBase, Link, Stack, Typography } from "@mui/material";
 import {
   AgentIcon,
   agentCorners,
   Bar,
+  codeStyles,
+  cold,
   CopyButton,
   headingStyles,
-  InlineCode,
+  heat,
   metal,
 } from "@typeslayer/common";
 import {
@@ -23,8 +18,7 @@ import {
   askForIt,
 } from "@typeslayer/docs";
 import { type ReactNode, useId, useState } from "react";
-import { Columns, Figure, Section, Subheading } from "../layout";
-import { savedHours } from "./loop";
+import { Columns, Section, Subheading } from "../layout";
 
 /** Measured, with an example that's in the docs */
 const steps = [
@@ -124,98 +118,158 @@ const Numbered = ({ number, title }: { number: number; title: string }) => (
   </Stack>
 );
 
-const Setting = ({
-  label,
-  value,
-  unit,
-  max,
-  onChange,
-}: {
-  label: ReactNode;
-  value: number;
-  unit: string;
-  max: number;
-  onChange: (value: number) => void;
-}) => {
-  const id = useId();
-  return (
-    <Box>
-      <Stack direction="row" sx={{ justifyContent: "space-between", gap: 2 }}>
-        <Typography id={id}>{label}</Typography>
-        <InlineCode>{`${value.toLocaleString("en-US")}${unit}`}</InlineCode>
-      </Stack>
-      <Slider
-        aria-labelledby={id}
-        value={value}
-        min={1}
-        max={max}
-        onChange={(_event, next) => onChange(next as number)}
-      />
-    </Box>
-  );
+/** What its checks look like with a type that costs 20 seconds, and without it */
+const SECONDS_NEEDED = 10;
+const SECONDS_WASTED = 20;
+const CHECKS_PER_WEEK = 200;
+const edits = ["cart.ts", "checkout.ts", "cart.test.ts"];
+
+/** Like `1h 40m` */
+const formatWeek = (secondsPerCheck: number) => {
+  const minutes = Math.round((secondsPerCheck * CHECKS_PER_WEEK) / 60);
+  const hours = Math.floor(minutes / 60);
+  return `${hours > 0 ? `${hours}h ` : ""}${minutes % 60}m`;
 };
 
-const Loop = () => {
-  const [before, setBefore] = useState(30);
-  const [after, setAfter] = useState(9);
-  const [checksPerDay, setChecksPerDay] = useState(200);
-  const hours = savedHours({ before, after, checksPerDay });
-
+const Log = ({ title, wasted }: { title: string; wasted: number }) => {
+  const seconds = SECONDS_NEEDED + wasted;
   return (
     <Stack
       sx={{
-        gap: 2,
-        p: { xs: 2, md: 3 },
+        minWidth: 0,
         border: 1,
-        borderColor: "divider",
+        borderColor: metal[5],
         backgroundColor: metal[1],
       }}
     >
-      <Subheading>what you could save</Subheading>
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { md: "minmax(0, 1fr) 260px" },
-          gap: { xs: 2, md: 6 },
-          alignItems: "center",
-        }}
-      >
-        <Box>
-          <Setting
-            label="type checking takes"
-            value={before}
-            unit=" s"
-            max={120}
-            onChange={setBefore}
-          />
-          <Setting
-            label={
-              <>
-                but it <em>could</em> take
-              </>
-            }
-            value={after}
-            unit=" s"
-            max={120}
-            onChange={setAfter}
-          />
-          <Setting
-            label="checks a day, by all of your agents and people"
-            value={checksPerDay}
-            unit=""
-            max={2000}
-            onChange={setChecksPerDay}
-          />
-        </Box>
-        <Box aria-live="polite">
-          <Figure value={`${hours.toLocaleString("en-US")} hours`}>
-            of waiting, every week
-          </Figure>
+      <Box sx={{ px: { xs: 1.25, md: 2.25 }, py: { xs: 1.25, md: 1.75 } }}>
+        <Typography
+          component="h4"
+          sx={{
+            mb: 0.75,
+            fontWeight: 600,
+            fontSize: { xs: "0.9rem", md: "1rem" },
+          }}
+        >
+          {title}
+        </Typography>
+        <Box
+          sx={{
+            ...codeStyles,
+            fontSize: { xs: "0.72rem", md: "0.86rem" },
+            lineHeight: 1.75,
+          }}
+        >
+          {edits.map(file => (
+            <Box key={file}>
+              <div>
+                <Box component="span" sx={{ color: "text.secondary" }}>
+                  edit
+                </Box>{" "}
+                {file}
+              </div>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "auto minmax(0, 1fr) 30px",
+                    md: "auto minmax(0, 1fr) 44px",
+                  },
+                  gap: { xs: 0.75, md: 1.75 },
+                  alignItems: "center",
+                }}
+              >
+                <span>tsc</span>
+                <Stack direction="row" sx={{ gap: "2px", height: 14 }}>
+                  <Box
+                    sx={{
+                      flex: `${SECONDS_NEEDED} 1 0`,
+                      backgroundColor: cold,
+                    }}
+                  />
+                  {/* without it there's nothing, so that both have the same scale */}
+                  <Box
+                    sx={{
+                      flex: `${SECONDS_WASTED} 1 0`,
+                      backgroundColor: wasted > 0 ? heat.mid : undefined,
+                    }}
+                  />
+                </Stack>
+                <Box
+                  component="span"
+                  sx={{
+                    textAlign: "right",
+                    color: wasted > 0 ? heat.high : undefined,
+                  }}
+                >
+                  {seconds} s
+                </Box>
+              </Box>
+            </Box>
+          ))}
+          <Box sx={{ color: "text.secondary" }}>
+            … {CHECKS_PER_WEEK - edits.length} more this week
+          </Box>
         </Box>
       </Box>
+      <Stack
+        direction="row"
+        sx={{
+          flexGrow: 1,
+          flexWrap: "wrap",
+          alignItems: "baseline",
+          columnGap: 2,
+          rowGap: 0.5,
+          px: { xs: 1.25, md: 2.25 },
+          py: 1.5,
+          borderTop: 1,
+          borderColor: metal[5],
+        }}
+      >
+        <Week>{formatWeek(seconds)}</Week>
+        {wasted > 0 && <Week isWasted>{formatWeek(wasted)} wasted</Week>}
+      </Stack>
     </Stack>
   );
 };
+
+const Week = ({
+  isWasted = false,
+  children,
+}: {
+  isWasted?: boolean;
+  children: ReactNode;
+}) => (
+  <Box
+    component="strong"
+    sx={{
+      ...headingStyles,
+      fontSize: { xs: "1.6rem", md: "2.2rem" },
+      fontWeight: 800,
+      lineHeight: 1.1,
+      whiteSpace: "nowrap",
+      color: isWasted ? heat.high : undefined,
+    }}
+  >
+    {children}
+  </Box>
+);
+
+const Loop = () => (
+  <Stack sx={{ gap: 2 }}>
+    <Subheading>one bad type, again and again</Subheading>
+    <Box
+      sx={{
+        display: "grid",
+        gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+        gap: { xs: 1, md: 2 },
+      }}
+    >
+      <Log title="without TypeSlayer" wasted={SECONDS_WASTED} />
+      <Log title="with TypeSlayer" wasted={0} />
+    </Box>
+  </Stack>
+);
 
 const Prompt = () => (
   <Stack
