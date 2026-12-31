@@ -29,8 +29,6 @@ tracing.workspace = true
 chrono = { version = "0.4", features = ["clock"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-upload = "2"
-tauri-plugin-screenshots = "2"
-xcap = "0.11"
 image = "0.25"
 axum = { version = "0.8", default-features = false, features = [
   "http1",
@@ -61,8 +59,13 @@ biome_unicode_table = "=0.7.3"
 tauri-plugin-single-instance = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# the version that Tauri uses
+# the versions that Tauri uses
 glib = "0.22"
+webkit2gtk = "3.1"
+cairo-rs = { version = "0.22", features = ["png"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+xcap = "0.11"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # the versions that Tauri uses
