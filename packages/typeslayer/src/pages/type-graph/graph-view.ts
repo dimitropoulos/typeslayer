@@ -65,7 +65,8 @@ export interface Look {
   /** Also the types that have no relations, at least none of these kinds */
   showsFreeTypes: boolean;
   highlighted: LinkKind | null;
-  selected: TypeId | null;
+  /** The type that's shown with its relations: the one that's selected, or that the mouse points at */
+  focused: TypeId | null;
 }
 
 /** Everything that's drawn. The positions of the types are only on the GPU. */
@@ -115,7 +116,7 @@ export class GraphView {
       hoveredPointRingColor: "#ffb04a",
       backgroundColor: "#00000000",
       onPointClick: index =>
-        on.select(index === this.look.selected ? null : index),
+        on.select(index === this.look.focused ? null : index),
       onBackgroundClick: () => on.select(null),
       onSimulationTick: on.move,
       onZoom: on.move,
@@ -246,7 +247,7 @@ export class GraphView {
       nonBlocking: true,
     });
     for (const [id, position] of tracked) {
-      if (this.visible[id]) {
+      if (this.visible[id] || id === this.look.focused) {
         const [x, y] = this.graph.spaceToScreenPosition(position);
         const radius = this.graph.spaceToScreenRadius(this.sizeOf(id) / 2);
         positions.set(id, { x, y, radius });
@@ -291,7 +292,7 @@ export class GraphView {
 
   private paint() {
     const { nodeCount } = this.data;
-    const { selected, highlighted } = this.look;
+    const { focused, highlighted } = this.look;
     const { pairs, pairKinds, visible } = this;
     const highlightedIndex =
       highlighted === null ? -1 : typeRelationOrder.indexOf(highlighted);
@@ -305,9 +306,9 @@ export class GraphView {
       pointColors[id * 4 + 3] = visible[id] ? alpha : 0;
     };
     // everything else fades if there's something to look at
-    const isFocused = selected !== null || highlighted !== null;
+    const isFading = focused !== null || highlighted !== null;
     for (let id = 0; id < nodeCount; id++) {
-      setPoint(id, GRAY, isFocused ? 0.3 : 1);
+      setPoint(id, GRAY, isFading ? 0.3 : 1);
       pointSizes[id] = visible[id] ? this.sizeOf(id) : 0;
     }
 
@@ -327,12 +328,12 @@ export class GraphView {
           setPoint(source, rgb[kind], 1);
           setPoint(target, rgb[kind], 1);
         }
-      } else if (selected !== null) {
-        const isIncident = source === selected || target === selected;
+      } else if (focused !== null) {
+        const isIncident = source === focused || target === focused;
         alpha = isIncident ? 1 : 0.035;
         if (isIncident) {
           linkWidths[link] = 4;
-          const other = source === selected ? target : source;
+          const other = source === focused ? target : source;
           const before = lastKindOf.get(other);
           // white if there are several kinds of relations
           setPoint(
@@ -352,10 +353,10 @@ export class GraphView {
       linkColors[link * 4 + 3] = alpha;
     }
 
-    if (selected !== null && this.has(selected)) {
-      visible[selected] = 1;
-      setPoint(selected, SELECTED, 1);
-      pointSizes[selected] = Math.max(8, this.sizeOf(selected));
+    if (focused !== null && this.has(focused)) {
+      // also if none of its relations are shown
+      pointColors.set([...SELECTED.slice(0, 3), 1], focused * 4);
+      pointSizes[focused] = Math.max(8, this.sizeOf(focused));
     }
 
     this.graph.setPointColors(pointColors);

@@ -133,6 +133,7 @@ export const Legend = ({
   showsFreeTypes,
   setShowsFreeTypes,
   hubs,
+  onPointAt,
   selectedTypeId,
 }: {
   count: { types: number; relations: number };
@@ -144,6 +145,7 @@ export const Legend = ({
   showsFreeTypes: boolean;
   setShowsFreeTypes: (showsFreeTypes: boolean) => void;
   hubs: { id: TypeId; count: number }[];
+  onPointAt: (typeId: TypeId | null) => void;
   selectedTypeId: string | undefined;
 }) => {
   const navigate = useNavigate();
@@ -282,11 +284,14 @@ export const Legend = ({
             params={{ typeId: String(id) }}
             underline="none"
             title={names?.[id]}
+            onMouseEnter={() => onPointAt(id)}
+            onMouseLeave={() => onPointAt(null)}
             sx={{
               display: "flex",
+              alignItems: "center",
               gap: 1,
               px: 2,
-              py: 0.3,
+              height: 27,
               fontWeight: 400,
               color:
                 String(id) === selectedTypeId

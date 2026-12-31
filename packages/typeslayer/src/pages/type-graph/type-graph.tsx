@@ -89,9 +89,12 @@ const Loaded = ({ typeGraph }: { typeGraph: NodesAndLinks }) => {
       ? parsed
       : null;
 
+  const [pointedAt, setPointedAt] = useState<TypeId | null>(null);
+  const focused = pointedAt ?? selected;
+
   const look = useMemo<Look>(
-    () => ({ kinds, showsFreeTypes, highlighted, selected }),
-    [kinds, showsFreeTypes, highlighted, selected],
+    () => ({ kinds, showsFreeTypes, highlighted, focused }),
+    [kinds, showsFreeTypes, highlighted, focused],
   );
   const firstLook = useRef(look);
   useEffect(() => {
@@ -162,13 +165,13 @@ const Loaded = ({ typeGraph }: { typeGraph: NodesAndLinks }) => {
     if (!view) {
       return [];
     }
-    if (selected === null) {
+    if (focused === null) {
       return hubs;
     }
     // a type can have several relations with the same one
     const details = new Map<TypeId, string[]>();
     for (const { id, kind, isPart, count } of view.neighborsOf(
-      selected,
+      focused,
       kinds,
     )) {
       const detail = `${describeNeighbor(kind, isPart)}${count > 1 ? ` × ${count.toLocaleString()}` : ""}`;
@@ -179,15 +182,15 @@ const Loaded = ({ typeGraph }: { typeGraph: NodesAndLinks }) => {
         details.set(id, [detail]);
       }
     }
-    details.delete(selected);
+    details.delete(focused);
     return [
-      { id: selected, isSelected: true },
+      { id: focused, isSelected: true },
       ...Array.from(details, ([id, texts]) => ({
         id,
         detail: texts.join(", "),
       })),
     ];
-  }, [view, selected, hubs, kinds]);
+  }, [view, focused, hubs, kinds]);
   const { data: names } = useTypeDescriptions(labeled.map(({ id }) => id));
   const labels = useMemo(
     () => labeled.map(label => ({ ...label, name: names?.[label.id] ?? "…" })),
@@ -227,6 +230,7 @@ const Loaded = ({ typeGraph }: { typeGraph: NodesAndLinks }) => {
         showsFreeTypes={showsFreeTypes}
         setShowsFreeTypes={setShowsFreeTypes}
         hubs={hubs}
+        onPointAt={setPointedAt}
         selectedTypeId={typeId}
       />
       <Box sx={{ position: "relative", flex: "1 1 0", minWidth: 0 }}>
