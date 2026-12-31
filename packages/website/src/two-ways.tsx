@@ -23,22 +23,27 @@ const Way = ({
     <Stack
       direction="row"
       sx={{
-        gap: 1.5,
+        gap: { xs: 0.5, md: 1.5 },
         alignItems: "center",
         minHeight: 60,
         py: 1,
-        pl: 2,
-        pr: 1,
+        pl: { xs: 1.5, md: 2 },
+        pr: { xs: 0.5, md: 1 },
         border: 1,
         borderColor: metal[5],
         backgroundColor: metal[0],
-        fontSize: { xs: "1.05rem", md: "1.3rem" },
+        // the question fits on one line of a phone
+        fontSize: { xs: "min(1.3rem, 4.1vw)", md: "1.3rem" },
         lineHeight: 1.35,
       }}
     >
       <Stack
         direction="row"
-        sx={{ gap: 1.5, flexGrow: 1, alignItems: "baseline" }}
+        sx={{
+          gap: { xs: 1, md: 1.5 },
+          flexGrow: 1,
+          alignItems: "baseline",
+        }}
       >
         {/* it's not a part of what you type */}
         <Box
@@ -47,9 +52,7 @@ const Way = ({
         >
           {prompt}
         </Box>
-        <Box sx={{ textWrap: "balance", ...(isCode && codeStyles) }}>
-          {value}
-        </Box>
+        <Box sx={isCode ? codeStyles : undefined}>{value}</Box>
       </Stack>
       <CopyButton value={value} label={copyLabel} />
     </Stack>
