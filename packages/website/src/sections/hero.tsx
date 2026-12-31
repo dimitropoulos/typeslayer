@@ -1,4 +1,4 @@
-import { Box, Button, Stack, Typography } from "@mui/material";
+import { Box, Stack, Typography } from "@mui/material";
 import { metal } from "@typeslayer/common";
 import corridorPhone from "../assets/corridor-phone.webp";
 import corridor from "../assets/corridor.webp";
@@ -69,14 +69,6 @@ export const Hero = () => (
         <span>find out which types did it.</span>
       </Typography>
       <TwoWays />
-      <Stack direction="row" sx={{ gap: 1.5, flexWrap: "wrap" }}>
-        <Button component="a" href="#app" size="large" variant="contained">
-          see what it shows
-        </Button>
-        <Button component="a" href="#agents" size="large" variant="outlined">
-          let your agent do it
-        </Button>
-      </Stack>
     </Stack>
   </Box>
 );
