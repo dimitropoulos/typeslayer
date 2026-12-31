@@ -91,6 +91,12 @@ export const SidePane = ({
         onPointerDown={event =>
           event.currentTarget.setPointerCapture(event.pointerId)
         }
+        onMouseDown={event => {
+          // WebKit would select the text on both sides
+          event.preventDefault();
+          // but that's also what gives it the focus, and the arrow keys need that
+          event.currentTarget.focus();
+        }}
         onPointerMove={drag}
         onKeyDown={move}
         sx={{
