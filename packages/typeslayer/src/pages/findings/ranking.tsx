@@ -336,7 +336,7 @@ export const Ranking = ({
         </Box>
         {shown.length === 0 && (
           <Typography color="textSecondary">
-            none of the {items.length.toLocaleString()} largest are like that .
+            none of the {items.length.toLocaleString()} largest are like that.
           </Typography>
         )}
       </Stack>
