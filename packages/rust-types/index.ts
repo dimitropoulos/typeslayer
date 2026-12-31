@@ -1,6 +1,5 @@
 export type { AppMode } from "./AppMode";
 export type { CliCheck } from "./CliCheck";
-export type { CountAndMax } from "./CountAndMax";
 export type { DepthLimitKind } from "./DepthLimitKind";
 export type { EventAnalyzeTraceFail } from "./EventAnalyzeTraceFail";
 export type { EventAnalyzeTraceFailData } from "./EventAnalyzeTraceFailData";

@@ -19,6 +19,7 @@
     "gen:rust-types": "cargo test --package typeslayer_core export_types && node ../rust-types/scripts/generate-index.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -42,6 +43,9 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
     "@types/mime-types": "3.0.1",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
@@ -52,8 +56,10 @@
     "@typeslayer/rust-types": "workspace:*",
     "@typeslayer/validate": "workspace:*",
     "@vitejs/plugin-react": "6.4.0",
+    "jsdom": "29.1.1",
     "typescript": "7.1.2",
     "vite": "8.4.6",
+    "vitest": "5.1.2",
     "zod": "4.6.7"
   }
 }

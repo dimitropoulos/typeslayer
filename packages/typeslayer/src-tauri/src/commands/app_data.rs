@@ -2,7 +2,7 @@ use crate::{
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
     app_data::AppData,
     process_controller::ProcessController,
-    type_graph::{CountAndMax, LinkKind, LinkKindData, NodeStatKind, NodeStatKindData},
+    type_graph::{LinkKind, LinkKindData, NodeStatKind, NodeStatKindData},
     utils::compute_window_title,
     validate::{trace_json::TraceEvent, utils::TypeId},
 };
@@ -226,27 +226,6 @@ pub async fn get_type_graph_nodes_and_links(
         node_count: filtered_nodes,
         is_limited: type_graph.node_count > max_nodes,
         links_by_type: filtered_links,
-    })
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct GraphStats {
-    pub link: IndexMap<LinkKind, CountAndMax>,
-    pub node: IndexMap<NodeStatKind, CountAndMax>,
-}
-
-#[tauri::command]
-pub async fn get_type_graph_stats(state: State<'_, &Mutex<AppData>>) -> Result<GraphStats, String> {
-    let app_data = state.lock().await;
-
-    let type_graph = app_data
-        .type_graph
-        .as_ref()
-        .ok_or_else(|| "type graph unavailable".to_string())?;
-    Ok(GraphStats {
-        link: type_graph.calculate_link_count_and_max(),
-        node: type_graph.calculate_node_stat_count_and_max(),
     })
 }
 

@@ -12,14 +12,6 @@ use crate::validate::utils::TypeId;
 
 pub const TYPE_GRAPH_FILENAME: &str = "type-graph.json";
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct CountAndMax {
-    pub count: usize,
-    pub max: usize,
-}
-
 #[derive(Eq, PartialEq, Hash, Debug, Clone, Serialize, Deserialize, VariantArray, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -434,36 +426,6 @@ impl TypeGraph {
                         NodeStatKind::AliasTypeArguments => {
                             build_category(alias_type_arguments.clone())
                         }
-                    },
-                )
-            })
-            .collect()
-    }
-
-    pub fn calculate_node_stat_count_and_max(&self) -> IndexMap<NodeStatKind, CountAndMax> {
-        self.node_data_by_kind
-            .iter()
-            .map(|(kind, node_stat_category)| {
-                (
-                    kind.clone(),
-                    CountAndMax {
-                        count: node_stat_category.count,
-                        max: node_stat_category.max,
-                    },
-                )
-            })
-            .collect()
-    }
-
-    pub fn calculate_link_count_and_max(&self) -> IndexMap<LinkKind, CountAndMax> {
-        self.link_kind_data_by_kind
-            .iter()
-            .map(|(kind, link_kind_data)| {
-                (
-                    kind.clone(),
-                    CountAndMax {
-                        count: link_kind_data.link_count,
-                        max: link_kind_data.by_source.max,
                     },
                 )
             })

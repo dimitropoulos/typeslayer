@@ -32,16 +32,6 @@ export const graphLinkIndex = {
   targetId: 1,
 } as const;
 
-export type CountAndMax = {
-  count: number;
-  max: number;
-};
-
-export type GraphStats = {
-  link: Record<LinkKind, CountAndMax>;
-  node: Record<NodeStatKind, CountAndMax>;
-};
-
 export type NodeStatKind =
   | "typeArguments"
   | "unionTypes"

@@ -1,49 +1,10 @@
-import CssBaseline from "@mui/material/CssBaseline";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-// import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import ReactDOM from "react-dom/client";
-import { AppRouterProvider } from "./routes";
-
 import "@typeslayer/common/fonts.css";
-import { ThemeProvider } from "@mui/material";
-import { muiTheme } from "@typeslayer/common";
-import { RunProvider } from "./contexts/run-context";
-import { ToastProvider } from "./contexts/toast-context";
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // Don't refetch on window focus in desktop app
-      refetchOnWindowFocus: false,
-      // we're not over the internet so no reason to retry
-      retry: 0,
-      // Cache data for 5 minutes
-      staleTime: 1000 * 60 * 5,
-      // Keep data in cache for 10 minutes
-      gcTime: 1000 * 60 * 10,
-    },
-    mutations: {
-      // we're not over the internet so no reason to retry
-      retry: 0,
-    },
-  },
-});
+import ReactDOM from "react-dom/client";
+import { AppRoot, createQueryClient } from "./app-root";
 
 const root = document.getElementById("root");
 if (!root) {
   throw new Error("Root element not found");
 }
 
-ReactDOM.createRoot(root).render(
-  <QueryClientProvider client={queryClient}>
-    <ThemeProvider theme={muiTheme}>
-      <ToastProvider>
-        <CssBaseline />
-        <RunProvider>
-          <AppRouterProvider />
-        </RunProvider>
-      </ToastProvider>
-    </ThemeProvider>
-    {/* <ReactQueryDevtools initialIsOpen={false} /> */}
-  </QueryClientProvider>,
-);
+ReactDOM.createRoot(root).render(<AppRoot queryClient={createQueryClient()} />);

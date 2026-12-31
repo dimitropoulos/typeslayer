@@ -193,7 +193,7 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 // Create router instance
-const router = createRouter({
+export const router = createRouter({
   routeTree,
   defaultPreload: "intent",
 });

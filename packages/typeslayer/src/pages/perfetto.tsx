@@ -1,6 +1,9 @@
+import Box from "@mui/material/Box";
 import { useSearch } from "@tanstack/react-router";
 import { TRACE_JSON_FILENAME } from "@typeslayer/validate";
 import { useEffect, useRef } from "react";
+import { CenterLoader } from "../components/center-loader";
+import { NoData } from "../components/no-data";
 import { useTraceJson } from "../hooks/tauri-hooks";
 
 /** Where to look, in microseconds, like everything in a trace */
@@ -26,58 +29,71 @@ export const Perfetto = () => {
 
   // Auto-load trace when data is available
   useEffect(() => {
-    if (data && iframeRef.current) {
-      if (isLoading || !iframeRef.current?.contentWindow) {
-        console.error("No trace data or iframe not ready.");
+    const perfettoWindow = iframeRef.current?.contentWindow;
+    if (!data || !perfettoWindow) {
+      return;
+    }
+    const buffer = new TextEncoder().encode(JSON.stringify(data)).buffer;
+
+    // Wait for iframe to be ready via PING/PONG
+    const interval = setInterval(() => {
+      perfettoWindow.postMessage("PING", "*");
+    }, 100);
+
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source !== perfettoWindow) {
         return;
       }
-      const buffer = new TextEncoder().encode(JSON.stringify(data)).buffer;
-      const perfettoWindow = iframeRef.current.contentWindow;
+      if (event.data !== "PONG") {
+        return;
+      }
 
-      // Wait for iframe to be ready via PING/PONG
-      const interval = setInterval(() => {
-        perfettoWindow.postMessage("PING", "*");
-      }, 100);
+      clearInterval(interval);
+      window.removeEventListener("message", handleMessage);
 
-      const handleMessage = (event: MessageEvent) => {
-        if (event.source !== perfettoWindow) {
-          return;
-        }
-        if (event.data !== "PONG") {
-          return;
-        }
-
-        clearInterval(interval);
-        window.removeEventListener("message", handleMessage);
-
+      perfettoWindow.postMessage(
+        {
+          perfetto: {
+            buffer,
+            title: TRACE_JSON_FILENAME,
+            // it stops listening otherwise
+            keepApiOpen: true,
+          },
+        },
+        "*",
+      );
+      if (start !== undefined && end !== undefined) {
         perfettoWindow.postMessage(
           {
             perfetto: {
-              buffer,
-              title: TRACE_JSON_FILENAME,
-              // it stops listening otherwise
-              keepApiOpen: true,
+              timeStart: start / 1_000_000,
+              timeEnd: end / 1_000_000,
+              viewPercentage: 0.7,
             },
           },
           "*",
         );
-        if (start !== undefined && end !== undefined) {
-          perfettoWindow.postMessage(
-            {
-              perfetto: {
-                timeStart: start / 1_000_000,
-                timeEnd: end / 1_000_000,
-                viewPercentage: 0.7,
-              },
-            },
-            "*",
-          );
-        }
-      };
+      }
+    };
 
-      window.addEventListener("message", handleMessage);
-    }
-  }, [data, isLoading, start, end]);
+    window.addEventListener("message", handleMessage);
+    // also if somebody leaves before it's ready
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("message", handleMessage);
+    };
+  }, [data, start, end]);
+
+  if (isLoading) {
+    return <CenterLoader />;
+  }
+  if (!data || data.length === 0) {
+    return (
+      <Box sx={{ my: 2, mr: 2 }}>
+        <NoData />
+      </Box>
+    );
+  }
 
   return (
     <iframe
