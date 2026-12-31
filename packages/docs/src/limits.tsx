@@ -120,6 +120,10 @@ export const limitDescriptions = {
         this triggers the error{" "}
         <InlineCode primary>
           TS(2859) Excessive complexity comparing types
+        </InlineCode>{" "}
+        or, if it gets more than 100 deep,{" "}
+        <InlineCode primary>
+          TS(2321) Excessive stack depth comparing types
         </InlineCode>
       </Typography>
     </Box>
@@ -149,8 +153,8 @@ export const limitDescriptions = {
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Typography>
         the <InlineCode>removeSubtypes_DepthLimit</InlineCode> limit is hit when
-        the subtype removal algorithm encounters limits in complex
-        union/intersection simplification cases.
+        removing the duplicates from a large union would take more than about
+        1,000,000 comparisons.
       </Typography>
 
       <Typography
@@ -169,8 +173,8 @@ export const limitDescriptions = {
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Typography>
         <InlineCode>traceUnionsOrIntersectionsTooLarge_DepthLimit</InlineCode>{" "}
-        is hit when unions or intersections become too large to fully analyze
-        without exceeding limits.
+        is hit when two very large unions or intersections get compared.
+        TypeScript doesn't give up on this one: it goes on, but that takes long.
       </Typography>
       {doesNotError}
     </Box>

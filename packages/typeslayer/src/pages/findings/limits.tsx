@@ -6,7 +6,6 @@ import {
   Headline,
   headingStyles,
   heat,
-  InlineCode,
   Mark,
   metal,
   Molten,
@@ -53,9 +52,6 @@ interface Meter {
 interface LimitInfo<Id extends LimitId> {
   /** What gets too much, in a few words */
   about: string;
-  givesUpAt: string;
-  /** The codes of the errors that it can come with */
-  errors: string[];
   /** The first one is what the list is about */
   meters: (args: Hit<Id>["args"]) => Meter[];
   types: (args: Hit<Id>["args"]) => { name: string; id: TypeId }[];
@@ -69,8 +65,6 @@ const sourceAndTarget = (args: { sourceId: TypeId; targetId: TypeId }) => [
 const limits: { [Id in LimitId]: LimitInfo<Id> } = {
   instantiateType_DepthLimit: {
     about: "a generic type is filled in over and over",
-    givesUpAt: "5,000,000 times, or 100 deep",
-    errors: ["TS2589", "TS5114", "TS5115"],
     meters: ({ instantiationDepth, instantiationCount }) => [
       { label: "depth", value: instantiationDepth, limit: 100 },
       { label: "instantiations", value: instantiationCount, limit: 5_000_000 },
@@ -79,15 +73,11 @@ const limits: { [Id in LimitId]: LimitInfo<Id> } = {
   },
   recursiveTypeRelatedTo_DepthLimit: {
     about: "comparing two types leads to comparing two more, and so on",
-    givesUpAt: "100 deep",
-    errors: [],
     meters: ({ depth }) => [{ label: "depth", value: depth, limit: 100 }],
     types: sourceAndTarget,
   },
   typeRelatedToDiscriminatedType_DepthLimit: {
     about: "finding the right member of a union for an object",
-    givesUpAt: "25 combinations",
-    errors: [],
     meters: ({ numCombinations }) => [
       { label: "combinations", value: numCombinations, limit: 25 },
     ],
@@ -95,31 +85,23 @@ const limits: { [Id in LimitId]: LimitInfo<Id> } = {
   },
   checkCrossProductUnion_DepthLimit: {
     about: "unions that are multiplied with each other",
-    givesUpAt: "100,000 members",
-    errors: ["TS2590"],
     meters: ({ size }) => [{ label: "members", value: size, limit: 100_000 }],
     types: () => [],
   },
   checkTypeRelatedTo_DepthLimit: {
     about: "comparing two very large types",
-    givesUpAt: "100 deep, or too many comparisons",
-    errors: ["TS2321", "TS2859"],
     // TypeScript reports the depth, but only once it's back to (about) zero
     meters: () => [],
     types: sourceAndTarget,
   },
   getTypeAtFlowNode_DepthLimit: {
     about: "a function with thousands of branches",
-    givesUpAt: "2,000 steps",
-    errors: ["TS2563"],
     // the depth is always the same: it's the limit itself
     meters: () => [],
     types: () => [],
   },
   removeSubtypes_DepthLimit: {
     about: "throwing duplicates out of a large union",
-    givesUpAt: "1,000,000 comparisons (estimated)",
-    errors: ["TS2590"],
     meters: ({ estimatedCount }) => [
       { label: "comparisons", value: estimatedCount, limit: 1_000_000 },
     ],
@@ -127,8 +109,6 @@ const limits: { [Id in LimitId]: LimitInfo<Id> } = {
   },
   traceUnionsOrIntersectionsTooLarge_DepthLimit: {
     about: "two large unions or intersections get compared",
-    givesUpAt: "it goes on, but takes long",
-    errors: [],
     meters: ({ sourceSize, targetSize }) => [
       { label: "comparisons", value: sourceSize * targetSize },
       { label: "size of the source", value: sourceSize },
@@ -140,70 +120,6 @@ const limits: { [Id in LimitId]: LimitInfo<Id> } = {
 
 const times = (count: number) =>
   count === 1 ? "once" : `${count.toLocaleString()} times`;
-
-const AllLimits = ({
-  depthLimits,
-}: {
-  depthLimits: AnalyzeTraceResult["depthLimits"];
-}) => (
-  <Box component="table" sx={tableStyles}>
-    <thead>
-      <tr>
-        <th>limit</th>
-        <th>it gives up at</th>
-        <th>error</th>
-        <th className="number">hit</th>
-      </tr>
-    </thead>
-    <tbody>
-      {typeLevelLimits.map(id => {
-        const count = depthLimits[id].length;
-        const isProblem = count > 0 && id !== NORMAL_LIMIT;
-        return (
-          <tr key={id}>
-            <th scope="row">
-              <PageLink
-                to="/findings/$categoryId"
-                params={{ categoryId: categories[id].route }}
-                underline="hover"
-                color="inherit"
-              >
-                {categories[id].title}
-              </PageLink>
-              <Typography variant="body2" color="textSecondary">
-                {limits[id].about}
-              </Typography>
-            </th>
-            <td>{limits[id].givesUpAt}</td>
-            <td>
-              {limits[id].errors.length > 0 ? (
-                limits[id].errors.map(code => (
-                  <Box key={code} component="span" sx={{ mr: 1 }}>
-                    <InlineCode>{code}</InlineCode>
-                  </Box>
-                ))
-              ) : (
-                <Typography color="textSecondary">
-                  it doesn't tell you
-                </Typography>
-              )}
-            </td>
-            <Box
-              component="td"
-              className="number"
-              sx={{
-                fontWeight: 700,
-                color: isProblem ? "primary.light" : "success.main",
-              }}
-            >
-              {count.toLocaleString()}
-            </Box>
-          </tr>
-        );
-      })}
-    </tbody>
-  </Box>
-);
 
 const MeterBar = ({ label, value, limit }: Meter) => (
   <Box>
@@ -575,7 +491,6 @@ export const LimitFindings = ({ id }: { id: LimitId }) => {
           {hitOthers.length === 1 ? "was" : "were"} hit.
         </CategoryHeader>
       )}
-      <AllLimits depthLimits={depthLimits} />
       <Section title={`about this limit: ${categories[id].title}`}>
         {limitDescriptions[id]}
       </Section>
