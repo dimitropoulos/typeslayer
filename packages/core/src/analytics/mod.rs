@@ -25,7 +25,7 @@ use event_mcp_tool_call_fail::EventMcpToolCallFail;
 use event_mcp_tool_call_success::EventMcpToolCallSuccess;
 use event_type_graph_fail::EventTypeGraphFail;
 use event_type_graph_success::EventTypeGraphSuccess;
-use std::{future::Future, time::Duration};
+use std::{future::Future, io::Write, path::Path, time::Duration};
 use tracing::{debug, warn};
 
 pub const ANALYTICS_EVENTS_FILENAME: &str = "events.ndjson";
@@ -88,26 +88,9 @@ pub trait TypeSlayerEvent: Sized + serde::Serialize + std::fmt::Debug + Send + '
     fn description() -> &'static str;
     async fn create(app_data: &AppData, args: Self::Args) -> Self;
     async fn send(app_data: &AppData, args: Self::Args) {
-        let logs_location = app_data.data_dir.join(ANALYTICS_EVENTS_FILENAME);
         let event = Self::create(app_data, args).await;
 
-        {
-            // write logs to the local file before checking consent because the consent is for sending the files off of the computer over the network - but we can (and should) still keep a local-only log for debugging.
-            use std::io::Write;
-            let json = serde_json::to_string(&event).expect("failed to serialize analytics event");
-            let written = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&logs_location)
-                .and_then(|mut file| writeln!(file, "{json}"));
-            // this is no reason to stop, and an agent may run the MCP server where it can't write
-            if let Err(e) = written {
-                warn!(
-                    "[analytics] could not write to {}: {e}",
-                    logs_location.display()
-                );
-            }
-        }
+        write_down(&app_data.data_dir, &event);
 
         if !may_send(app_data, Self::event_id()) || is_development(app_data) {
             debug!("[analytics] skipping {} (no consent)", Self::event_id());
@@ -115,9 +98,7 @@ pub trait TypeSlayerEvent: Sized + serde::Serialize + std::fmt::Debug + Send + '
         }
 
         if app_data.mode.is_command_line() {
-            if tokio::time::timeout(MAX_WAIT, post(event)).await.is_err() {
-                debug!("[analytics] sending took too long");
-            }
+            post_and_wait(event).await;
         } else {
             tokio::spawn(post(event));
         }
@@ -146,6 +127,28 @@ pub fn sends_commands(app_data: &AppData) -> bool {
     !is_development(app_data)
         && (may_send(app_data, EventCliCommandSuccess::event_id())
             || may_send(app_data, EventCliCommandFail::event_id()))
+}
+
+/// In a file on this computer. The consent is only about sending something, so it's always there to find out what happened.
+pub(crate) fn write_down(data_dir: &Path, event: &impl serde::Serialize) {
+    let file = data_dir.join(ANALYTICS_EVENTS_FILENAME);
+    let json = serde_json::to_string(event).expect("failed to serialize analytics event");
+    let written = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&file)
+        .and_then(|mut file| writeln!(file, "{json}"));
+    // this is no reason to stop, and an agent may run the MCP server where it can't write
+    if let Err(e) = written {
+        warn!("[analytics] could not write to {}: {e}", file.display());
+    }
+}
+
+/// For when the program is about to end
+pub(crate) async fn post_and_wait<T: TypeSlayerEvent>(event: T) {
+    if tokio::time::timeout(MAX_WAIT, post(event)).await.is_err() {
+        debug!("[analytics] sending took too long");
+    }
 }
 
 fn post<T: TypeSlayerEvent>(event: T) -> impl Future<Output = ()> + Send + 'static {

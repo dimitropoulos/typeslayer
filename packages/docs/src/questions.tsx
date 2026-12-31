@@ -453,6 +453,17 @@ npm install --save-dev @vue/content-mapper@alpha`}
             agent asked about.
           </Typography>
         </Section>
+        <Section title="and when it doesn't start?" id="launch-analytics">
+          <Typography>
+            then we'd like to know why, because otherwise we'd never hear about
+            it. that's what went wrong (like{" "}
+            <InlineCode>missing library: libwebkit2gtk-4.1.so.0</InlineCode>
+            ), how far it got, after how long, and the versions of TypeSlayer,
+            your operating system and Node.js. there are no names and no paths
+            in it. it follows the same settings, and it tells you when it did
+            that.
+          </Typography>
+        </Section>
         <Section title="and on the command line, or in CI?" id="cli-analytics">
           <Typography>
             that's which command it was, how long it took, whether it worked,

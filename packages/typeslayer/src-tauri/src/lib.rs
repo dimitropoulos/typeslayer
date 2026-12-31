@@ -7,7 +7,7 @@ use typeslayer_core::{
     analytics, analyze_trace, bug_report, build_info, feedback, generate, layercake, mcp,
     process_controller, source_files, treemap, type_graph, validate,
 };
-pub use typeslayer_core::{app_data, log, utils};
+pub use typeslayer_core::{app_data, launch, log, utils};
 
 use crate::process_controller::ProcessController;
 use tauri::Manager;
@@ -46,6 +46,7 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
         .setup(move |app| {
             app.manage(ProcessController::new());
             app.manage(app_data);
+            launch::reached(launch::LaunchStage::Interface);
 
             #[cfg(target_os = "macos")]
             app_icon::show_in_dock();
@@ -91,6 +92,8 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::generate::generate_cpu_profile,
             commands::generate::generate_trace,
             commands::generate::generate_type_graph,
+            commands::launch::interface_failed,
+            commands::launch::interface_is_ready,
             commands::mcp::get_available_mcp_tools,
             commands::preview::get_analyze_trace_preview,
             commands::preview::get_cpu_profile_preview,
@@ -140,6 +143,11 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::validate::validate_type_graph,
             commands::validate::validate_types_json,
         ])
-        .run(context)
-        .expect("error while running tauri application");
+        .build(context)
+        .expect("error while running tauri application")
+        .run(|_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                launch::closed();
+            }
+        });
 }

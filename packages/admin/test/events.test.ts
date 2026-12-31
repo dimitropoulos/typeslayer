@@ -64,6 +64,42 @@ test("events know the project and the others of their session", async () => {
   ]);
 });
 
+test("tells which launches failed, and why", async () => {
+  const fail = (data: object, rest: Partial<FakeEvent> = {}): FakeEvent => ({
+    name: "app_started_fail",
+    version: "0.4.0",
+    data,
+    ...rest,
+  });
+  const reason = "missing library: libwebkit2gtk-4.1.so.0";
+  const env = createEnv([
+    // nobody would know if these failed
+    launch("/a", 1),
+    launch("/a", 1, { version: "0.3.0" }),
+    launch("/a", 1, { version: "0.4.0" }),
+    launch("/a", 1, { version: "1.0.0" }),
+    launch("/a", 1, { version: "0.10.0", mode: "MCP" }),
+    fail({ stage: "program", reason }),
+    fail({ stage: "program", reason }, { mode: "MCP" }),
+    fail({ stage: "interface", reason: "The window stayed empty." }),
+  ]);
+  const { failed, launches } = await getStats(env, "app-started", "30d");
+  expect(launches).toEqual({ GUI: 4, MCP: 1 });
+  expect(failed.outcomes).toEqual({
+    GUI: { success: 2, fail: 2 },
+    MCP: { success: 1, fail: 1 },
+  });
+  expect(failed.reasons).toMatchObject([
+    { label: reason, count: 2 },
+    { label: "The window stayed empty.", count: 1 },
+  ]);
+  expect(failed.stages).toEqual([
+    { label: "the program didn't run, or it crashed", count: 2 },
+    { label: "the window stayed empty", count: 1 },
+  ]);
+  expect(failed.versions).toEqual([{ label: "0.4.0", count: 3 }]);
+});
+
 test("a project counts once, with its latest launch", async () => {
   const env = createEnv([
     launch("/a", 5, { platform: "Windows 10.0.19045 x86_64" }),

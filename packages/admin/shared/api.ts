@@ -332,6 +332,31 @@ export interface CommandStats {
   };
 }
 
+/** How far a launch got before it failed. They're in `event_app_started_fail.rs`. */
+export const LAUNCH_STAGES = {
+  install: "the program wasn't installed",
+  program: "the program didn't run, or it crashed",
+  project: "reading the settings and the project",
+  port: "getting its port",
+  window: "opening the window",
+  interface: "the window stayed empty",
+} as const;
+
+export const describeStage = (stage: unknown) =>
+  typeof stage === "string" && stage in LAUNCH_STAGES
+    ? LAUNCH_STAGES[stage as keyof typeof LAUNCH_STAGES]
+    : "unknown";
+
+/** Up to version 0.3.0 nobody knew about launches that failed, so all of this is only about the versions after that */
+export interface LaunchFailures {
+  outcomes: Record<AppSource, Outcomes>;
+  overTime: Series<AppSource>;
+  reasons: FailureKind[];
+  stages: Tally[];
+  platforms: Tally[];
+  versions: Tally[];
+}
+
 export interface AppStartedStats {
   launches: Record<AppSource, number>;
   /** app launches that an agent asked for */
@@ -344,6 +369,7 @@ export interface AppStartedStats {
   versions: Tally[];
   editors: Tally[];
   compilers: Tally[];
+  failed: LaunchFailures;
 }
 
 export interface GenerateTraceStats {

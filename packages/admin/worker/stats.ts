@@ -6,7 +6,9 @@ import {
   type CommandSource,
   type CommandStats,
   type EventName,
+  describeStage,
   type GenerateTraceStats,
+  type LaunchFailures,
   type Outcome,
   type Outcomes,
   type McpStats,
@@ -102,10 +104,13 @@ const outcomesOverTime = async (context: Context, step: Step) => {
   return toSeries(results, OUTCOMES, range, now);
 };
 
-const launchesOverTime = async (context: Context) => {
+const launchesOverTime = async (
+  context: Context,
+  name: "app_started_success" | "app_started_fail",
+) => {
   const rows = await query<{ day: string; key: string; count: number }>(
     context,
-    "app_started_success",
+    name,
     `SELECT date(timestamp / 1000, 'unixepoch') AS day, mode AS key, COUNT(*) AS count
      ${EVENTS} GROUP BY day, mode`,
   );
@@ -424,6 +429,57 @@ const commands =
     };
   };
 
+/** The versions after 0.3.0 */
+const recordsFailures = (version: string | null) => {
+  const [major, minor] = (version ?? "").split(".").map(Number);
+  return major > 0 || minor > 3;
+};
+
+const launchFailures = async (context: Context): Promise<LaunchFailures> => {
+  const [successes, failures, overTime] = await Promise.all([
+    query<{ mode: string; version: string | null; count: number }>(
+      context,
+      "app_started_success",
+      `SELECT mode, version, COUNT(*) AS count ${EVENTS} GROUP BY mode, version`,
+    ),
+    query<{
+      id: number;
+      mode: string;
+      version: string | null;
+      platform: string | null;
+      stage: string | null;
+      reason: string | null;
+    }>(
+      context,
+      "app_started_fail",
+      `SELECT id, mode, version, platform, data ->> '$.stage' AS stage, data ->> '$.reason' AS reason
+       ${EVENTS} ORDER BY timestamp DESC`,
+    ),
+    launchesOverTime(context, "app_started_fail"),
+  ]);
+  const outcomesOf = (source: AppSource): Outcomes => ({
+    success: successes
+      .filter(
+        ({ mode, version }) => mode === source && recordsFailures(version),
+      )
+      .reduce((sum, { count }) => sum + count, 0),
+    fail: failures.filter(({ mode }) => mode === source).length,
+  });
+  return {
+    outcomes: { GUI: outcomesOf("GUI"), MCP: outcomesOf("MCP") },
+    overTime,
+    reasons: countFailures(
+      failures.map(({ id, reason }) => ({
+        id,
+        label: reason ?? "No reason given",
+      })),
+    ),
+    stages: tally(failures.map(({ stage }) => describeStage(stage))),
+    platforms: tally(failures.map(({ platform }) => platform)),
+    versions: tally(failures.map(({ version }) => version)),
+  };
+};
+
 const appStarted = async (context: Context): Promise<AppStartedStats> => {
   // With `max(timestamp)`, SQLite takes the other columns from that same row
   const byProject = (column: string) =>
@@ -437,7 +493,7 @@ const appStarted = async (context: Context): Promise<AppStartedStats> => {
        ) GROUP BY label ORDER BY count DESC, label`,
     );
 
-  const [totals, overTime, platforms, versions, editors, compilers] =
+  const [totals, overTime, platforms, versions, editors, compilers, failed] =
     await Promise.all([
       query<{
         gui: number;
@@ -456,11 +512,12 @@ const appStarted = async (context: Context): Promise<AppStartedStats> => {
            coalesce(sum(mode = 'GUI' AND json_array_length(data, '$.sourceHistory.fromFile') = 0), 0) AS firstOpens
          ${EVENTS}`,
       ),
-      launchesOverTime(context),
+      launchesOverTime(context, "app_started_success"),
       byProject("platform"),
       byProject("version"),
       byProject("data ->> '$.settings.preferredEditor'"),
       byProject("data ->> '$.settings.typescriptCompilerVariant'"),
+      launchFailures(context),
     ]);
   const { gui, mcp, openedByMcp, projects, firstOpens } = totals[0];
   return {
@@ -473,6 +530,7 @@ const appStarted = async (context: Context): Promise<AppStartedStats> => {
     versions,
     editors,
     compilers,
+    failed,
   };
 };
 

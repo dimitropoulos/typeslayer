@@ -30,6 +30,7 @@ export type { EventTypeGraphSuccess } from "./EventTypeGraphSuccess";
 export type { EventTypeGraphSuccessData } from "./EventTypeGraphSuccessData";
 export type { FileStatistics } from "./FileStatistics";
 export type { Flag } from "./Flag";
+export type { LaunchStage } from "./LaunchStage";
 export type { LinkKind } from "./LinkKind";
 export type { McpBenchmark } from "./McpBenchmark";
 export type { McpClient } from "./McpClient";

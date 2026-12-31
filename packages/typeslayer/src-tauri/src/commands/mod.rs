@@ -3,6 +3,7 @@ pub mod app_data;
 pub mod bug_report;
 pub mod details;
 pub mod generate;
+pub mod launch;
 pub mod mcp;
 pub mod preview;
 pub mod query;

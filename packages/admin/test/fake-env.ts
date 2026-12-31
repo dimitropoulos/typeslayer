@@ -16,6 +16,7 @@ export interface FakeEvent {
   timestamp?: number;
   sessionId?: string;
   platform?: string;
+  version?: string;
   mode?: Source;
 }
 
@@ -23,13 +24,14 @@ export const createEnv = (events: FakeEvent[] = []): Env => {
   const db = open("../../analytics/migrations/0001_init.sql");
   const insert = db.prepare(
     `INSERT INTO events (name, session_id, timestamp, version, platform, mode, data)
-     VALUES (?, ?, ?, '0.1.32', ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const event of events) {
     insert.run(
       event.name,
       event.sessionId ?? "session",
       event.timestamp ?? Date.now(),
+      event.version ?? "0.1.32",
       event.platform ?? "Ubuntu 24.4.0 x86_64",
       event.mode ?? "GUI",
       JSON.stringify(event.data),

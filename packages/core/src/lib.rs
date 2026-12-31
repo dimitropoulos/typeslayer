@@ -7,6 +7,7 @@ pub mod build_info;
 pub mod desktop_entry;
 pub mod feedback;
 pub mod generate;
+pub mod launch;
 pub mod layercake;
 pub mod log;
 pub mod mcp;

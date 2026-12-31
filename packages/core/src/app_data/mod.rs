@@ -13,13 +13,13 @@ use crate::{
         command::{PackageJSON, PackageManager, TSCCommand},
         compiler::{DEFAULT_FLAGS, fix_dashes, launch_script, missing_flag},
         init::{
-            init_analyze_trace, init_cpu_profile, init_project_root, init_selected_tsconfig_with,
-            init_session_id, init_settings, init_type_graph, init_types_and_trace, init_verbose,
-            init_version_and_maybe_clear_outputs,
+            config_in, init_analyze_trace, init_cpu_profile, init_project_root,
+            init_selected_tsconfig_with, init_session_id, init_settings, init_type_graph,
+            init_types_and_trace, init_verbose, init_version_and_maybe_clear_outputs,
         },
         settings::Settings,
     },
-    layercake::{LayerCake, LayerCakeInitArgs, Source},
+    layercake::LayerCake,
     process_controller::{CommandOutput, ProcessController},
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::{
@@ -95,13 +95,7 @@ impl AppData {
         };
 
         // Build a single LayerCake and reuse it across init functions
-        let mut cake = LayerCake::new(LayerCakeInitArgs {
-            config_filename: CONFIG_FILENAME,
-            precedence: [Source::Env, Source::Flag, Source::File],
-            env_prefix: "TYPESLAYER_",
-        });
-        cake.load_config_in_dir(data_dir.to_string_lossy().to_string())
-            .await?;
+        let mut cake = config_in(&data_dir).await?;
         cake.rename_in_config("settings", "awardLimit", "findingsLimit");
 
         let project_root = init_project_root(&mut cake);
@@ -155,7 +149,10 @@ impl AppData {
             app.selected_tsconfig = init_selected_tsconfig_with(&mut app.cake, &app.tsconfig_paths);
             app.update_typeslayer_config_toml().await;
         }
-        EventAppStartedSuccess::send(&app, EventAppStartedSuccessArgs {}).await;
+        // the app isn't there before it shows something, see `launch.rs`
+        if app.mode != AppMode::GUI {
+            EventAppStartedSuccess::send(&app, EventAppStartedSuccessArgs {}).await;
+        }
         Ok(app)
     }
 

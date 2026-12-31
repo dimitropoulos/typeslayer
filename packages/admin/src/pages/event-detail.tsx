@@ -19,6 +19,7 @@ import { useParams } from "@tanstack/react-router";
 import { Code, LinkKindTable } from "@typeslayer/common";
 import type {
   EventAnalyzeTraceSuccess,
+  EventAppStartedFail,
   EventAppStartedSuccess,
   EventCliCommandFail,
   EventCliCommandSuccess,
@@ -30,7 +31,12 @@ import type {
   McpBenchmark,
 } from "@typeslayer/rust-types";
 import type { ReactNode } from "react";
-import { type EventDetail, isEventName, isTool } from "../../shared/api";
+import {
+  describeStage,
+  type EventDetail,
+  isEventName,
+  isTool,
+} from "../../shared/api";
 import { classifyTraceFailure } from "../../shared/failure-kinds";
 import { ListItemLink } from "../components/links";
 import { PackageManagerIcon } from "../components/package-manager-icon";
@@ -157,6 +163,36 @@ const AppStarted = ({ data }: { data: Data<EventAppStartedSuccess> }) => {
     </>
   );
 };
+
+const FailedLaunch = ({ data }: { data: Data<EventAppStartedFail> }) => (
+  <>
+    <Alert severity="error" sx={{ overflowWrap: "anywhere" }}>
+      {data.reason ?? "no reason given"}
+    </Alert>
+    <Panel title="the launch">
+      <Facts
+        facts={(
+          [
+            ["how far it got", describeStage(data.stage)],
+            [
+              "failed after",
+              data.duration === undefined
+                ? null
+                : formatDuration(data.duration),
+            ],
+            ["exit code", data.exitCode],
+            ["ended by", data.signal],
+            ["display", data.display],
+            ["glibc", data.libc],
+            ["Node.js", data.node],
+          ] as const
+        ).flatMap(([label, value]): [string, unknown][] =>
+          value == null ? [] : [[label, value]],
+        )}
+      />
+    </Panel>
+  </>
+);
 
 const GeneratedTrace = ({
   data,
@@ -384,6 +420,8 @@ const Content = ({ event: { name, data } }: { event: EventDetail }) => {
   switch (name) {
     case "app_started_success":
       return <AppStarted data={data} />;
+    case "app_started_fail":
+      return <FailedLaunch data={data} />;
     case "generate_trace_success":
     case "generate_trace_fail":
       return (

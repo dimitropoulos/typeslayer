@@ -3,7 +3,8 @@ use crate::{
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
     app_data::Settings,
     layercake::{
-        LayerCake, ResolveArrayOfStringsArgs, ResolveBoolArgs, ResolveNumberArgs, ResolveStringArgs,
+        LayerCake, LayerCakeInitArgs, ResolveArrayOfStringsArgs, ResolveBoolArgs,
+        ResolveNumberArgs, ResolveStringArgs, Source,
     },
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::{
@@ -24,6 +25,18 @@ use std::{
 };
 use tokio::fs;
 use tracing::{debug, info};
+
+/// The settings from the environment, the command line, and the file in the data directory
+pub async fn config_in(data_dir: &Path) -> Result<LayerCake, String> {
+    let mut cake = LayerCake::new(LayerCakeInitArgs {
+        config_filename: CONFIG_FILENAME,
+        precedence: [Source::Env, Source::Flag, Source::File],
+        env_prefix: "TYPESLAYER_",
+    });
+    cake.load_config_in_dir(data_dir.to_string_lossy().to_string())
+        .await?;
+    Ok(cake)
+}
 
 #[derive(serde::Deserialize)]
 struct ConfigVersion {

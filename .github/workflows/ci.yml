@@ -74,6 +74,9 @@ jobs:
       - name: Test the libraries
         run: pnpm -r test
 
+      - name: Test how npx starts the app
+        run: node --test npm/typeslayer/test/launch-failure.test.js
+
       - name: Test the app, the MCP server and the CLI
         run: cargo test --workspace --locked
 

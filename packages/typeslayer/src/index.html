@@ -7,6 +7,23 @@
       content="initial-scale=1, width=device-width"
     />
     <title>TypeSlayer</title>
+    <script>
+      // if the window stays empty, then this is why. it has to be here, because the code may be what doesn't load.
+      const report = message =>
+        window.__TAURI_INTERNALS__
+          ?.invoke("interface_failed", { message: String(message) })
+          .catch(() => {});
+      addEventListener(
+        "error",
+        ({ message, target }) =>
+          report(message || `could not load a ${target.localName}`),
+        // what doesn't load only shows up here
+        true,
+      );
+      addEventListener("unhandledrejection", ({ reason }) =>
+        report(reason?.message ?? reason),
+      );
+    </script>
   </head>
   <body style="background-color: black">
     <div id="root"></div>
