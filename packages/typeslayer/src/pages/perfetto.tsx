@@ -9,6 +9,16 @@ export interface TimeRange {
   end?: number;
 }
 
+/** By itself, Perfetto only does this if there's nothing else next to the process of the compiler, and often there is */
+const expandCompiler = [
+  { id: "dev.perfetto.ExpandTracksByRegex", args: ["^tsc\\b", "name"] },
+];
+
+const perfettoUrl = `/perfetto-ui/index.html?${new URLSearchParams({
+  hideSidebar: "true",
+  startupCommands: JSON.stringify(expandCompiler),
+})}`;
+
 export const Perfetto = () => {
   const { start, end }: TimeRange = useSearch({ strict: false });
   const { data, isLoading } = useTraceJson();
@@ -72,7 +82,7 @@ export const Perfetto = () => {
   return (
     <iframe
       ref={iframeRef}
-      src="/perfetto-ui/index.html?hideSidebar=true"
+      src={perfettoUrl}
       style={{
         width: "100%",
         height: "100%",
