@@ -1,3 +1,4 @@
+mod app_icon;
 mod commands;
 mod http_server;
 
@@ -21,7 +22,12 @@ use crate::utils::compute_window_title;
 pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
     let app = app_data.lock().await;
     let project_root = app.project_root.clone();
+    #[cfg(target_os = "linux")]
+    let data_dir = app.data_dir.clone();
     drop(app);
+
+    #[cfg(target_os = "linux")]
+    app_icon::prepare(&data_dir);
 
     let title = compute_window_title(project_root).await;
 
@@ -40,6 +46,9 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
         .setup(move |app| {
             app.manage(ProcessController::new());
             app.manage(app_data);
+
+            #[cfg(target_os = "macos")]
+            app_icon::show_in_dock();
 
             // Set initial window title based on detected project package.json
             if let Some(win) = app.get_webview_window("main") {

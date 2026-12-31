@@ -337,6 +337,13 @@ npm install --save-dev @vue/content-mapper@alpha`}
           then, from those locations, the outputs are stored in a{" "}
           <InlineCode>./outputs</InlineCode> directory.
         </Typography>
+        <Typography>
+          there's one more file if your desktop uses Wayland:{" "}
+          <InlineCode>
+            ~/.local/share/applications/typeslayer.desktop
+          </InlineCode>
+          . without it, the window has the logo of Wayland instead of ours.
+        </Typography>
       </Stack>
     ),
   },

@@ -137,6 +137,8 @@ Windows: `%APPDATA%\typeslayer\`
 
 then, from those locations, the outputs are stored in a `./outputs` directory.
 
+there's one more file if your desktop uses Wayland: `~/.local/share/applications/typeslayer.desktop`. without it, the window has the logo of Wayland instead of ours.
+
 ## what's in a bug report?
 
 it's a zip file, and you can make one with "report a bug" at the bottom of the app, or by asking your agent. the app and your agent both tell you which files are in there before anything happens with it. it has:

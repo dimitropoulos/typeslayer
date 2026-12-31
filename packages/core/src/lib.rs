@@ -3,6 +3,8 @@ pub mod analyze_trace;
 pub mod app_data;
 pub mod bug_report;
 pub mod build_info;
+#[cfg(target_os = "linux")]
+pub mod desktop_entry;
 pub mod feedback;
 pub mod generate;
 pub mod layercake;
