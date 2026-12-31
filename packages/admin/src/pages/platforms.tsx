@@ -36,8 +36,8 @@ export const PlatformsPanel = ({
   platforms: Tally[];
 }) => (
   <Panel
-    title="Operating systems"
-    note="Each project counts once, with its latest launch."
+    title="operating systems"
+    note="each project counts once, with its latest launch."
   >
     <BarList
       total={projects}

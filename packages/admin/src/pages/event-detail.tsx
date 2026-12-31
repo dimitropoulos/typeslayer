@@ -19,15 +19,24 @@ import { useParams } from "@tanstack/react-router";
 import { Code, LinkKindTable } from "@typeslayer/common";
 import type {
   EventAnalyzeTraceSuccess,
+  EventAppStartedFail,
   EventAppStartedSuccess,
+  EventCliCommandFail,
+  EventCliCommandSuccess,
   EventGenerateTraceFail,
   EventGenerateTraceSuccess,
   EventMcpToolCallFail,
   EventMcpToolCallSuccess,
   EventTypeGraphSuccess,
+  McpBenchmark,
 } from "@typeslayer/rust-types";
 import type { ReactNode } from "react";
-import { type EventDetail, isEventName, isMcpTool } from "../../shared/api";
+import {
+  describeStage,
+  type EventDetail,
+  isEventName,
+  isTool,
+} from "../../shared/api";
 import { classifyTraceFailure } from "../../shared/failure-kinds";
 import { ListItemLink } from "../components/links";
 import { PackageManagerIcon } from "../components/package-manager-icon";
@@ -133,17 +142,17 @@ const AppStarted = ({ data }: { data: Data<EventAppStartedSuccess> }) => {
   return (
     <>
       {data.openedByMcp && (
-        <Alert severity="info">An agent opened the app.</Alert>
+        <Alert severity="info">an agent opened the app.</Alert>
       )}
       {data.sourceHistory?.fromFile?.length === 0 && (
         <Alert severity="info">
-          There was no settings file yet, so this was probably the first time.
+          there was no settings file yet, so this was probably the first time.
         </Alert>
       )}
-      <Panel title="Project">
-        <Facts facts={[["Folder", data.projectRoot]]} />
+      <Panel title="project">
+        <Facts facts={[["folder", data.projectRoot]]} />
       </Panel>
-      <Panel title="Settings" note="And where each of them came from.">
+      <Panel title="settings" note="and where each of them came from.">
         <Facts
           facts={Object.entries(data.settings ?? {}).map(([name, value]) => {
             const source = sourceOf(name);
@@ -154,6 +163,36 @@ const AppStarted = ({ data }: { data: Data<EventAppStartedSuccess> }) => {
     </>
   );
 };
+
+const FailedLaunch = ({ data }: { data: Data<EventAppStartedFail> }) => (
+  <>
+    <Alert severity="error" sx={{ overflowWrap: "anywhere" }}>
+      {data.reason ?? "no reason given"}
+    </Alert>
+    <Panel title="the launch">
+      <Facts
+        facts={(
+          [
+            ["how far it got", describeStage(data.stage)],
+            [
+              "failed after",
+              data.duration === undefined
+                ? null
+                : formatDuration(data.duration),
+            ],
+            ["exit code", data.exitCode],
+            ["ended by", data.signal],
+            ["display", data.display],
+            ["glibc", data.libc],
+            ["Node.js", data.node],
+          ] as const
+        ).flatMap(([label, value]): [string, unknown][] =>
+          value == null ? [] : [[label, value]],
+        )}
+      />
+    </Panel>
+  </>
+);
 
 const GeneratedTrace = ({
   data,
@@ -181,16 +220,16 @@ const GeneratedTrace = ({
       <Chips>
         {packageManager && (
           <StatChip
-            label="Package manager"
+            label="package manager"
             value={packageManager}
             icon={<PackageManagerIcon packageManager={packageManager} />}
           />
         )}
-        <NumberChip label="Duration" value={duration} format={formatDuration} />
+        <NumberChip label="duration" value={duration} format={formatDuration} />
         {"typeCount" in data && (
           <>
-            <NumberChip label="Types" value={data.typeCount} />
-            <NumberChip label="Trace events" value={data.traceCount} />
+            <NumberChip label="types" value={data.typeCount} />
+            <NumberChip label="trace events" value={data.traceCount} />
             <NumberChip
               label="trace.json"
               value={data.traceJsonFileSize}
@@ -204,12 +243,12 @@ const GeneratedTrace = ({
           </>
         )}
       </Chips>
-      <Panel title="How it ran">
+      <Panel title="how it ran">
         <Facts
           facts={[
-            ["Folder", projectRoot],
-            ["Extra flags for tsc", tscExtraFlags],
-            ["With the --project flag", applyTscProjectFlag],
+            ["folder", projectRoot],
+            ["extra flags for tsc", tscExtraFlags],
+            ["with the --project flag", applyTscProjectFlag],
           ]}
         />
       </Panel>
@@ -225,24 +264,24 @@ const AnalyzedTrace = ({ data }: { data: Data<EventAnalyzeTraceSuccess> }) => {
     <>
       <Chips>
         <NumberChip
-          label="Duration"
+          label="duration"
           value={data.duration}
           format={formatDuration}
         />
-        <NumberChip label="Hotspots" value={data.totalHotspots} />
+        <NumberChip label="hotspots" value={data.totalHotspots} />
         <NumberChip
-          label="Duplicate packages"
+          label="duplicate packages"
           value={data.totalDuplicatePackages}
         />
         <NumberChip
-          label="Most copies of one"
+          label="most copies of one"
           value={data.mostDuplicatedPackageInstances}
         />
-        <NumberChip label="Files" value={files?.totalFiles} />
+        <NumberChip label="files" value={files?.totalFiles} />
       </Chips>
       <Panel
         title="TypeScript's limits"
-        note="How often the project ran into each."
+        note="how often the project ran into each."
       >
         <Facts
           facts={Object.entries(depthLimitCounts).map(([limit, count]) => [
@@ -258,10 +297,10 @@ const AnalyzedTrace = ({ data }: { data: Data<EventAnalyzeTraceSuccess> }) => {
 const BuiltTypeGraph = ({ data }: { data: Data<EventTypeGraphSuccess> }) => (
   <>
     <Chips>
-      <NumberChip label="Types" value={data.nodeCount} />
-      <NumberChip label="Links" value={data.linkCount} />
+      <NumberChip label="types" value={data.nodeCount} />
+      <NumberChip label="links" value={data.linkCount} />
       <NumberChip
-        label="Duration"
+        label="duration"
         value={data.duration}
         format={formatDuration}
       />
@@ -273,6 +312,76 @@ const BuiltTypeGraph = ({ data }: { data: Data<EventTypeGraphSuccess> }) => (
   </>
 );
 
+const BenchmarkPanel = ({ benchmark }: { benchmark: McpBenchmark }) => (
+  <Panel title={`benchmark ${benchmark.number} of this session`}>
+    <Facts
+      facts={[
+        ["check time", formatDuration(benchmark.checkTime)],
+        [
+          "check time of the baseline",
+          benchmark.baselineCheckTime === null
+            ? "this is the baseline"
+            : formatDuration(benchmark.baselineCheckTime),
+        ],
+        ["types", formatNumber(benchmark.typeCount)],
+        ["type errors", formatNumber(benchmark.typeErrors)],
+      ]}
+    />
+  </Panel>
+);
+
+const CommandRun = ({
+  data,
+}: {
+  data: Data<EventCliCommandSuccess> | Data<EventCliCommandFail>;
+}) => {
+  const benchmark = "benchmark" in data ? data.benchmark : null;
+  const check = "check" in data ? data.check : null;
+  const limits = Object.entries(check?.limits ?? {});
+  return (
+    <>
+      {"reason" in data && <Alert severity="error">{data.reason}</Alert>}
+      {check && (
+        <Alert severity={check.passed ? "success" : "warning"}>
+          {check.passed ? "nothing was wrong." : "it found something."}
+        </Alert>
+      )}
+      <Chips>
+        <StatChip label="command" value={data.command ?? "–"} />
+        <NumberChip
+          label="duration"
+          value={data.duration}
+          format={formatDuration}
+        />
+        {data.ci && <StatChip label="CI" value={data.ci} />}
+      </Chips>
+      {benchmark && <BenchmarkPanel benchmark={benchmark} />}
+      {check && (
+        <Panel title="what it checked">
+          <Facts
+            facts={[
+              ["projects", formatNumber(check.projects)],
+              ["compared with a baseline", check.hasBaseline ? "yes" : "no"],
+              ...limits.map(([limit, times]): [string, string] => [
+                `${limit} hit`,
+                formatNumber(times),
+              ]),
+              ...check.tooMuch.map((metric): [string, string] => [
+                metric,
+                "too much",
+              ]),
+              ["check time", formatDuration(check.checkTime)],
+              ["types", formatNumber(check.typeCount)],
+              ["instantiations", formatNumber(check.instantiations)],
+              ["type errors", formatNumber(check.typeErrors)],
+            ]}
+          />
+        </Panel>
+      )}
+    </>
+  );
+};
+
 const McpToolCall = ({
   data,
 }: {
@@ -283,15 +392,15 @@ const McpToolCall = ({
     <>
       {"reason" in data && <Alert severity="error">{data.reason}</Alert>}
       <Chips>
-        <StatChip label="Tool" value={data.tool ?? "–"} />
+        <StatChip label="tool" value={data.tool ?? "–"} />
         <NumberChip
-          label="Duration"
+          label="duration"
           value={data.duration}
           format={formatDuration}
         />
         {data.client && (
           <StatChip
-            label="Client"
+            label="client"
             value={`${data.client.name} ${data.client.version}`}
           />
         )}
@@ -299,23 +408,7 @@ const McpToolCall = ({
           <StatChip label="MCP version" value={data.client.protocolVersion} />
         )}
       </Chips>
-      {benchmark && (
-        <Panel title={`Benchmark ${benchmark.number} of this session`}>
-          <Facts
-            facts={[
-              ["Check time", formatDuration(benchmark.checkTime)],
-              [
-                "Check time of the baseline",
-                benchmark.baselineCheckTime === null
-                  ? "This is the baseline"
-                  : formatDuration(benchmark.baselineCheckTime),
-              ],
-              ["Types", formatNumber(benchmark.typeCount)],
-              ["Type errors", formatNumber(benchmark.typeErrors)],
-            ]}
-          />
-        </Panel>
-      )}
+      {benchmark && <BenchmarkPanel benchmark={benchmark} />}
     </>
   );
 };
@@ -327,6 +420,8 @@ const Content = ({ event: { name, data } }: { event: EventDetail }) => {
   switch (name) {
     case "app_started_success":
       return <AppStarted data={data} />;
+    case "app_started_fail":
+      return <FailedLaunch data={data} />;
     case "generate_trace_success":
     case "generate_trace_fail":
       return (
@@ -339,24 +434,27 @@ const Content = ({ event: { name, data } }: { event: EventDetail }) => {
     case "mcp_tool_call_success":
     case "mcp_tool_call_fail":
       return <McpToolCall data={data} />;
+    case "cli_command_success":
+    case "cli_command_fail":
+      return <CommandRun data={data} />;
     default:
       return (
         <Alert severity="error" sx={{ overflowWrap: "anywhere" }}>
-          {"reason" in data ? String(data.reason) : "No reason given"}
+          {"reason" in data ? String(data.reason) : "no reason given"}
         </Alert>
       );
   }
 };
 
 const Session = ({ event: { session } }: { event: EventDetail }) => (
-  <Panel title="The same session" note="Everything that happened, in order.">
+  <Panel title="the same session" note="everything that happened, in order.">
     <List sx={{ mx: -1 }}>
       {session.map(({ id, name, timestamp, tool }) => (
         <ListItemLink
           key={id}
           to="/events/$name/$id"
           params={{ name, id: String(id) }}
-          search={isMcpTool(tool) ? { tool } : {}}
+          search={isTool(tool) ? { tool } : {}}
           activeOptions={{ includeSearch: false }}
           activeProps={{ selected: true }}
           sx={{ px: 1, py: 0.25, mx: 0 }}
@@ -405,13 +503,13 @@ const Detail = ({ name, id }: Pick<EventDetail, "name" | "id">) => (
           </Box>
           <Chips>
             <StatChip
-              label="Platform"
+              label="platform"
               value={event.platform ?? "–"}
               icon={<PlatformIcon platform={event.platform} />}
             />
-            <StatChip label="Version" value={event.version ?? "–"} />
-            <StatChip label="Mode" value={event.mode ?? "–"} />
-            <StatChip label="Session" value={event.sessionId} />
+            <StatChip label="version" value={event.version ?? "–"} />
+            <StatChip label="mode" value={event.mode ?? "–"} />
+            <StatChip label="session" value={event.sessionId} />
           </Chips>
           <Content event={event} />
           {event.session.length > 1 && <Session event={event} />}

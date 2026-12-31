@@ -1,230 +1,281 @@
-import {
-  Box,
-  Divider,
-  Link,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
-import { useNavigate, useParams } from "@tanstack/react-router";
-import { InlineCode, panelBackground } from "@typeslayer/common";
-import { TYPES_JSON_FILENAME } from "@typeslayer/validate";
-import { useEffect, useState } from "react";
+import SearchIcon from "@mui/icons-material/Search";
+import { Box, InputBase, Stack, Typography } from "@mui/material";
+import { useParams, useSearch } from "@tanstack/react-router";
+import { CellText, codeStyles, InlineCode, metal } from "@typeslayer/common";
+import { TYPES_JSON_FILENAME, type TypeId } from "@typeslayer/validate";
+import type { ReactNode } from "react";
 import { Callout } from "../components/callout";
 import { CenterLoader } from "../components/center-loader";
 import { Code } from "../components/code";
 import { DisplayRecursiveType } from "../components/display-recursive-type";
-import { StatPill } from "../components/stat-pill";
-import { TypeRelationsContent } from "../components/type-relations";
-import { useGetAppStats, useGetResolvedTypeById } from "../hooks/tauri-hooks";
+import {
+  CopyPromptButton,
+  Page,
+  PageButton,
+  PageLink,
+} from "../components/page";
+import { tableStyles } from "../components/table-styles";
+import { TypeFacts, TypeTitle, useTypeName } from "../components/type-header";
+import { MadeOf, UsedBy } from "../components/type-relations";
+import { useTypeSearch } from "../contexts/type-search-context";
+import {
+  useFindTypes,
+  useFriendlyPackageName,
+  useGetAppStats,
+  useGetResolvedTypeById,
+} from "../hooks/tauri-hooks";
 
-export const SearchTypes = () => {
-  const params = useParams({ strict: false });
-  const navigate = useNavigate();
-  const typeIdParam = params.typeId as string | undefined;
-  const { data: appStats } = useGetAppStats();
-  const [search, setSearch] = useState(typeIdParam || "");
+const MAX_FOUND = 50;
 
-  // Sync search with URL param
-  useEffect(() => {
-    if (typeIdParam && typeIdParam !== search) {
-      setSearch(typeIdParam);
-    }
-  }, [typeIdParam, search]);
+const WhatIsAnId = () => (
+  <Callout title="what's a type id?">
+    <Typography>
+      during typechecking, the TypeScript compiler assigns a unique{" "}
+      <InlineCode primary>id</InlineCode> to every type it encounters. to
+      interact with TypeSlayer, you'll find yourself using these identifiers a
+      lot.
+    </Typography>
+    <Typography>
+      this may seem like an annoying detail, and you may be wondering why you
+      can't just search by name. well, you can, but consider that actually most
+      types are anonymous, and don't even have names.
+    </Typography>
+    <Typography>
+      also, as strange as this may sound, almost every TypeScript codebase has
+      many distinct types that share the same name. consider a codebase that
+      names generic parameters <InlineCode primary>T</InlineCode>. the
+      TypeScript compiler will assign a different{" "}
+      <InlineCode primary>id</InlineCode> to each of these types, even though
+      they all have the same name.
+    </Typography>
+  </Callout>
+);
 
-  const numberSearch = Number.parseInt(search, 10);
-
-  const { data: resolvedType, isLoading } =
-    useGetResolvedTypeById(numberSearch);
-
-  const typeString = JSON.stringify(resolvedType, null, 2);
-
-  const callout = (
-    <Callout title="What's a type id?">
-      <Typography>
-        During typechecking, the TypeScript compiler assigns a unique{" "}
-        <InlineCode primary>id</InlineCode> to every type it encounters. To
-        interact with the TypeSlayer, you'll find yourself using these
-        identifiers a lot.
-      </Typography>
-      <Typography>
-        This may seem like an annoying detail, and you may be wondering why you
-        can't just search by name. But consider that actually most types
-        anonymous, and don't even have names.
-      </Typography>
-      <Typography>
-        Also, as strange as this may sound, almost every TypeScript codebase has
-        many distinct types that share the same name. Consider a codebase that
-        names generic parameters <InlineCode primary>T</InlineCode>. The
-        TypeScript compiler will assign a different{" "}
-        <InlineCode primary>id</InlineCode> to each of these types, even though
-        they all have the same name.
-      </Typography>
-    </Callout>
+const SearchField = () => {
+  const field = useTypeSearch();
+  const { data: stats } = useGetAppStats();
+  return (
+    <Box role="search">
+      <InputBase
+        id="type-search"
+        fullWidth
+        {...field}
+        placeholder="search by type id or name"
+        inputProps={{ "aria-label": "search by type id or name" }}
+        startAdornment={<SearchIcon sx={{ mr: 1.5, opacity: 0.7 }} />}
+        endAdornment={
+          stats && (
+            <Typography
+              variant="body2"
+              color="textSecondary"
+              sx={{ whiteSpace: "nowrap" }}
+            >
+              {stats.typesCount.toLocaleString()} types
+            </Typography>
+          )
+        }
+        sx={{
+          height: 50,
+          px: 2,
+          fontSize: "1.1rem",
+          border: 1,
+          borderColor: metal[5],
+          backgroundColor: metal[0],
+          "&.Mui-focused": { borderColor: "secondary.main" },
+        }}
+      />
+    </Box>
   );
+};
 
-  const validSearch =
-    numberSearch > 0 && !Number.isNaN(numberSearch) && resolvedType;
+const Results = ({ name }: { name: string }) => {
+  const { data: found, isLoading } = useFindTypes(name);
+  const friendlyPackageName = useFriendlyPackageName();
+
+  if (isLoading) {
+    return <CenterLoader />;
+  }
+  if (!found || found.length === 0) {
+    return (
+      <>
+        <Typography>
+          no type has <InlineCode>{name}</InlineCode> in its name.
+        </Typography>
+        <WhatIsAnId />
+      </>
+    );
+  }
+  return (
+    <>
+      <Typography color="textSecondary">
+        {found.length < MAX_FOUND
+          ? `${found.length} with that in its name`
+          : `the first ${MAX_FOUND} with that in its name`}
+        . the same name can be there many times: that's one for each time that a
+        generic type was filled in.
+      </Typography>
+      <Box component="table" sx={tableStyles}>
+        <thead>
+          <tr>
+            <th>name</th>
+            <th>from</th>
+            <th className="number">id</th>
+          </tr>
+        </thead>
+        <tbody>
+          {found.map(({ id, name, path }) => (
+            <tr key={id}>
+              <td>
+                <CellText>
+                  <PageLink
+                    to="/search/$typeId"
+                    params={{ typeId: String(id) }}
+                    sx={{ ...codeStyles, color: "secondary.main" }}
+                  >
+                    {name}
+                  </PageLink>
+                </CellText>
+              </td>
+              <Box component="td" sx={{ color: "text.secondary" }}>
+                <CellText>{path && friendlyPackageName(path)}</CellText>
+              </Box>
+              <td className="number">
+                <CellText>{id}</CellText>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Box>
+    </>
+  );
+};
+
+const Section = ({
+  title,
+  from,
+  children,
+}: {
+  title: string;
+  from?: ReactNode;
+  children: ReactNode;
+}) => (
+  <Stack component="section" sx={{ gap: 1.5, minWidth: 0 }}>
+    <Stack direction="row" sx={{ gap: 1.5, alignItems: "baseline" }}>
+      <Typography variant="h4" component="h2">
+        {title}
+      </Typography>
+      {from && (
+        <Typography variant="body2" color="textSecondary">
+          {from}
+        </Typography>
+      )}
+    </Stack>
+    {children}
+  </Stack>
+);
+
+const TypePage = ({ typeId }: { typeId: TypeId }) => {
+  const { data: loaded, isLoading } = useGetResolvedTypeById(typeId);
+  const { type, name } = useTypeName(typeId);
+
+  if (isLoading) {
+    return <CenterLoader />;
+  }
+  if (!loaded || !type) {
+    return (
+      <>
+        <Typography>
+          there's no type with the id <InlineCode>{typeId}</InlineCode>.
+        </Typography>
+        <WhatIsAnId />
+      </>
+    );
+  }
 
   return (
-    <Box sx={{ pl: 4, pr: 3, overflowY: "scroll", maxHeight: "100%" }}>
+    <>
       <Stack
-        sx={{
-          flexDirection: "row",
-          justifyContent: "space-between",
-          gap: 1,
-          mt: 4,
-          mb: 2,
-          width: "50%",
-          minWidth: "50%",
-          maxWidth: "50%",
-        }}
+        direction="row"
+        sx={{ gap: 3, alignItems: "flex-start", flexWrap: "wrap" }}
       >
-        <Typography variant="h2">Search</Typography>
-        {appStats ? (
-          <StatPill label="Types" value={appStats.typesCount} />
-        ) : null}
-      </Stack>
-      <Stack
-        sx={{
-          gap: 3,
-        }}
-      >
-        <TextField
-          placeholder="search by type id"
-          variant="outlined"
-          type="number"
-          sx={{
-            width: "50%",
-            minWidth: "50%",
-            maxWidth: "50%",
-          }}
-          value={search}
-          onChange={event => {
-            const newValue = event.target.value;
-            setSearch(newValue);
-            if (newValue) {
-              navigate({ to: `/search/${newValue}` });
-            } else {
-              navigate({ to: "/search" });
-            }
-          }}
-        />
-        <Stack
-          direction="row"
-          sx={{
-            gap: 4,
-          }}
-        >
-          <Stack
-            sx={{
-              width: "50%",
-              minWidth: "50%",
-              maxWidth: "50%",
-              overflow: "auto",
-              height: "100%",
-              gap: 3,
-            }}
+        <Stack sx={{ gap: 1.25, flex: "1 1 460px", minWidth: 0 }}>
+          <TypeTitle name={name} component="h1" isLarge />
+          <TypeFacts type={type} />
+        </Stack>
+        <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
+          <PageButton
+            variant="outlined"
+            to="/type-graph/$typeId"
+            params={{ typeId: String(typeId) }}
           >
-            <Stack>
-              <Typography variant="h5">Type Definition</Typography>
-
-              <Typography
-                sx={{
-                  fontSize: 12,
-                }}
-              >
-                {" "}
-                <Link
-                  underline="hover"
-                  color="inherit"
-                  sx={{ fontWeight: "normal" }}
-                  href="/type-graph"
-                >
-                  (recursively expanded)
-                </Link>
-              </Typography>
-            </Stack>
-            {isLoading ? (
-              <CenterLoader />
-            ) : validSearch ? (
-              <Box
-                sx={{
-                  backgroundColor: panelBackground,
-                  border: 1,
-                  borderColor: "divider",
-                  p: 2,
-                  overflowY: "auto",
-                }}
-              >
-                <DisplayRecursiveType id={numberSearch} />
-              </Box>
-            ) : null}
-
-            {typeString && validSearch ? (
-              <>
-                <Divider />
-                <Typography variant="h5">
-                  Raw Type Definition{" "}
-                  <Typography
-                    sx={{
-                      fontSize: 12,
-                    }}
-                  >
-                    <Link
-                      underline="hover"
-                      color="inherit"
-                      sx={{ fontWeight: "normal" }}
-                      href="/raw-data/types"
-                    >
-                      (from <InlineCode>Raw Data</InlineCode>{" "}
-                      <InlineCode>|</InlineCode>{" "}
-                      <InlineCode>{TYPES_JSON_FILENAME}</InlineCode>)
-                    </Link>
-                  </Typography>
-                </Typography>
-                <Code value={typeString} />
-              </>
-            ) : isLoading ? null : (
-              callout
-            )}
-          </Stack>
-
-          <Stack
-            sx={{
-              flexGrow: 1,
-              overflow: "auto",
-              mb: 1,
-              gap: 3,
-            }}
-          >
-            {validSearch ? (
-              <>
-                <Stack>
-                  <Typography variant="h5">Types Relations</Typography>
-
-                  <Typography
-                    sx={{
-                      fontSize: 12,
-                    }}
-                  >
-                    {" "}
-                    <Link
-                      underline="hover"
-                      color="inherit"
-                      sx={{ fontWeight: "normal" }}
-                      href="/type-graph"
-                    >
-                      (from <InlineCode>Type Graph</InlineCode>)
-                    </Link>
-                  </Typography>
-                </Stack>
-                <TypeRelationsContent typeId={resolvedType.id} />
-              </>
-            ) : null}
-          </Stack>
+            show in graph
+          </PageButton>
+          <CopyPromptButton
+            prompt={`Look at the type "${name}" (id ${typeId} in the types.json of TypeScript's --generateTrace). This is what the compiler has about it:\n\n${JSON.stringify(type, null, 2)}\n\nExplain where it comes from and what it's made of, and whether it's a problem for the speed of type checking. The \`inspect\` tool of TypeSlayer has more about it.`}
+          />
         </Stack>
       </Stack>
-    </Box>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "minmax(0, 1fr)",
+            md: "minmax(0, 1fr) minmax(0, 1fr)",
+          },
+          gap: 5,
+        }}
+      >
+        <Stack sx={{ gap: 4, minWidth: 0 }}>
+          <Section title="definition" from="recursively expanded">
+            <Box sx={{ overflowX: "auto" }}>
+              <DisplayRecursiveType id={typeId} />
+            </Box>
+          </Section>
+          <Section
+            title="raw type definition"
+            from={
+              <PageLink
+                to="/raw-data/$fileId"
+                params={{ fileId: "types-json" }}
+              >
+                from {TYPES_JSON_FILENAME} in Raw Data
+              </PageLink>
+            }
+          >
+            <Code value={JSON.stringify(type, null, 2)} lang="json" />
+          </Section>
+        </Stack>
+        <Stack sx={{ gap: 4, minWidth: 0 }}>
+          <Section
+            title="used by"
+            from={<PageLink to="/type-graph">from the Type Graph</PageLink>}
+          >
+            <UsedBy typeId={typeId} />
+          </Section>
+          <Section title="made of">
+            <MadeOf typeId={typeId} />
+          </Section>
+        </Stack>
+      </Box>
+    </>
+  );
+};
+
+export const SearchTypes = () => {
+  const { typeId } = useParams({ strict: false });
+  const { name }: { name?: string } = useSearch({ strict: false });
+  const id = Number.parseInt(typeId ?? "", 10);
+
+  return (
+    <Page width={1320}>
+      <SearchField />
+      {id > 0 ? (
+        <TypePage key={id} typeId={id} />
+      ) : name ? (
+        <Results name={name} />
+      ) : (
+        <WhatIsAnId />
+      )}
+    </Page>
   );
 };

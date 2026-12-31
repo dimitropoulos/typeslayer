@@ -1,0 +1,46 @@
+{
+  "name": "@typeslayer/website",
+  "version": "0.0.0",
+  "private": true,
+  "description": "typeslayer.dev",
+  "type": "module",
+  "exports": {
+    "./agent": "./worker/agent.ts"
+  },
+  "repository": "github:dimitropoulos/typeslayer",
+  "scripts": {
+    "dev:web": "pnpm migrate:local && vite",
+    "build": "tsc && cf build",
+    "deploy": "tsc && cf deploy",
+    "migrate": "cf d1 migrations apply 25fbf09c-c797-4ff0-972b-54ae8d115b90",
+    "migrate:local": "pnpm migrate --local && cf d1 migrations apply d1e8e916-ee3f-45ba-9537-853a2a5c72ce --local --dir ../feedback/migrations",
+    "migrate:preview": "cf d1 migrations apply e00eb977-00fa-4fac-a885-e411f103d06f",
+    "preview": "tsc && node ../../scripts/deploy-preview.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@emotion/react": "11.14.0",
+    "@emotion/styled": "11.14.1",
+    "@mui/icons-material": "9.6.0",
+    "@mui/material": "9.6.0",
+    "@typeslayer/common": "workspace:*",
+    "@typeslayer/docs": "workspace:*",
+    "@typeslayer/feedback": "workspace:*",
+    "@typeslayer/validate": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@cloudflare/workers-types": "5.20261223.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "cf": "1.4.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

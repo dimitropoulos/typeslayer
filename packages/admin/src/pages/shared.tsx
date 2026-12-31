@@ -1,37 +1,59 @@
 import { Box, Typography } from "@mui/material";
 import type { ReactNode } from "react";
-import type {
-  BigOne,
-  EventName,
-  FailureKind,
-  Outcome,
-  Series,
-  Source,
+import {
+  APP_SOURCES,
+  type BigOne,
+  type EventName,
+  type FailureKind,
+  type Outcome,
+  type Outcomes,
+  type Series,
+  type Source,
+  SOURCES,
 } from "../../shared/api";
 import { COLORS } from "../colors";
 import { BarList } from "../components/bar-list";
 import { TextLink } from "../components/links";
 import { Panel } from "../components/page";
+import { StatTile } from "../components/stats";
 import { type ChartKey, TimeChart } from "../components/time-chart";
-import { baseName, SOURCE_LABELS } from "../utils";
+import { baseName, formatNumber, formatShare, SOURCE_LABELS } from "../utils";
 
-export const SOURCE_KEYS: ChartKey<Source>[] = [
-  { key: "GUI", label: SOURCE_LABELS.GUI, color: COLORS.GUI },
-  { key: "MCP", label: SOURCE_LABELS.MCP, color: COLORS.MCP },
-];
+const keysOf = <S extends Source>(sources: readonly S[]): ChartKey<S>[] =>
+  sources.map(source => ({
+    key: source,
+    label: SOURCE_LABELS[source],
+    color: COLORS[source],
+  }));
+
+export const SOURCE_KEYS = keysOf(SOURCES);
+export const APP_SOURCE_KEYS = keysOf(APP_SOURCES);
 
 const OUTCOME_KEYS: ChartKey<Outcome>[] = [
-  { key: "success", label: "Worked", color: COLORS.success },
-  { key: "fail", label: "Failed", color: COLORS.fail },
+  { key: "success", label: "worked", color: COLORS.success },
+  { key: "fail", label: "failed", color: COLORS.fail },
 ];
 
 export const OutcomesPanel = ({ series }: { series: Series<Outcome> }) => (
-  <Panel title="Over time">
+  <Panel title="over time">
     <TimeChart series={series} keys={OUTCOME_KEYS} />
   </Panel>
 );
 
-const EventLink = ({
+/** Finding something isn't a failure of the command */
+export const ChecksTile = ({
+  outcomes: { success, fail },
+}: {
+  outcomes: Outcomes;
+}) => (
+  <StatTile
+    label="checks that found something"
+    value={formatShare(fail, success + fail)}
+    note={`${formatNumber(fail)} of ${formatNumber(success + fail)}`}
+  />
+);
+
+export const EventLink = ({
   name,
   id,
   children,
@@ -55,7 +77,7 @@ const EventLink = ({
 );
 
 export const FailuresPanel = ({
-  title = "Why it failed",
+  title = "why it failed",
   name,
   failures,
   limit = 12,
@@ -65,9 +87,9 @@ export const FailuresPanel = ({
   name: EventName;
   failures: FailureKind[];
 }) => (
-  <Panel title={title} note="Each one opens its latest example.">
+  <Panel title={title} note="each one opens its latest example.">
     {failures.length === 0 ? (
-      <Typography>Nothing failed.</Typography>
+      <Typography>nothing failed.</Typography>
     ) : (
       <BarList
         limit={limit}
@@ -95,7 +117,7 @@ export const BiggestPanel = ({
   name: EventName;
   items: BigOne[];
 }) => (
-  <Panel title={title} note="Only the biggest one of each project.">
+  <Panel title={title} note="only the biggest one of each project.">
     <BarList
       items={items.map(({ id, projectRoot, value }) => ({
         label: String(id),
@@ -103,7 +125,7 @@ export const BiggestPanel = ({
         content: (
           <Box title={projectRoot ?? undefined}>
             <EventLink name={name} id={id}>
-              {projectRoot ? baseName(projectRoot) : "Unknown project"}
+              {projectRoot ? baseName(projectRoot) : "unknown project"}
             </EventLink>
           </Box>
         ),

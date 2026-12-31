@@ -31,7 +31,7 @@ export const ShowMoreChildren = ({
             size="small"
             onClick={() => setCurrentlyShowing(prev => prev + incrementsOf)}
           >
-            Show {Math.min(incrementsOf, remaining).toLocaleString()} more
+            show {Math.min(incrementsOf, remaining).toLocaleString()} more
           </Button>
           <Typography
             variant="body2"

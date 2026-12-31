@@ -13,7 +13,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { panelBackground } from "@typeslayer/common";
 import { type ReactNode, useEffect } from "react";
-import { isRange, isSource, RANGES, SOURCES } from "../../shared/api";
+import { isRange, isSource, RANGES, APP_SOURCES } from "../../shared/api";
 import { useRange, useSource } from "../hooks";
 import { RANGE_LABELS, SOURCE_LABELS } from "../utils";
 
@@ -115,7 +115,7 @@ export const RangePicker = () => {
     <ToggleButtonGroup
       exclusive
       size="small"
-      aria-label="Time range"
+      aria-label="time range"
       value={range}
       onChange={(_event, value: unknown) => {
         if (isRange(value)) {
@@ -149,7 +149,7 @@ export const SourcePicker = () => {
     <ToggleButtonGroup
       exclusive
       size="small"
-      aria-label="Where it was used"
+      aria-label="where it was used"
       value={source ?? "all"}
       onChange={(_event, value: unknown) => {
         if (value !== null) {
@@ -164,13 +164,13 @@ export const SourcePicker = () => {
         }
       }}
     >
-      {(["all", ...SOURCES] as const).map(value => (
+      {(["all", ...APP_SOURCES] as const).map(value => (
         <ToggleButton
           key={value}
           value={value}
           sx={{ textTransform: "none", px: 1.25, borderRadius: 0 }}
         >
-          {value === "all" ? "Both" : SOURCE_LABELS[value]}
+          {value === "all" ? "both" : SOURCE_LABELS[value]}
         </ToggleButton>
       ))}
     </ToggleButtonGroup>
@@ -197,13 +197,13 @@ export const QueryView = <T,>({
       severity={data === undefined ? "error" : "warning"}
       action={
         <Button size="small" variant="text" onClick={() => refetch()}>
-          Try again
+          try again
         </Button>
       }
     >
       {data === undefined
-        ? "This couldn't be loaded"
-        : "This might be out of date, because loading it again didn't work"}
+        ? "this couldn't be loaded"
+        : "this might be out of date, because loading it again didn't work"}
       : {error.message}
     </Alert>
   ) : null;
@@ -211,7 +211,7 @@ export const QueryView = <T,>({
   if (data === undefined) {
     return (
       alert ?? (
-        <Stack sx={{ gap: 2 }} aria-busy="true" aria-label="Loading">
+        <Stack sx={{ gap: 2 }} aria-busy="true" aria-label="loading">
           <Skeleton variant="rectangular" height={96} />
           <Skeleton variant="rectangular" height={280} />
         </Stack>
@@ -222,7 +222,7 @@ export const QueryView = <T,>({
     <>
       {alert}
       {isPlaceholderData && !error && (
-        <LinearProgress aria-label="Loading" sx={{ height: 2, mb: "-2px" }} />
+        <LinearProgress aria-label="loading" sx={{ height: 2, mb: "-2px" }} />
       )}
       {children(data)}
     </>

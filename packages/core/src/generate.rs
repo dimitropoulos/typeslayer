@@ -1,6 +1,8 @@
 //! Has the compiler write its files, and reads them
 use crate::{
     app_data::AppData,
+    checkers::CHECKERS_FILENAME,
+    file_reasons::{EXPLAIN_FLAGS, FILE_REASONS_FILENAME, take_file_reasons},
     process_controller::{CommandOutput, ProcessController},
     utils::make_cli_arg,
     validate::{
@@ -78,9 +80,28 @@ pub async fn run_generate_trace(
 
     // so that they can't be mistaken for the outputs of this run
     let dir_to_clean = outputs_dir.clone();
+    let reasons_path = outputs_dir.join(FILE_REASONS_FILENAME);
+    let _ = fs::remove_file(&reasons_path).await;
+    let _ = fs::remove_file(outputs_dir.join(CHECKERS_FILENAME)).await;
     run_blocking(move || remove_compiler_outputs(&dir_to_clean)).await?;
 
-    let command_output = app_data.call_typescript(process_controller, flag).await?;
+    let mut command_output = app_data
+        .call_typescript(process_controller, format!("{flag} {EXPLAIN_FLAGS}"))
+        .await?;
+
+    // Nobody wants to see these in between the errors
+    let stdout = std::mem::take(&mut command_output.stdout);
+    let project_root = app_data.project_root.clone();
+    command_output.stdout = run_blocking(move || {
+        let (files, rest) = take_file_reasons(&stdout, &project_root);
+        if !files.is_empty() {
+            let json = serde_json::to_vec(&files).map_err(|e| e.to_string())?;
+            std::fs::write(&reasons_path, json)
+                .map_err(|e| format!("Failed to write {reasons_path:?}: {e}"))?;
+        }
+        Ok(rest)
+    })
+    .await?;
 
     let normalized = run_blocking(move || normalize_compiler_outputs(&outputs_dir)).await;
     Ok((command_output, normalized))
@@ -277,7 +298,15 @@ pub mod tests {
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
             .collect();
         files.sort();
-        assert_eq!(files, ["analyze-trace.json", "trace.json", "types.json"]);
+        assert_eq!(
+            files,
+            [
+                "analyze-trace.json",
+                FILE_REASONS_FILENAME,
+                "trace.json",
+                "types.json"
+            ]
+        );
     }
 
     #[tokio::test]

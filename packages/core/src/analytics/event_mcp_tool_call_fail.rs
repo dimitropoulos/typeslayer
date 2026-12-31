@@ -43,7 +43,7 @@ pub struct EventMcpToolCallFailArgs {
 }
 
 /// The first sentence, without what's different for every project
-fn summarize(message: &str) -> String {
+pub fn summarize(message: &str) -> String {
     static SPECIFICS: OnceLock<Regex> = OnceLock::new();
     let specifics = SPECIFICS
         .get_or_init(|| Regex::new(r"`[^`]*`|\S*[/\\]\S*[^\s.,:]|\d+(?:[.,]\d+)*").unwrap());

@@ -69,7 +69,7 @@ jobs:
           sudo apt-get update
           # Tauri GUI/build deps
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
-          # xcap (screenshots) deps on Ubuntu/Debian
+          # what the plugins of Tauri and their tools need
           sudo apt-get install -y \
             pkg-config libclang-dev \
             libxcb1-dev libxrandr-dev libdbus-1-dev \
@@ -262,6 +262,17 @@ jobs:
           name: "TypeSlayer ${{ steps.taginfo.outputs.version }}"
           draft: false
           prerelease: false
+          # this is where people look for something to download, and that's not the way to get it
+          body: |
+            run this next to your `package.json`. it always gets you the newest version, and there's nothing to install:
+
+            ```bash
+            npx typeslayer
+            ```
+
+            or, for your agent: `claude mcp add typeslayer -- npx -y typeslayer mcp`, and for the command line: `npx @typeslayer/cli`.
+
+            the files below are only a backup, for when you can't use npm. they don't update themselves.
           files: |
             npm/linux-x64/typeslayer-${{ steps.taginfo.outputs.version }}-linux-x64
             npm/darwin-arm64/typeslayer-${{ steps.taginfo.outputs.version }}.darwin-arm64
@@ -306,6 +317,8 @@ jobs:
           # the other binaries aren't on npm yet, and they aren't for this computer
           npm install "$RUNNER_TEMP"/packages/*.tgz
           npx typeslayer-cli --version
+          # and without the package that picks the right one
+          npx typeslayer-cli-linux-x64 --version
 
       - name: Verify tag matches package version
         if: startsWith(github.ref, 'refs/tags/typeslayer-v') # a manual run only tests the build
@@ -330,3 +343,12 @@ jobs:
               (cd "npm/$package" && npm publish --access public --tag latest)
             fi
           done
+
+      # `uses: dimitropoulos/typeslayer@v0` in GitHub, and the template for GitLab. They need what was just published.
+      - name: Move the tags for CI
+        if: startsWith(github.ref, 'refs/tags/typeslayer-v')
+        run: |
+          VERSION="${GITHUB_REF_NAME#typeslayer-}"
+          git tag --force "$VERSION"
+          git tag --force "${VERSION%%.*}"
+          git push --force origin "refs/tags/$VERSION" "refs/tags/${VERSION%%.*}"

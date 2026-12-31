@@ -98,6 +98,22 @@ pub struct Collector {
     is_cut_off: bool,
 }
 
+/// Where the file system doesn't care about upper and lower case, the compiler writes the same path in two ways: as it is when
+/// it parses and checks a file, and in lowercase when it binds it. This puts them together, under the real one.
+fn merge_spellings(mut durations: HashMap<String, f64>) -> HashMap<String, f64> {
+    let real: Vec<String> = durations
+        .keys()
+        .filter(|path| path.chars().any(char::is_uppercase))
+        .cloned()
+        .collect();
+    for path in real {
+        if let Some(duration) = durations.remove(&path.to_lowercase()) {
+            *durations.entry(path).or_default() += duration;
+        }
+    }
+    durations
+}
+
 pub struct Collected {
     pub spans: ParseResult,
     pub depth_limits: Vec<(DepthLimitKind, DepthLimitHit)>,
@@ -277,7 +293,16 @@ impl Collector {
         };
         waiting.retain(|index| {
             let hit = &mut self.hits[*index];
-            let is_inside = (start..=end).contains(&hit.ts);
+            // The clock of Windows can stand still for a while, so what has the same time can have begun after the limit. It's
+            // only worth believing for the file that's being checked, because everything else is just looked up from there.
+            let is_after = start > hit.ts
+                || (start == hit.ts
+                    && hit
+                        .hit
+                        .path
+                        .as_ref()
+                        .is_some_and(|checked| !checked.eq_ignore_ascii_case(&path)));
+            let is_inside = !is_after && hit.ts <= end;
             if is_inside {
                 hit.hit.path = Some(path.to_string());
                 hit.position = Some(pos);
@@ -321,9 +346,35 @@ impl Collector {
             },
             depth_limits,
             node_modules: self.node_modules,
-            file_durations: self.file_durations,
+            file_durations: merge_spellings(self.file_durations),
             unknown: self.unknown,
             is_cut_off: self.is_cut_off,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn puts_both_spellings_of_a_path_together() {
+        let durations = [
+            ("/Users/me/src/Main.ts", 1.0),
+            ("/users/me/src/main.ts", 2.0),
+            ("/lib/other.ts", 4.0),
+        ];
+        let merged = merge_spellings(
+            durations
+                .map(|(path, duration)| (path.to_string(), duration))
+                .into(),
+        );
+        assert_eq!(
+            merged,
+            HashMap::from([
+                ("/Users/me/src/Main.ts".to_string(), 3.0),
+                ("/lib/other.ts".to_string(), 4.0),
+            ])
+        );
     }
 }

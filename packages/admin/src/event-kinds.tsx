@@ -1,10 +1,13 @@
 import AccountTree from "@mui/icons-material/AccountTree";
 import Bolt from "@mui/icons-material/Bolt";
 import BugReport from "@mui/icons-material/BugReport";
-import EmojiEvents from "@mui/icons-material/EmojiEvents";
+import FolderCopy from "@mui/icons-material/FolderCopy";
+import ViewStream from "@mui/icons-material/ViewStream";
+import FactCheck from "@mui/icons-material/FactCheck";
 import Feedback from "@mui/icons-material/Feedback";
 import GeneratingTokens from "@mui/icons-material/GeneratingTokens";
 import Hub from "@mui/icons-material/Hub";
+import Insights from "@mui/icons-material/Insights";
 import ManageSearch from "@mui/icons-material/ManageSearch";
 import MenuBook from "@mui/icons-material/MenuBook";
 import OpenInNew from "@mui/icons-material/OpenInNew";
@@ -12,16 +15,18 @@ import PowerSettingsNew from "@mui/icons-material/PowerSettingsNew";
 import SmartToy from "@mui/icons-material/SmartToy";
 import Speed from "@mui/icons-material/Speed";
 import TableChart from "@mui/icons-material/TableChart";
+import Terminal from "@mui/icons-material/Terminal";
 import ViewQuilt from "@mui/icons-material/ViewQuilt";
 import ZoomIn from "@mui/icons-material/ZoomIn";
 import type { SvgIconComponent } from "@mui/icons-material";
-import type { EventName, McpTool, Outcome, StatsPage } from "../shared/api";
+import type { EventName, Outcome, StatsPage, Tool } from "../shared/api";
 
 interface EventKind {
   title: string;
   outcome: Outcome;
   Icon: SvgIconComponent;
-  page: Exclude<StatsPage, "overview">;
+  /** CI has a page of its own, but its events are the ones of the command line */
+  page: Exclude<StatsPage, "overview" | "ci" | "releases" | "ecosystem">;
 }
 
 const kind = (
@@ -33,31 +38,31 @@ const kind = (
 
 export const EVENT_KINDS: Record<EventName, EventKind> = {
   app_started_success: kind(
-    "App started",
+    "app started",
     "success",
     PowerSettingsNew,
     "app-started",
   ),
   app_started_fail: kind(
-    "App start failed",
+    "app start failed",
     "fail",
     PowerSettingsNew,
     "app-started",
   ),
   generate_trace_success: kind(
-    "Trace generated",
+    "trace generated",
     "success",
     GeneratingTokens,
     "generate-trace",
   ),
   generate_trace_fail: kind(
-    "Trace failed",
+    "trace failed",
     "fail",
     GeneratingTokens,
     "generate-trace",
   ),
   analyze_trace_success: kind(
-    "Trace analyzed",
+    "trace analyzed",
     "success",
     ZoomIn,
     "analyze-trace",
@@ -67,13 +72,22 @@ export const EVENT_KINDS: Record<EventName, EventKind> = {
   type_graph_fail: kind("Graph failed", "fail", Hub, "type-graph"),
   mcp_tool_call_success: kind("MCP tool used", "success", SmartToy, "mcp"),
   mcp_tool_call_fail: kind("MCP tool failed", "fail", SmartToy, "mcp"),
+  cli_command_success: kind("command worked", "success", Terminal, "cli"),
+  cli_command_fail: kind("command failed", "fail", Terminal, "cli"),
 };
 
-export const TOOL_ICONS: Record<McpTool, SvgIconComponent> = {
+export const TOOL_ICONS: Record<Tool, SvgIconComponent> = {
+  check: FactCheck,
+  "find-projects": AccountTree,
+  "analyze-trace": ZoomIn,
+  open: OpenInNew,
+  "bug-report": BugReport,
   benchmark: Speed,
   inspect: ManageSearch,
-  awards: EmojiEvents,
+  findings: Insights,
   treemap: ViewQuilt,
+  files: FolderCopy,
+  checkers: ViewStream,
   query: TableChart,
   find_projects: AccountTree,
   open_in_app: OpenInNew,

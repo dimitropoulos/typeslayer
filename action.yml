@@ -1,0 +1,173 @@
+name: TypeSlayer
+description: A thumbs-up on pull requests that keep your types fast, and a comment with what to fix on the others
+author: Dimitri Mitropoulos
+branding:
+  icon: zap
+  color: red
+
+inputs:
+  projects:
+    description: The directories or tsconfigs to check, separated by spaces or lines. Relative to `working-directory`, which is the default
+    default: ""
+  working-directory:
+    description: Where to run
+    default: "."
+  allow:
+    description: Limits that don't fail, separated by spaces or lines, like `removeSubtypes`
+    default: ""
+  strict:
+    description: Also fail for the limits that are a normal part of comparing types
+    default: ""
+  only-new:
+    description: Whether it's fine if something was wrong before too. That's the default, and `false` fails for everything
+    default: ""
+  max-increase:
+    description: Fail if type checking needs this much more than in the baseline, like `20%`. Several with a name, separated by spaces or lines, like `types=20%`. By default it's what's in `typeslayer.toml`, and 10% if there isn't one
+    default: ""
+  baseline:
+    description: A file that `typeslayer-cli check --save` made. By default it's what this action saved when it last ran on the branch that the pull request is for
+    default: ""
+  app:
+    description: "`true` if the repository has the TypeSlayer GitHub App. Then the app adds a check, comments and gives the thumbs-up, also for forks, and this step doesn't need any permissions"
+    default: "false"
+  comment:
+    description: "`problems` gives the pull request a thumbs-up if everything is fine, and comments if it isn't. `always` comments with the numbers too if everything is fine. `never` does neither"
+    default: problems
+  fail:
+    description: Whether this step fails if something is wrong. With `false` it only comments
+    default: "true"
+  token:
+    description: To comment and give a thumbs-up with. It needs the permission `pull-requests write`
+    default: ${{ github.token }}
+  version:
+    description: The version of `@typeslayer/cli`. By default it's the same as the one of this action
+    default: ""
+
+outputs:
+  ok:
+    description: Whether nothing failed, `true` or `false`
+    value: ${{ steps.check.outputs.ok }}
+  results:
+    description: The path of a JSON file with everything that was found
+    value: ${{ steps.setup.outputs.results }}
+  report:
+    description: The path of the report, in Markdown
+    value: ${{ steps.setup.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install TypeSlayer
+      id: setup
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        PROJECTS: ${{ inputs.projects }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: |
+        # so that several of these in the same repository don't get mixed up
+        name=$(printf '%s\n' "$WORKING_DIRECTORY" $PROJECTS | git hash-object --stdin)
+        directory=".cache/typeslayer/$name"
+        mkdir -p ~/"$directory"
+        {
+          echo "name=$name"
+          echo "saved=~/$directory/baseline.json"
+          echo "results=$HOME/$directory/results.json"
+          echo "report=$HOME/$directory/report.md"
+          # the app looks for this name
+          echo "for-app=$HOME/$directory/typeslayer-$name.json"
+        } >> "$GITHUB_OUTPUT"
+        # it could be from an earlier job, if this isn't one of GitHub's own runners
+        rm -f ~/"$directory"/*
+
+        cli="$TYPESLAYER_CLI" # to try one that isn't published
+        if [ -z "$cli" ]; then
+          if [ -z "$VERSION" ]; then
+            VERSION=$(node -p 'JSON.parse(require("fs").readFileSync(process.env.GITHUB_ACTION_PATH + "/npm/cli/package.json", "utf8")).version')
+          fi
+          # not in the project, because it can have rules about which package manager is used
+          target="$RUNNER_TEMP/typeslayer-$VERSION"
+          mkdir -p "$target"
+          cd "$target"
+          echo '{"private":true}' > package.json
+          npm install --no-audit --no-fund --loglevel=error "@typeslayer/cli@$VERSION"
+          cli="$target/node_modules/.bin/typeslayer-cli"
+        fi
+        echo "cli=$cli" >> "$GITHUB_OUTPUT"
+
+    - name: Get what it was before
+      if: inputs.baseline == ''
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.setup.outputs.saved }}
+        key: typeslayer-1-${{ runner.os }}-${{ steps.setup.outputs.name }}-${{ github.event.pull_request.base.sha || github.event.before }}
+        # the last one, if that commit wasn't checked
+        restore-keys: typeslayer-1-${{ runner.os }}-${{ steps.setup.outputs.name }}-
+
+    - name: Check the types
+      id: check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        CLI: ${{ steps.setup.outputs.cli }}
+        RESULTS: ${{ steps.setup.outputs.results }}
+        REPORT: ${{ steps.setup.outputs.report }}
+        SAVED: ${{ steps.setup.outputs.saved }}
+        BASELINE: ${{ inputs.baseline }}
+        PROJECTS: ${{ inputs.projects }}
+        ALLOW: ${{ inputs.allow }}
+        STRICT: ${{ inputs.strict }}
+        ONLY_NEW: ${{ inputs.only-new }}
+        MAX_INCREASE: ${{ inputs.max-increase }}
+        COMMENT: ${{ inputs.comment }}
+        FAIL: ${{ inputs.fail }}
+        FOR_APP: ${{ inputs.app == 'true' && steps.setup.outputs.for-app || '' }}
+        TYPESLAYER_GITHUB_APP: ${{ inputs.app == 'true' && 'true' || '' }}
+      run: |
+        set -f # `*` in an input isn't about files
+        arguments=(--save "$RESULTS" --markdown "$REPORT" --annotate)
+        arguments+=(--baseline "${BASELINE:-${SAVED/#\~/$HOME}}")
+        for limit in $ALLOW; do arguments+=(--allow "$limit"); done
+        for max in $MAX_INCREASE; do arguments+=(--max-increase "$max"); done
+        if [ "$STRICT" = true ]; then arguments+=(--strict); fi
+        if [ -n "$ONLY_NEW" ]; then arguments+=("--only-new=$ONLY_NEW"); fi
+        if [ -n "$FOR_APP" ]; then
+          arguments+=(--github-app "$FOR_APP" --app-comment "$COMMENT")
+          if [ "$FAIL" = false ]; then arguments+=(--advisory); fi
+        elif [ "$COMMENT" != never ]; then
+          arguments+=("--comment=$COMMENT")
+        fi
+
+        code=0
+        "$CLI" check "${arguments[@]}" -- $PROJECTS || code=$?
+        if [ -f "$REPORT" ]; then cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"; fi
+        if [ -f "$RESULTS" ]; then cp "$RESULTS" "${SAVED/#\~/$HOME}"; fi
+        echo "ok=$([ $code = 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Give it to the app
+      if: inputs.app == 'true' && steps.check.outputs.code != '2'
+      uses: actions/upload-artifact@v7
+      with:
+        path: ${{ steps.setup.outputs.for-app }}
+        archive: false # its name is the one of the file then
+        overwrite: true # if the job runs again
+        retention-days: 7
+
+    # also if it failed, because then the next pull request isn't worse than this
+    - name: Save it, to compare with later
+      if: inputs.baseline == '' && steps.check.outputs.code != '2' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.setup.outputs.saved }}
+        key: typeslayer-1-${{ runner.os }}-${{ steps.setup.outputs.name }}-${{ github.sha }}
+
+    - name: Decide
+      shell: bash
+      env:
+        CODE: ${{ steps.check.outputs.code }}
+        # with the app, its check is the one that fails
+        FAIL: ${{ inputs.app != 'true' && inputs.fail }}
+      # 2 is that it couldn't be checked, so nobody knows if something is wrong
+      run: if [ "$CODE" = 1 ] && [ "$FAIL" = false ]; then exit 0; else exit "$CODE"; fi

@@ -148,6 +148,10 @@ pub type NodeModulePaths = IndexMap<String, Vec<String>>;
 pub struct AnalyzeTraceResult {
     pub depth_limits: IndexMap<DepthLimitKind, Vec<DepthLimitHit>>,
     pub file_statistics: FileStatistics,
+    /// From the first to the last event, in microseconds. The compiler works on several files at once, so that's much less than
+    /// what the files add up to. Results of older versions don't have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed: Option<f64>,
     pub duplicate_packages: Vec<DuplicatedPackage>,
     pub hot_spots: Vec<HotSpot>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

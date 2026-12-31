@@ -2,8 +2,8 @@ use crate::{
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
     app_data::AppData,
     process_controller::ProcessController,
-    type_graph::{CountAndMax, LinkKind, LinkKindData, NodeStatKind, NodeStatKindData},
-    utils::compute_window_title,
+    type_graph::{LinkKind, LinkKindData, NodeStatKind, NodeStatKindData},
+    utils::{compute_window_title, validate_project_root_path},
     validate::{trace_json::TraceEvent, utils::TypeId},
 };
 use indexmap::IndexMap;
@@ -23,7 +23,7 @@ pub async fn get_project_root(state: State<'_, &Mutex<AppData>>) -> Result<Strin
         .to_string())
 }
 
-async fn set_window_title(app: &AppHandle, title: String) -> Result<(), String> {
+pub async fn set_window_title(app: &AppHandle, title: String) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
         .ok_or_else(|| "main window not found".to_string())?;
@@ -38,11 +38,13 @@ pub async fn set_project_root(
     project_root: String,
 ) -> Result<(), String> {
     let mut app_data = state.lock().await;
-    let path_buf = PathBuf::from(project_root.clone());
-    let window_title = compute_window_title(path_buf.clone()).await;
-    set_window_title(&app, window_title).await?;
-    app_data.set_project_root(path_buf).await?;
-    Ok(())
+    app_data
+        .set_project_root(validate_project_root_path(&project_root)?)
+        .await?;
+    // somebody can edit it, and an old project in there would come back with that
+    app_data.update_typeslayer_config_toml().await;
+    let window_title = compute_window_title(app_data.project_root.clone()).await;
+    set_window_title(&app, window_title).await
 }
 
 #[tauri::command]
@@ -229,27 +231,6 @@ pub async fn get_type_graph_nodes_and_links(
     })
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct GraphStats {
-    pub link: IndexMap<LinkKind, CountAndMax>,
-    pub node: IndexMap<NodeStatKind, CountAndMax>,
-}
-
-#[tauri::command]
-pub async fn get_type_graph_stats(state: State<'_, &Mutex<AppData>>) -> Result<GraphStats, String> {
-    let app_data = state.lock().await;
-
-    let type_graph = app_data
-        .type_graph
-        .as_ref()
-        .ok_or_else(|| "type graph unavailable".to_string())?;
-    Ok(GraphStats {
-        link: type_graph.calculate_link_count_and_max(),
-        node: type_graph.calculate_node_stat_count_and_max(),
-    })
-}
-
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeAndLinkStats {
@@ -258,7 +239,7 @@ pub struct NodeAndLinkStats {
     pub path_map: IndexMap<TypeId, String>,
 }
 
-/// this command is for building the award winners page more efficiently (don't want to send the full stats)
+/// this command is for building the findings page more efficiently (don't want to send the full stats)
 #[tauri::command]
 pub async fn get_type_graph_limited_node_and_link_stats(
     state: State<'_, &Mutex<AppData>>,
@@ -270,10 +251,10 @@ pub async fn get_type_graph_limited_node_and_link_stats(
         .as_ref()
         .ok_or_else(|| "type graph unavailable".to_string())?;
 
-    let award_limit = app_data.settings.award_limit;
+    let findings_limit = app_data.settings.findings_limit;
 
     // go through type_graph.node_data_by_kind and type_graph.link_kind_data_by_kind
-    // and limit to the first `award_limit` entries for each kind
+    // and limit to the first `findings_limit` entries for each kind
     let limited_node_stats = type_graph
         .node_data_by_kind
         .clone()
@@ -282,7 +263,7 @@ pub async fn get_type_graph_limited_node_and_link_stats(
             kind_data.nodes = kind_data
                 .nodes
                 .into_iter()
-                .take(award_limit as usize)
+                .take(findings_limit as usize)
                 .collect();
             (kind, kind_data)
         })
@@ -296,7 +277,7 @@ pub async fn get_type_graph_limited_node_and_link_stats(
                 .by_target
                 .target_to_sources
                 .into_iter()
-                .take(award_limit as usize)
+                .take(findings_limit as usize)
                 .collect();
             (kind, kind_data)
         })

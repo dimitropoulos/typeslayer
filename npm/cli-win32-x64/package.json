@@ -23,6 +23,9 @@
   "files": [
     "typeslayer-cli.exe"
   ],
+  "bin": {
+    "typeslayer-cli-win32-x64": "typeslayer-cli.exe"
+  },
   "publishConfig": {
     "access": "public"
   }

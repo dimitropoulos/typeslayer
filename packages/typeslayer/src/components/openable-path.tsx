@@ -1,16 +1,12 @@
-import {
-  Stack,
-  type SxProps,
-  Typography,
-  type TypographyVariant,
-} from "@mui/material";
+import { Stack, Typography, type TypographyVariant } from "@mui/material";
+import { codeStyles } from "@typeslayer/common";
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback } from "react";
+import { type CSSProperties, useCallback } from "react";
 import { useProjectRoot, useRelativePaths } from "../hooks/tauri-hooks";
 import { friendlyPath } from "./utils";
 
 export const propertyTextStyle = {
-  fontFamily: "monospace",
+  ...codeStyles,
   fontSize: "0.9rem",
 };
 
@@ -29,7 +25,7 @@ export function OpenablePath({
   title?: string;
   pathVariant?: TypographyVariant;
   forceAbsolute?: boolean;
-  propertyTextStyle?: SxProps | undefined;
+  propertyTextStyle?: CSSProperties | undefined;
 }) {
   const relativePaths = useRelativePaths();
   const projectRoot = useProjectRoot();

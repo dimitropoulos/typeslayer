@@ -1,6 +1,6 @@
 //! Runs the compiler, and makes sense of what comes out
 
-use super::{awards::Awards, insights::Insights, projects::Project, query::Database, setup};
+use super::{findings::Findings, insights::Insights, projects::Project, query::Database, setup};
 use crate::{
     analytics::{
         TypeSlayerEvent,
@@ -8,7 +8,9 @@ use crate::{
         event_generate_trace_success::{EventGenerateTraceSuccess, EventGenerateTraceSuccessArgs},
     },
     app_data::AppData,
+    file_reasons::{FileGraph, read_file_reasons},
     generate::{run_generate_trace, validate_types_and_trace_async},
+    load_bearing::TypeUsers,
     process_controller::{CommandOutput, ProcessController},
     validate::{
         compiler_outputs::has_compiler_outputs, trace_json::TraceEvent, types_json::TypesJsonSchema,
@@ -100,8 +102,23 @@ pub struct Run {
     /// Files of the project that were changed while it was going on. It can have seen both versions of them.
     pub changed_files: Vec<String>,
     /// These take a while to make, and they aren't always needed
-    pub awards: OnceLock<Result<Awards, String>>,
+    pub findings: OnceLock<Result<Findings, String>>,
     pub database: OnceLock<Result<Database, String>>,
+    pub type_users: OnceLock<TypeUsers>,
+    pub file_graph: OnceLock<Option<FileGraph>>,
+}
+
+impl Run {
+    pub fn type_users(&self) -> &TypeUsers {
+        self.type_users.get_or_init(|| TypeUsers::new(&self.types))
+    }
+
+    /// `None` if it's not known why the files are there. That's only the case for benchmarks of older versions.
+    pub fn file_graph(&self) -> Option<&FileGraph> {
+        self.file_graph
+            .get_or_init(|| read_file_reasons(&self.outputs_dir, &[]).map(FileGraph::new))
+            .as_ref()
+    }
 }
 
 /// The files that were changed since then, out of these
@@ -235,8 +252,10 @@ impl Benchmark<'_> {
             outputs_dir: self.outputs_dir,
             finished: SystemTime::now(),
             changed_files,
-            awards: OnceLock::new(),
+            findings: OnceLock::new(),
             database: OnceLock::new(),
+            type_users: OnceLock::new(),
+            file_graph: OnceLock::new(),
         })
     }
 }
@@ -324,12 +343,9 @@ async fn choose_reference(
     for reference in references {
         let mut app = reference.app_data(base, PathBuf::new()).await;
         app.settings.extra_tsc_flags = String::new();
-        let command = app
-            .get_tsc_call("--listFilesOnly")
-            .into_process(&reference.root);
-        let Some(output) = controller.run_command(command).await? else {
-            continue;
-        };
+        let output = app
+            .run_compiler(controller, "--listFilesOnly".to_string())
+            .await?;
         let files = output
             .stdout
             .lines()

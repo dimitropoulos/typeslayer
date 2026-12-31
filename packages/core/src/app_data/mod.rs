@@ -1,25 +1,26 @@
 pub mod command;
 pub mod compiler;
+pub mod edit_config;
 pub mod init;
 pub mod settings;
 
 use crate::{
     analytics::{
-        TypeSlayerEvent,
+        TypeSlayerEvent, all_events,
         event_app_started_success::{EventAppStartedSuccess, EventAppStartedSuccessArgs},
     },
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
     app_data::{
         command::{PackageJSON, PackageManager, TSCCommand},
-        compiler::{DEFAULT_FLAGS, fix_dashes, launch_script, needs_declaration},
+        compiler::{DEFAULT_FLAGS, fix_dashes, launch_script, missing_flag},
         init::{
-            init_analyze_trace, init_cpu_profile, init_project_root, init_selected_tsconfig_with,
-            init_session_id, init_settings, init_type_graph, init_types_and_trace, init_verbose,
-            init_version_and_maybe_clear_outputs,
+            config_in, init_analyze_trace, init_cpu_profile, init_project_root,
+            init_selected_tsconfig_with, init_session_id, init_settings, init_type_graph,
+            init_types_and_trace, init_verbose, init_version_and_maybe_clear_outputs,
         },
         settings::Settings,
     },
-    layercake::{LayerCake, LayerCakeInitArgs, Source},
+    layercake::LayerCake,
     process_controller::{CommandOutput, ProcessController},
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::{
@@ -44,7 +45,15 @@ use ts_rs::TS;
 pub enum AppMode {
     GUI,
     CLI,
+    /// The command line too, but nobody is watching
+    CI,
     MCP,
+}
+
+impl AppMode {
+    pub fn is_command_line(&self) -> bool {
+        matches!(self, Self::CLI | Self::CI)
+    }
 }
 
 #[derive(Clone)]
@@ -87,13 +96,8 @@ impl AppData {
         };
 
         // Build a single LayerCake and reuse it across init functions
-        let mut cake = LayerCake::new(LayerCakeInitArgs {
-            config_filename: CONFIG_FILENAME,
-            precedence: [Source::Env, Source::Flag, Source::File],
-            env_prefix: "TYPESLAYER_",
-        });
-        cake.load_config_in_dir(data_dir.to_string_lossy().to_string())
-            .await?;
+        let mut cake = config_in(&data_dir).await?;
+        cake.rename_in_config("settings", "awardLimit", "findingsLimit");
 
         let project_root = init_project_root(&mut cake);
         let outputs_dir = data_dir.join(OUTPUTS_DIRECTORY);
@@ -146,7 +150,10 @@ impl AppData {
             app.selected_tsconfig = init_selected_tsconfig_with(&mut app.cake, &app.tsconfig_paths);
             app.update_typeslayer_config_toml().await;
         }
-        EventAppStartedSuccess::send(&app, EventAppStartedSuccessArgs {}).await;
+        // the app isn't there before it shows something, see `launch.rs`
+        if app.mode != AppMode::GUI {
+            EventAppStartedSuccess::send(&app, EventAppStartedSuccessArgs {}).await;
+        }
         Ok(app)
     }
 
@@ -302,28 +309,33 @@ impl AppData {
             .await
             .map_err(|e| format!("Failed to create data directory: {e}"))?;
 
-        let tsc_command = self.get_tsc_call(&flag);
-
-        let cwd = &self.project_root;
-
-        info!("[call_typescript] Executing command: {}", tsc_command);
-        info!("[call_typescript] Working directory: {:?}", cwd);
         info!("[call_typescript] Outputs directory: {}", outputs_dir);
+        self.run_compiler(process_controller, flag).await
+    }
 
-        let cmd = tsc_command.into_process(cwd);
+    /// Adds the flags that this project turns out to need
+    pub async fn run_compiler(
+        &self,
+        process_controller: &ProcessController,
+        mut flags: String,
+    ) -> Result<CommandOutput, String> {
+        let cwd = &self.project_root;
+        info!("[run_compiler] Working directory: {:?}", cwd);
+        loop {
+            let tsc_command = self.get_tsc_call(&flags);
+            info!("[run_compiler] Executing command: {}", tsc_command);
+            let output = process_controller
+                .run_command(tsc_command.into_process(cwd))
+                .await?
+                .ok_or("Command canceled")?;
 
-        const CANCELED: &str = "Command canceled";
-        let output = process_controller.run_command(cmd).await?.ok_or(CANCELED)?;
-        if !needs_declaration(&output.stdout) {
-            return Ok(output);
+            let known = format!("{} {flags}", self.settings.extra_tsc_flags);
+            let Some(missing) = missing_flag(&output.stdout, &known) else {
+                return Ok(output);
+            };
+            info!("[run_compiler] Trying it again with {missing}");
+            flags = format!("{flags} {missing}");
         }
-
-        info!("[call_typescript] Trying it again with --declaration");
-        let cmd = self
-            .get_tsc_call(&format!("{flag} --declaration"))
-            .into_process(cwd);
-        let output = process_controller.run_command(cmd).await?.ok_or(CANCELED)?;
-        Ok(output)
     }
 }
 
@@ -343,6 +355,8 @@ struct TypeSlayerConfig<'a> {
     verbose: bool,
     platform: &'a str,
     version: &'a str,
+    /// so that the ones that come later can be on, see `with_new_events`
+    known_analytics_events: Vec<String>,
     settings: &'a Settings,
     outputs: OutputTimestamps,
 }
@@ -372,6 +386,7 @@ impl AppData {
             verbose: self.verbose,
             platform: &self.platform,
             version: &self.version,
+            known_analytics_events: all_events(),
             settings: &self.settings,
             outputs,
         };

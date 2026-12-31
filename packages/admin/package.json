@@ -16,14 +16,13 @@
     "migrate:feedback:local": "cf d1 migrations apply d1e8e916-ee3f-45ba-9537-853a2a5c72ce --local --dir ../feedback/migrations",
     "migrate:local": "pnpm migrate --local && pnpm migrate:feedback:local",
     "migrate:preview": "cf d1 migrations apply 2c1e4217-ee43-4025-b780-bbd6d623feab",
-    "preview": "tsc && node scripts/deploy-preview.ts",
+    "preview": "tsc && node ../../scripts/deploy-preview.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
-    "@fontsource/roboto": "6.0.1",
     "@mui/icons-material": "9.6.0",
     "@mui/material": "9.6.0",
     "@mui/x-data-grid": "9.20.0",
@@ -46,6 +45,7 @@
     "@typeslayer/feedback": "workspace:*",
     "@typeslayer/rust-types": "workspace:*",
     "@typeslayer/validate": "workspace:*",
+    "@typeslayer/website": "workspace:*",
     "@vitejs/plugin-react": "6.4.0",
     "cf": "1.4.0",
     "typescript": "7.1.2",

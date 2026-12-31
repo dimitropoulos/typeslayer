@@ -23,6 +23,9 @@
   "files": [
     "typeslayer-cli"
   ],
+  "bin": {
+    "typeslayer-cli-linux-x64": "typeslayer-cli"
+  },
   "publishConfig": {
     "access": "public"
   }

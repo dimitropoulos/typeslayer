@@ -12,14 +12,6 @@ use crate::validate::utils::TypeId;
 
 pub const TYPE_GRAPH_FILENAME: &str = "type-graph.json";
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct CountAndMax {
-    pub count: usize,
-    pub max: usize,
-}
-
 #[derive(Eq, PartialEq, Hash, Debug, Clone, Serialize, Deserialize, VariantArray, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -197,7 +189,7 @@ pub enum NodeStatKind {
     AliasTypeArguments,
 }
 
-/// this exists to summarize the info so we can use it in awards
+/// this exists to summarize the info so we can use it in the findings
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphStatNode {
@@ -440,36 +432,6 @@ impl TypeGraph {
             .collect()
     }
 
-    pub fn calculate_node_stat_count_and_max(&self) -> IndexMap<NodeStatKind, CountAndMax> {
-        self.node_data_by_kind
-            .iter()
-            .map(|(kind, node_stat_category)| {
-                (
-                    kind.clone(),
-                    CountAndMax {
-                        count: node_stat_category.count,
-                        max: node_stat_category.max,
-                    },
-                )
-            })
-            .collect()
-    }
-
-    pub fn calculate_link_count_and_max(&self) -> IndexMap<LinkKind, CountAndMax> {
-        self.link_kind_data_by_kind
-            .iter()
-            .map(|(kind, link_kind_data)| {
-                (
-                    kind.clone(),
-                    CountAndMax {
-                        count: link_kind_data.link_count,
-                        max: link_kind_data.by_source.max,
-                    },
-                )
-            })
-            .collect()
-    }
-
     pub fn calculate_type_kinds(&self, types: &TypesJsonSchema) -> IndexMap<Vec<Flag>, usize> {
         let mut type_kinds_map: IndexMap<Vec<Flag>, usize> = IndexMap::new();
         for t in types.iter().skip(1) {
@@ -478,5 +440,75 @@ impl TypeGraph {
         let mut type_kinds_vec: Vec<(Vec<Flag>, usize)> = type_kinds_map.into_iter().collect();
         type_kinds_vec.sort_by(|a, b| b.1.cmp(&a.1));
         IndexMap::from_iter(type_kinds_vec)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::validate::types_json::parse_types_json;
+    use serde_json::json;
+
+    fn types() -> TypesJsonSchema {
+        let types = json!([
+            { "id": 1, "flags": ["Any"], "intrinsicName": "any" },
+            { "id": 2, "flags": ["Object"], "symbolName": "Imp", "firstDeclaration": { "path": "/p/imp.ts", "start": { "line": 1, "character": 1 }, "end": { "line": 1, "character": 5 } } },
+            { "id": 3, "flags": ["Union"], "symbolName": "Demon", "unionTypes": [1, 2] },
+            { "id": 4, "flags": ["Union"], "unionTypes": [1, 2, 3] },
+            { "id": 5, "flags": ["Object"], "instantiatedType": 2, "typeArguments": [3] },
+        ]);
+        parse_types_json("types.json".into(), types.to_string().as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn has_every_relation_from_both_ends() {
+        let graph = TypeGraph::from_types(&types(), 100);
+        assert_eq!((graph.node_count, graph.link_count), (5, 7));
+
+        let unions = &graph.link_kind_data_by_kind[&LinkKind::UnionTypes];
+        assert_eq!((unions.by_target.max, unions.by_target.count), (2, 3));
+        assert_eq!(unions.by_target.target_to_sources[&2], [3, 4]);
+        // the largest one is first
+        assert_eq!((unions.by_source.max, unions.by_source.count), (3, 2));
+        assert_eq!(unions.by_source.source_to_targets[0], [1, 2, 3]);
+
+        // every kind is there, also if there's nothing of it
+        assert_eq!(graph.link_kind_data_by_kind.len(), LinkKind::VARIANTS.len());
+        assert_eq!(graph.path_map.get(&2).unwrap(), "/p/imp.ts");
+    }
+
+    #[test]
+    fn the_limit_is_only_about_the_list() {
+        let graph = TypeGraph::from_types(&types(), 1);
+        let unions = &graph.node_data_by_kind[&NodeStatKind::UnionTypes];
+        assert_eq!((unions.count, unions.max), (2, 3));
+        let ids: Vec<_> = unions.nodes.iter().map(|node| node.id).collect();
+        assert_eq!(ids, [4]);
+    }
+
+    #[test]
+    fn counts_the_kinds_of_types() {
+        let kinds = TypeGraph::from_types(&types(), 100).type_kinds;
+        let kinds: Vec<_> = kinds.into_iter().collect();
+        assert_eq!(kinds.len(), 3);
+        assert_eq!(kinds.iter().map(|(_, count)| count).sum::<usize>(), 5);
+        assert_eq!(kinds.last().unwrap(), &(vec![Flag::Any], 1));
+    }
+
+    #[test]
+    fn reads_the_file_that_it_writes() {
+        // it's in its own compact format
+        let graph = TypeGraph::from_types(&types(), 100);
+        let json = serde_json::to_string_pretty(&graph).unwrap();
+        let again: TypeGraph = serde_json::from_str(&json).unwrap();
+        assert_eq!(serde_json::to_string_pretty(&again).unwrap(), json);
+        assert_eq!(again.type_kinds, graph.type_kinds);
+
+        let empty = TypeGraph::from_types(&Vec::new(), 100);
+        let json = serde_json::to_string(&empty).unwrap();
+        assert_eq!(
+            serde_json::from_str::<TypeGraph>(&json).unwrap().link_count,
+            0
+        );
     }
 }

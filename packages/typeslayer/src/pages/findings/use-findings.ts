@@ -1,0 +1,228 @@
+import {
+  useAnalyzeTrace,
+  useCompilationFiles,
+  useGetAppStats,
+  useTreemap,
+  useTypeGraphLimitedNodeAndLinkStats,
+} from "../../hooks/tauri-hooks";
+import { fileName, formatMicroseconds } from "../../components/utils";
+import type { AnalyzeTraceResult } from "../../types/analyze-trace";
+
+export interface Finding {
+  title: string;
+  /** How much of it there is */
+  value: string;
+  /** What that means, in one sentence */
+  meaning: string;
+  isProblem: boolean;
+  to: string;
+  link: string;
+}
+
+/** These are the same as in `packages/core/src/mcp/insights.rs` and `report.rs`, so an agent hears the same as you */
+const LARGE_UNION = 500;
+const LARGE_INTERSECTION = 10;
+/** The DOM has unions of about this many members, and nobody can change those */
+const LARGE_UNION_OF_ANYONE = 1_000;
+/** A file that takes more of the time than this isn't just one of many */
+const LARGE_SHARE = 0.2;
+const SLOW_FILE = 100_000;
+
+/** Every project with recursive types has these */
+export const NORMAL_LIMIT = "recursiveTypeRelatedTo_DepthLimit";
+
+export const isStandardLibrary = (path: string | undefined) =>
+  path !== undefined &&
+  /[\\/](typescript|@typescript[\\/][^\\/]+)[\\/]lib[\\/]lib\.[^\\/]*\.d\.ts$/.test(
+    path,
+  );
+
+/** How many are far ahead of the others, in a list that starts with the largest */
+export const countOutliers = (values: number[]) => {
+  const MIN_GAP = 1.5;
+  const MAX_OUTLIERS = 10;
+  const index = values
+    .slice(1, MAX_OUTLIERS + 1)
+    .findIndex((value, index) => values[index] >= value * MIN_GAP);
+  return index === -1 ? 0 : index + 1;
+};
+
+export const times = (count: number) =>
+  count === 1 ? "once" : `${count.toLocaleString()} times`;
+
+export const countLimits = (depthLimits: AnalyzeTraceResult["depthLimits"]) =>
+  Object.entries(depthLimits).reduce(
+    (total, [name, hits]) => total + (name === NORMAL_LIMIT ? 0 : hits.length),
+    0,
+  );
+
+/** `instantiateType_DepthLimit` is `instantiate-type-depth-limit` */
+const limitRoute = (name: string) =>
+  `/findings/${name
+    .replace("_", "")
+    .replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`;
+
+/** How often the compiler gave up, and where that happened the most */
+export const useLimitSummary = () => {
+  const { data: analyzeTrace } = useAnalyzeTrace();
+  if (!analyzeTrace) {
+    return null;
+  }
+  const [worst] = Object.entries(analyzeTrace.depthLimits)
+    .filter(([name]) => name !== NORMAL_LIMIT)
+    .sort(([, a], [, b]) => b.length - a.length)[0];
+  return {
+    count: countLimits(analyzeTrace.depthLimits),
+    to: limitRoute(worst),
+  };
+};
+
+export const useFindings = (): Finding[] => {
+  const { data: stats } = useTypeGraphLimitedNodeAndLinkStats();
+  const { data: analyzeTrace } = useAnalyzeTrace();
+  const limits = useLimitSummary();
+  const { data: files } = useTreemap();
+  const { data: appStats } = useGetAppStats();
+  const findings: Finding[] = [];
+
+  if (analyzeTrace && limits) {
+    const hits = limits.count;
+    findings.push({
+      title: "compiler limits",
+      value: hits === 0 ? "none" : times(hits),
+      meaning:
+        hits === 0
+          ? "the compiler never gave up on a type"
+          : "the compiler gave up on a type. it doesn't always report an error for that",
+      isProblem: hits > 0,
+      to: hits > 0 ? limits.to : limitRoute("instantiateType_DepthLimit"),
+      link: hits > 0 ? "see where" : "see the limits",
+    });
+
+    const { hotSpots } = analyzeTrace;
+    findings.push({
+      title: "hot spots",
+      value: hotSpots.length === 0 ? "none" : hotSpots.length.toLocaleString(),
+      meaning:
+        hotSpots.length === 0
+          ? "no file takes much longer than the others"
+          : `the slowest one takes ${formatMicroseconds(hotSpots[0].duration)}`,
+      isProblem: hotSpots.length > 0,
+      to: "/findings/hot-spots",
+      link:
+        hotSpots.length === 0 ? "how it's decided" : "look at the hot spots",
+    });
+  }
+
+  if (stats) {
+    const { nodes } = stats.nodeStats.unionTypes;
+    const values = nodes.map(({ value }) => value);
+    const outliers = countOutliers(values);
+    const isProblem = nodes.some(
+      ({ value, path }) =>
+        value >= LARGE_UNION_OF_ANYONE ||
+        (value >= LARGE_UNION && path && !isStandardLibrary(path)),
+    );
+    findings.push({
+      title: "largest union",
+      value: (values[0] ?? 0).toLocaleString(),
+      meaning:
+        outliers > 0 && !isProblem
+          ? "members. the types of the DOM and of CSS have unions of that size, so that can be normal"
+          : outliers > 0
+            ? `${outliers === 1 ? "it's" : `${outliers} of them are`} far ahead: the next one has ${values[outliers].toLocaleString()} members`
+            : "members. there's nothing that's far ahead of the others",
+      isProblem,
+      to: "/findings/source-union-types",
+      link: "look at the unions",
+    });
+
+    const intersections = stats.nodeStats.intersectionTypes.nodes;
+    findings.push({
+      title: "largest intersection",
+      value: (intersections[0]?.value ?? 0).toLocaleString(),
+      meaning:
+        "members. they're checked one by one, every time. an interface is only checked once",
+      isProblem: intersections.some(
+        ({ value, path }) =>
+          value >= LARGE_INTERSECTION && path && !isStandardLibrary(path),
+      ),
+      to: "/findings/source-intersection-types",
+      link: "look at the intersections",
+    });
+
+    const [first, second] =
+      stats.linkStats.instantiatedType.byTarget.targetToSources;
+    if (first) {
+      const [id, sources] = first;
+      const path = stats.pathMap[id];
+      findings.push({
+        title: "most instantiated type",
+        value: times(sources.length),
+        meaning: `each time is a type of its own.${
+          second ? ` the next one has ${second[1].length.toLocaleString()}` : ""
+        }`,
+        isProblem:
+          sources.length >= Math.max(300, (appStats?.typesCount ?? 0) / 50) &&
+          !isStandardLibrary(path),
+        to: "/findings/target-instantiated-type",
+        link: "look at the most used",
+      });
+    }
+  }
+
+  if (files && files.length > 0) {
+    const total = files.reduce((sum, { value }) => sum + value, 0);
+    const [slowest] = files;
+    const share = total > 0 ? slowest.value / total : 0;
+    findings.push({
+      title: "slowest file",
+      value: formatMicroseconds(slowest.value),
+      meaning: `${fileName(slowest.path ?? slowest.name)}, with ${(share * 100).toFixed(share < 0.1 ? 1 : 0)}% of the checking time`,
+      isProblem: share >= LARGE_SHARE && slowest.value >= SLOW_FILE,
+      to: "/treemap",
+      link: "open the treemap",
+    });
+  }
+
+  if (analyzeTrace) {
+    const packages = analyzeTrace.duplicatePackages;
+    findings.push({
+      title: "duplicate packages",
+      value: packages.length === 0 ? "none" : packages.length.toLocaleString(),
+      meaning:
+        packages.length === 0
+          ? "nothing is in there more than once"
+          : `${packages
+              .slice(0, 3)
+              .map(({ name }) => name)
+              .join(", ")}${packages.length > 3 ? ", …" : ""}`,
+      isProblem: packages.length > 0,
+      to: "/findings/duplicate-packages",
+      link: packages.length === 0 ? "what it checks" : "look at the packages",
+    });
+  }
+
+  return findings.sort((a, b) => Number(b.isProblem) - Number(a.isProblem));
+};
+
+export const useProblemCount = () =>
+  useFindings().filter(({ isProblem }) => isProblem).length;
+
+/** Whether there's anything to look at yet */
+export const useHasOutputs = () => {
+  const { data: stats, isLoading } = useGetAppStats();
+  return { hasOutputs: (stats?.typesCount ?? 0) > 0, isLoading };
+};
+
+export const useTotals = () => {
+  const { data: analyzeTrace } = useAnalyzeTrace();
+  const { data: stats } = useGetAppStats();
+  const { data: files } = useCompilationFiles();
+  return {
+    elapsed: analyzeTrace?.elapsed,
+    types: stats?.typesCount,
+    relations: stats?.linksCount,
+    files: files?.length,
+  };
+};

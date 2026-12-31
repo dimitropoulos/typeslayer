@@ -1,0 +1,57 @@
+@view-transition {
+  navigation: auto;
+}
+
+html {
+  scroll-padding-top: 80px;
+}
+
+/* Only after a click on a link. Whoever opens the page at a heading wants to be there already. */
+html:focus-within {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within {
+    scroll-behavior: auto;
+  }
+
+  @view-transition {
+    navigation: none;
+  }
+}
+
+/* Text made of the glyphs in one of the sheets. --px is how large a pixel of the font is. */
+.doom-text {
+  display: inline;
+}
+
+.doom-word {
+  display: inline-block;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.doom-glyph {
+  display: inline-block;
+  vertical-align: top;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  width: calc(var(--w) * var(--px));
+  background-position: calc(var(--x) * -1 * var(--px)) 0;
+  margin-right: calc(-1 * var(--px));
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+canvas,
+.pixelated {
+  image-rendering: pixelated;
+}

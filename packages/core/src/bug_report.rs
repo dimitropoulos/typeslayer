@@ -6,6 +6,7 @@ use crate::{
     analytics::ANALYTICS_EVENTS_FILENAME,
     analyze_trace::constants::ANALYZE_TRACE_FILENAME,
     app_data::AppData,
+    file_reasons::FILE_REASONS_FILENAME,
     log::LOG_FILENAME,
     type_graph::TYPE_GRAPH_FILENAME,
     utils::{CONFIG_FILENAME, PACKAGE_JSON_FILENAME, TSCONFIG_FILENAME},
@@ -29,7 +30,7 @@ pub const STDERR: &str = "stderr";
 pub const REPORT: &str = "report.md";
 
 /// What can be in it, and what that is. This is what people decide with whether they want to send it.
-const CONTENTS: [(&str, &str); 14] = [
+const CONTENTS: [(&str, &str); 15] = [
     (DESCRIPTION, "What was written about the problem"),
     (
         REPORT,
@@ -51,6 +52,10 @@ const CONTENTS: [(&str, &str); 14] = [
     (
         TRACE_JSON_FILENAME,
         "What the compiler did and how long that took, with the paths of your files",
+    ),
+    (
+        FILE_REASONS_FILENAME,
+        "Why every file is in the program: which file imports it, and how that's written",
     ),
     (
         ANALYZE_TRACE_FILENAME,
@@ -106,6 +111,7 @@ pub fn files(app: &AppData) -> Vec<BugReportFile> {
         (&app.data_dir, CONFIG_FILENAME),
         (outputs_dir, TYPES_JSON_FILENAME),
         (outputs_dir, TRACE_JSON_FILENAME),
+        (outputs_dir, FILE_REASONS_FILENAME),
         (outputs_dir, ANALYZE_TRACE_FILENAME),
         (outputs_dir, TYPE_GRAPH_FILENAME),
         (outputs_dir, CPU_PROFILE_FILENAME),

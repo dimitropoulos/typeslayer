@@ -20,19 +20,19 @@ export const ExploreTypeGraphPage = () => (
       }) => (
         <>
           <StatTiles>
-            <SuccessTile label="Worked" outcomes={outcomes} />
+            <SuccessTile label="worked" outcomes={outcomes} />
             <SpreadTile
-              label="Usual duration"
+              label="usual duration"
               spread={duration}
               format={formatDuration}
             />
             <SpreadTile
-              label="Usual number of types"
+              label="usual number of types"
               spread={nodes}
               format={formatNumber}
             />
             <SpreadTile
-              label="Usual number of links"
+              label="usual number of links"
               spread={links}
               format={formatNumber}
             />
@@ -40,8 +40,8 @@ export const ExploreTypeGraphPage = () => (
           <OutcomesPanel series={overTime} />
           <Grid>
             <Panel
-              title="How types are linked"
-              note="All links of all graphs together."
+              title="how types are linked"
+              note="all links of all graphs together."
             >
               <BarList
                 items={linkKinds}
@@ -49,7 +49,7 @@ export const ExploreTypeGraphPage = () => (
               />
             </Panel>
             <BiggestPanel
-              title="Biggest graphs"
+              title="biggest graphs"
               name="type_graph_success"
               items={biggest}
             />

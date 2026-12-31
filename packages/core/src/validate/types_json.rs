@@ -1,10 +1,13 @@
 use std::{collections::HashMap, io::BufReader, path::PathBuf};
 
-use crate::type_graph::{GraphLinkWithKind, LinkKind};
+use crate::{
+    source_files::{SourceFiles, is_mapped},
+    type_graph::{GraphLinkWithKind, LinkKind},
+};
 
 use super::{
     trace_json::TraceEvent,
-    utils::{Location, TypeId},
+    utils::{Location, Position, TypeId},
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
@@ -280,6 +283,30 @@ impl ResolvedType {
         relations
     }
 
+    /// In a file that the compiler reads with a content mapper, the lines are the ones of what the mapper made of it. If the
+    /// name isn't enough to find the real one, it's 0: somewhere in there.
+    pub fn restore_lines(&mut self, sources: &mut SourceFiles) {
+        let name = self.symbol_name.as_deref();
+        for (location, name) in [
+            (&mut self.first_declaration, name),
+            (&mut self.reference_location, None),
+            (&mut self.destructuring_pattern, None),
+        ] {
+            let Some(location) = location.as_mut().filter(|l| is_mapped(&l.path)) else {
+                continue;
+            };
+            let (line, character) = name
+                .and_then(|name| sources.declaration_of(&location.path, name))
+                .unwrap_or((0, 0));
+            let position = Position {
+                line,
+                character: character as i64,
+            };
+            location.start = position.clone();
+            location.end = position;
+        }
+    }
+
     pub fn get_path(self: &ResolvedType) -> Option<String> {
         self.first_declaration
             .as_ref()
@@ -366,7 +393,7 @@ pub fn parse_types_json(
 }
 
 /// The compiler writes every path in here in lowercase, which doesn't work on file systems that are case-sensitive. The
-/// trace has the real ones.
+/// trace has the real ones. The lines in files like `.vue` aren't right either, see [`ResolvedType::restore_lines`].
 pub fn restore_paths(types: &mut TypesJsonSchema, trace: &[TraceEvent]) {
     let real: HashMap<String, &str> = trace
         .iter()
@@ -376,6 +403,7 @@ pub fn restore_paths(types: &mut TypesJsonSchema, trace: &[TraceEvent]) {
         })
         .map(|path| (path.to_lowercase(), path))
         .collect();
+    let mut sources = SourceFiles::default();
     for t in types {
         for location in [&mut t.first_declaration, &mut t.reference_location]
             .into_iter()
@@ -385,6 +413,7 @@ pub fn restore_paths(types: &mut TypesJsonSchema, trace: &[TraceEvent]) {
                 location.path = (*path).to_string();
             }
         }
+        t.restore_lines(&mut sources);
     }
 }
 
@@ -401,6 +430,7 @@ pub async fn load_types_json(path: PathBuf) -> Result<TypesJsonSchema, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utils::tests::TempDir;
     use serde_json::json;
 
     #[test]
@@ -423,5 +453,32 @@ mod tests {
         assert_eq!(types[0].get_path().unwrap(), "/home/Me/src/MyButton.ts");
         // not known, so it stays the same
         assert_eq!(types[1].get_path().unwrap(), "/home/me/src/other.ts");
+    }
+
+    #[test]
+    fn finds_the_real_lines_in_mapped_files() {
+        let dir = TempDir::new();
+        std::fs::create_dir_all(dir.path()).unwrap();
+        let file = dir.path().join("counter.vue");
+        std::fs::write(
+            &file,
+            "<template />\n\n<script lang=\"ts\">\n  export interface Props { a: 1 }\n  type Twice = 1;\n  { type Twice = 2 }\n</script>\n",
+        )
+        .unwrap();
+        let position = json!({ "line": 40, "character": 9 });
+        let location = json!({ "path": file, "start": position, "end": position });
+        let line_of = |name: Option<&str>| {
+            let mut t: ResolvedType = serde_json::from_value(
+                json!({ "id": 1, "flags": [], "symbolName": name, "firstDeclaration": location }),
+            )
+            .unwrap();
+            t.restore_lines(&mut SourceFiles::default());
+            t.first_declaration.unwrap().start.line
+        };
+        assert_eq!(line_of(Some("Props")), 4);
+        // it can be either of them
+        assert_eq!(line_of(Some("Twice")), 0);
+        assert_eq!(line_of(Some("__type")), 0);
+        assert_eq!(line_of(None), 0);
     }
 }

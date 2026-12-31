@@ -1,13 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import { beforeEach, expect, test, vi } from "vitest";
 import { MAX_REPORT_BYTES, MAX_TEXT_LENGTH } from "../shared.ts";
-import type { Env } from "../worker/env.ts";
+import type { FeedbackEnv } from "../worker/env.ts";
 import worker from "../worker/index.ts";
 import { createKv, openFeedbackDatabase, toD1 } from "./fake.ts";
 
 let db: DatabaseSync;
 let reports: Map<string, ArrayBuffer>;
-let env: Env;
+let env: FeedbackEnv;
 let isLimited: boolean;
 
 beforeEach(() => {

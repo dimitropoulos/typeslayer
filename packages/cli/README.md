@@ -2,7 +2,9 @@
 
 Finds out why type checking a TypeScript project is slow, and fails your CI when the compiler gives up on a type without telling you.
 
-It can do everything that [TypeSlayer's MCP server](https://github.com/dimitropoulos/typeslayer#readme) can, for people and for scripts. It works with TypeScript 7.1 and newer, and it never sends analytics.
+It can do everything that [TypeSlayer's MCP server](https://github.com/dimitropoulos/typeslayer#readme) can, for people and for scripts. It works with TypeScript 7.1 and newer.
+
+It sends anonymous statistics: which command it was, how long it took, whether it worked, which CI and operating system it runs on, and numbers like how many types there are. No code, names or paths. Turn that off with `--disable-analytics`, or with the environment variable `TYPESLAYER_DISABLE_ANALYTICS=true`. [Here's everything about it](https://typeslayer.dev/docs/data-tracking).
 
 ```bash
 npx @typeslayer/cli benchmark
@@ -23,7 +25,7 @@ After that, these are about the last benchmark:
 | Command                             | What it shows                                                       |
 | ----------------------------------- | ------------------------------------------------------------------- |
 | `inspect <file, file:line or type>` | Everything about one thing                                          |
-| `awards [category]`                 | The largest types, and the ones that are used the most              |
+| `findings [category]`               | The largest types, and the ones that are used the most              |
 | `treemap [directory]`               | How long every directory and file took                              |
 | `query <sql>`                       | Anything else about the trace and the types, in SQL                 |
 | `open [page]`                       | The type graph, the treemap and the rest, in the TypeSlayer app     |
@@ -57,11 +59,107 @@ somewhere in src/routes.ts
   Don't multiply the unions with each other. Check the parts separately, or use `string` for one of them.
 ```
 
-The exit code is 0 if everything is fine, 1 if the compiler gave up on something, and 2 if the project couldn't be checked. Type errors don't change it, because `tsc` is there for those. A tsconfig that only refers to other projects makes it check all of those.
+The exit code is 0 if everything is fine, 1 if there's something wrong with the types, and 2 if the project couldn't be checked. Type errors don't change it, because `tsc` is there for those. A tsconfig that only refers to other projects makes it check all of those, and `check packages/a packages/b` checks several.
 
 - `--allow <limit>` accepts one of the limits
 - `--json` is for scripts
 - `--trace <directory>` uses what `tsc --generateTrace` already made, so that CI doesn't have to run the compiler twice
+
+### On GitHub
+
+There's [an app](https://github.com/apps/typeslayer/installations/new) that gives a pull request a 👍, or comments with what's wrong, also if it's from a fork. Install it, and add this workflow:
+
+```yaml
+name: Types
+
+on:
+  pull_request:
+  push:
+    branches: [main] # what the pull requests are compared with
+
+permissions:
+  contents: read
+
+jobs:
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - uses: dimitropoulos/typeslayer@v0
+        with:
+          app: true
+```
+
+If everything is within the thresholds, then the pull request gets a 👍 and that's it. If something isn't, then the 👍 goes away, and there's a comment that says what's wrong, where it is, and how to fix it, with a prompt for an agent. Once it's fixed, the comment goes away again. The limits are next to the code too, and all of the numbers are in the summary of the job. [action.yml](https://github.com/dimitropoulos/typeslayer/blob/main/action.yml) has all of the options. It keeps what it finds on the main branch in the cache of GitHub Actions, so the first pull request has nothing to compare with.
+
+The app only reads the report that your workflow made, and doesn't keep it. GitHub lets it see pull requests and what workflows make, but not the code in the repository.
+
+If you'd rather not use an app, or you can't, then leave out `app: true` and give the workflow the permission `pull-requests: write`. The action does the same with that, and the step fails if something is wrong. Only one from a fork can't get a comment or a 👍 then, because GitHub doesn't allow that, but the same report is in the summary of the job.
+
+### On GitLab
+
+```yaml
+include:
+  - remote: https://raw.githubusercontent.com/dimitropoulos/typeslayer/v0/ci/gitlab/templates/typeslayer.yml
+```
+
+What it finds is in the merge request, as Code Quality. To get the 👍 and the comments too, make an access token with the scope `api`, and save it as the CI/CD variable `TYPESLAYER_GITLAB_TOKEN`. [The template](https://github.com/dimitropoulos/typeslayer/blob/main/ci/gitlab/templates/typeslayer.yml) has the other inputs, for example to install the dependencies with something else than `npm ci`.
+
+### Everywhere else
+
+Save the results once, and compare with them later:
+
+```bash
+typeslayer-cli check --save typeslayer-baseline.json
+typeslayer-cli check --baseline typeslayer-baseline.json
+```
+
+That only fails for what's new, or too much more than before.
+
+- `--markdown <file>` writes a report for people
+- `--comment` gives the pull request a 👍 or a comment, on GitHub (with `GITHUB_TOKEN`) and GitLab (with `TYPESLAYER_GITLAB_TOKEN`)
+- `--annotate` shows the problems next to the code on GitHub, and `--code-quality <file>` does that for GitLab
+
+The baseline doesn't depend on the computer, so it can be in the repository too. Save it again after upgrading TypeScript, because that changes the numbers.
+
+### Thresholds
+
+You don't need any settings. Without them, it's fine if a pull request adds up to 10% to the instantiations and the types, and if the compiler gave up on something before already. To change that, put a `typeslayer.toml` in your repository. It works in every CI, and on your own computer:
+
+```toml
+[check]
+allow = ["removeSubtypes"] # limits that are fine
+only-new = true # false: also fail for what was wrong before
+strict = false # true: also fail for the last two limits in the table below
+
+# how much more than on the main branch is fine
+[check.max-increase]
+instantiations = "10%"
+types = "10%"
+memory = false # not checked by default, and neither is the next one
+check-time = "50%"
+
+# and how much is fine at all
+[check.max]
+instantiations = 5_000_000
+memory = 2_000 # MB
+check-time = 20 # seconds
+
+# one project can be different, by its directory or its tsconfig
+[check.projects."packages/legacy"]
+max-increase.instantiations = "25%"
+```
+
+- **Instantiations** are how often the compiler filled in a generic type. They're the best measure of how much work it is, and always the same for the same code, so a busy computer can't make it fail. It's almost the same for the types. The memory and the time depend on the computer, so give those some room.
+- An increase that nobody would notice doesn't count: 1,000 instantiations or types, 10 MB, or 0.1 seconds.
+- If `max` was too low before already, then it only fails if it gets worse.
+- The options of `check` do the same, like `--max-increase types=20%`, `--max check-time=20`, `--allow` and `--only-new=false`. They count more than the file.
+
+### The limits
 
 | Limit                                | What the compiler says                                                 | Fails the check |
 | ------------------------------------ | ---------------------------------------------------------------------- | --------------- |
@@ -71,8 +169,8 @@ The exit code is 0 if everything is fine, 1 if the compiler gave up on something
 | `getTypeAtFlowNode`                  | TS2563, "too large for control flow analysis"                          | yes             |
 | `instantiateType`                    | TS2589, "excessively deep and possibly infinite", or TS5114 and TS5115 | yes             |
 | `typeRelatedToDiscriminatedType`     | nothing: it assumes that the types don't match                         | yes             |
-| `recursiveTypeRelatedTo`             | nothing: it assumes that the types match                               | with `--strict` |
-| `traceUnionsOrIntersectionsTooLarge` | nothing: it carries on, but this is slow                               | with `--strict` |
+| `recursiveTypeRelatedTo`             | nothing: it assumes that the types match                               | with `strict`   |
+| `traceUnionsOrIntersectionsTooLarge` | nothing: it carries on, but this is slow                               | with `strict`   |
 
 The last two are a normal part of comparing types. Every project that uses something like Zod has a lot of the first one.
 

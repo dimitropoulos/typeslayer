@@ -142,6 +142,12 @@ impl AppData {
         version.map_or(Ok(()), TypeScriptVersion::check)
     }
 
+    /// Like `7.1`. `None` if it isn't in a `node_modules`
+    pub fn typescript_version(&self) -> Option<String> {
+        let package = compiler_package(&self.project_root);
+        find_installed_version(&self.project_root, package).map(|version| version.to_string())
+    }
+
     async fn ask_for_version(&self, package: &str) -> Option<TypeScriptVersion> {
         let script = format!(
             r#""console.log('installed-version='+require('{package}/package.json').version)""#
@@ -183,10 +189,22 @@ pub fn fix_dashes(flags: &str) -> String {
         .into_owned()
 }
 
-/// These settings need `declaration` or `composite`. A project that has `composite` doesn't need `declaration`, but it does
-/// if `composite` is turned off by our flags.
-pub fn needs_declaration(stdout: &str) -> bool {
-    stdout.contains("error TS5069: ")
+/// Flags that only some projects need, and the error that the compiler has without them
+const FLAGS_FOR_ERRORS: &[(&str, &str)] = &[
+    // Some settings need `declaration` or `composite`. A project that has `composite` doesn't need `declaration`, but it
+    // does if `composite` is turned off by our flags.
+    ("error TS5069: ", "--declaration"),
+    // For content mappers, which is how the compiler reads Vue, Svelte and so on. They're packages of the project that the
+    // tsconfig asks for, just like the compiler is one.
+    ("error TS18068: ", "--runExternalCode"),
+];
+
+/// What to try it again with, if it's not one of these `flags` already
+pub fn missing_flag(stdout: &str, flags: &str) -> Option<&'static str> {
+    FLAGS_FOR_ERRORS
+        .iter()
+        .find(|(error, flag)| stdout.contains(error) && !flags.contains(flag))
+        .map(|(_, flag)| *flag)
 }
 
 #[cfg(test)]
@@ -280,6 +298,19 @@ mod tests {
             "--noEmit --incremental false --noErrorTruncation --project ./a—b.json"
         );
         assert_eq!(fix_dashes("--noEmit -b"), "--noEmit -b");
+    }
+
+    #[test]
+    fn knows_which_flag_is_missing() {
+        let mappers = "tsconfig.json(4,3): error TS18068: Content mappers require the '--runExternalCode' command line flag to be enabled.\n";
+        assert_eq!(missing_flag(mappers, ""), Some("--runExternalCode"));
+        // somebody decided that already
+        assert_eq!(missing_flag(mappers, "--runExternalCode false"), None);
+        assert_eq!(
+            missing_flag("error TS5069: Option", "--runExternalCode"),
+            Some("--declaration")
+        );
+        assert_eq!(missing_flag("src/a.ts(1,1): error TS2322: Type", ""), None);
     }
 
     #[test]

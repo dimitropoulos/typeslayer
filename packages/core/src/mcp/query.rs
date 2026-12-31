@@ -3,12 +3,12 @@
 //! That's also how Perfetto does it, which is the closest thing to a standard for traces like these. It's SQLite as well.
 
 use super::{
-    awards::kind_of,
     bench::Run,
+    findings::kind_of,
     report::{Paths, count, is_standard_library, package_of},
     slices,
 };
-use crate::source_files::SourceFiles;
+use crate::{file_reasons::FileGraph, source_files::SourceFiles};
 use rusqlite::{
     Connection, ErrorCode,
     hooks::{AuthAction, AuthContext, Authorization},
@@ -35,7 +35,8 @@ const SCHEMA: &str = "\
 CREATE TABLE slice (id INTEGER PRIMARY KEY, parent_id INTEGER, depth INTEGER, name TEXT, category TEXT, start_ms REAL, dur_ms REAL, self_ms REAL, path TEXT, line INTEGER, end_line INTEGER, source_id INTEGER, target_id INTEGER, type_id INTEGER, args TEXT);
 CREATE TABLE type (id INTEGER PRIMARY KEY, name TEXT, kind TEXT, display TEXT, display_bytes INTEGER, path TEXT, line INTEGER, end_line INTEGER, package TEXT, union_members INTEGER, intersection_members INTEGER, type_arguments INTEGER, alias_type_arguments INTEGER);
 CREATE TABLE relation (source_id INTEGER, target_id INTEGER, kind TEXT);
-CREATE TABLE file (path TEXT, package TEXT, check_ms REAL);";
+CREATE TABLE file (path TEXT, package TEXT, check_ms REAL);
+CREATE TABLE import (importer TEXT, path TEXT, kind TEXT, text TEXT);";
 
 const INDEXES: &str = "\
 CREATE INDEX slice_parent ON slice (parent_id);
@@ -44,6 +45,8 @@ CREATE INDEX type_name ON type (name);
 CREATE INDEX type_path ON type (path, line);
 CREATE INDEX relation_source ON relation (source_id);
 CREATE INDEX relation_target ON relation (target_id);
+CREATE INDEX import_path ON import (path);
+CREATE INDEX import_importer ON import (importer);
 ANALYZE;";
 
 #[derive(Debug)]
@@ -162,6 +165,18 @@ impl Database {
                     package(&file.path),
                     file.ms
                 ])?;
+            }
+
+            let mut insert = transaction.prepare("INSERT INTO import VALUES (?, ?, ?, ?)")?;
+            for file in run.file_graph().map_or(&[][..], FileGraph::files) {
+                for reason in &file.reasons {
+                    insert.execute(params![
+                        reason.from.as_ref().map(|from| paths.show(from)),
+                        paths.show(&file.path),
+                        serde_plain::to_string(&reason.kind).unwrap_or_default(),
+                        reason.text,
+                    ])?;
+                }
             }
         }
         transaction.commit()?;

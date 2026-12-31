@@ -9,6 +9,8 @@ export interface Env {
   FEEDBACK: D1Database;
   /** the zip files that came with it, by the id of the feedback */
   BUG_REPORTS: KVNamespace;
+  /** who looked at the website. This site only reads it. `packages/website` has its tables. */
+  VISITS: D1Database;
   /**
    * Optional: a Cloudflare API token that may edit Access policies. With it, the People page also
    * changes who Access lets through.

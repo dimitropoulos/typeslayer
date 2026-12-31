@@ -4,6 +4,8 @@ use crate::{
         event_analyze_trace_success::EventAnalyzeTraceSuccess,
         event_app_started_fail::EventAppStartedFail,
         event_app_started_success::EventAppStartedSuccess,
+        event_cli_command_fail::EventCliCommandFail,
+        event_cli_command_success::EventCliCommandSuccess,
         event_generate_trace_fail::EventGenerateTraceFail,
         event_generate_trace_success::EventGenerateTraceSuccess,
         event_mcp_tool_call_fail::EventMcpToolCallFail,
@@ -11,7 +13,6 @@ use crate::{
         event_type_graph_fail::EventTypeGraphFail, event_type_graph_success::EventTypeGraphSuccess,
     },
     app_data::{AppData, compiler::fix_dashes},
-    type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::{AVAILABLE_EDITORS, default_extra_tsc_flags},
 };
 use serde::Serialize;
@@ -205,6 +206,11 @@ pub async fn get_analytics_consent(
             get_event_info::<EventMcpToolCallSuccess>(enabled_events),
             get_event_info::<EventMcpToolCallFail>(enabled_events),
         ),
+        (
+            "Command Line and CI".to_string(),
+            get_event_info::<EventCliCommandSuccess>(enabled_events),
+            get_event_info::<EventCliCommandFail>(enabled_events),
+        ),
     ];
 
     Ok(things)
@@ -229,38 +235,27 @@ pub async fn set_analytics_consent(
 }
 
 #[tauri::command]
-pub async fn get_award_limit(state: State<'_, &Mutex<AppData>>) -> Result<i32, String> {
+pub async fn get_findings_limit(state: State<'_, &Mutex<AppData>>) -> Result<i32, String> {
     let app_data = state.lock().await;
-    Ok(app_data.settings.award_limit)
+    Ok(app_data.settings.findings_limit)
 }
 
 #[tauri::command]
-pub async fn set_award_limit(
+pub async fn set_findings_limit(
     state: State<'_, &Mutex<AppData>>,
-    award_limit: i32,
+    findings_limit: i32,
 ) -> Result<(), String> {
-    if award_limit < 1 {
-        return Err("award_limit must be at least 1".to_string());
+    if findings_limit < 1 {
+        return Err("findings_limit must be at least 1".to_string());
     }
-    if award_limit > 10_000 {
-        return Err("award_limit must not exceed 10,000".to_string());
+    if findings_limit > 10_000 {
+        return Err("findings_limit must not exceed 10,000".to_string());
     }
     let mut app_data = state.lock().await;
-    app_data.settings.award_limit = award_limit;
+    app_data.settings.findings_limit = findings_limit;
     app_data.update_typeslayer_config_toml().await;
 
-    // Regenerate the type graph with the new limit so node data is correctly truncated
-    if !app_data.types_json.is_empty() {
-        let graph = TypeGraph::from_types(&app_data.types_json, award_limit);
-        let outputs_dir = app_data.outputs_dir();
-        let path = outputs_dir.join(TYPE_GRAPH_FILENAME);
-        if let Ok(json) = serde_json::to_string_pretty(&graph) {
-            let _ = std::fs::create_dir_all(&outputs_dir);
-            let _ = std::fs::write(&path, json);
-        }
-        app_data.type_graph = Some(graph);
-    }
-
+    app_data.regenerate_type_graph();
     Ok(())
 }
 

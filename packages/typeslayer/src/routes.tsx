@@ -4,23 +4,25 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import { type Platform, PlatformProvider } from "@typeslayer/docs";
 import { App } from "./App";
+import { createOpenHandler } from "./components/utils";
 import { AboutPage } from "./pages/about";
-import { AwardWinners } from "./pages/award-winners/award-winners";
+import { Findings } from "./pages/findings/findings";
 import { CiCdIntegration } from "./pages/cicd-integration";
 import { DocsPage } from "./pages/docs";
-import { LeaderboardPage } from "./pages/leaderboard";
+import { LeaderboardPage } from "./pages/leaderboard/leaderboard";
 import { Mcp } from "./pages/mcp";
-import { Perfetto } from "./pages/perfetto";
+import { Perfetto, type TimeRange } from "./pages/perfetto";
 // analyze-trace page remains but is no longer directly routed
-import { RawData } from "./pages/raw-data";
+import { RawData } from "./pages/raw-data/raw-data";
 import { SearchTypes } from "./pages/search";
 import { SettingsPage } from "./pages/settings";
 import { SpeedScope } from "./pages/speedscope";
 import { LogoFade } from "./pages/start/logo-fade";
 import { Start } from "./pages/start/start";
-import { Treemap } from "./pages/treemap";
-import { TypeGraph } from "./pages/type-graph";
+import { Treemap } from "./pages/treemap/treemap";
+import { TypeGraph } from "./pages/type-graph/type-graph";
 
 // Root route – renders App which contains DashboardLayout and Outlet
 const rootRoute = createRootRoute({
@@ -34,9 +36,9 @@ const startRoute = createRoute({
   component: Start,
 });
 
-const startChildRoute = createRoute({
+const setupRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/start/$step",
+  path: "/start/select-code",
   component: Start,
 });
 
@@ -44,24 +46,26 @@ const searchTypesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/search",
   component: SearchTypes,
+  validateSearch: (search): { name?: string } =>
+    typeof search.name === "string" ? { name: search.name } : {},
 });
 
 const searchTypesChildRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/search/$typeId",
-  component: SearchTypes,
+  // the page stays when there's another type, and with it the field that somebody is typing into
+  getParentRoute: () => searchTypesRoute,
+  path: "$typeId",
 });
 
-const awardWinnersRoute = createRoute({
+const findingsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/award-winners",
-  component: AwardWinners,
+  path: "/findings",
+  component: Findings,
 });
 
-const awardWinnersChildRoute = createRoute({
+const findingsChildRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/award-winners/$awardId",
-  component: AwardWinners,
+  path: "/findings/$categoryId",
+  component: Findings,
 });
 
 const TypeGraphRoute = createRoute({
@@ -86,6 +90,10 @@ const perfettoRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/perfetto",
   component: Perfetto,
+  validateSearch: (search): TimeRange =>
+    typeof search.start === "number" && typeof search.end === "number"
+      ? { start: search.start, end: search.end }
+      : {},
 });
 
 const speedscopeRoute = createRoute({
@@ -120,7 +128,7 @@ const mcpRoute = createRoute({
 
 const cicdIntegrationsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/cicd-integration",
+  path: "/cicd-integration/$tab",
   component: CiCdIntegration,
 });
 
@@ -148,7 +156,6 @@ const leaderboardRoute = createRoute({
   component: LeaderboardPage,
 });
 
-// Index redirect to Award Winners (Largest Union)
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
@@ -165,11 +172,10 @@ const indexRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   startRoute,
-  startChildRoute,
-  searchTypesRoute,
-  searchTypesChildRoute,
-  awardWinnersRoute,
-  awardWinnersChildRoute,
+  setupRoute,
+  searchTypesRoute.addChildren([searchTypesChildRoute]),
+  findingsRoute,
+  findingsChildRoute,
   TypeGraphRoute,
   TypeGraphChildRoute,
   treemapRoute,
@@ -187,18 +193,24 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 // Create router instance
-const router = createRouter({
+export const router = createRouter({
   routeTree,
   defaultPreload: "intent",
 });
 
+/** How links work here, for what the website shows too */
+const platform: Platform = {
+  externalLinkProps: url => ({ onClick: createOpenHandler(url) }),
+  appHref: path => path,
+};
+
 // Export the router provider
 export function AppRouterProvider() {
   return (
-    <>
+    <PlatformProvider value={platform}>
       <RouterProvider router={router} />
       <LogoFade router={router} />
-    </>
+    </PlatformProvider>
   );
 }
 

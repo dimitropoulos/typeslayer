@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { constants } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { reportLaunchFailure } from "./launch-failure.js";
 
 // `typeslayer mcp` talks to an agent over stdout, so everything that's for a human has to go to stderr.
 
@@ -41,56 +42,119 @@ const findBinary = () => {
   }
 };
 
+const started = Date.now();
+const { version } = JSON.parse(
+  readFileSync(join(packageDir, "package.json"), "utf8"),
+);
+
 const downloadBinary = () => {
   console.error(
     `\n⚠️ Binary not found for ${platform}. Attempting download...`,
   );
-  const { version } = JSON.parse(
-    readFileSync(join(packageDir, "package.json"), "utf8"),
+  const { stdout, stderr } = spawnSync(
+    process.execPath,
+    [join(packageDir, "scripts", "postinstall.js")],
+    {
+      encoding: "utf8",
+      env: { ...process.env, npm_package_version: version },
+    },
   );
-  spawnSync(process.execPath, [join(packageDir, "scripts", "postinstall.js")], {
-    stdio: ["ignore", process.stderr, process.stderr],
-    env: { ...process.env, npm_package_version: version },
+  const output = `${stdout ?? ""}${stderr ?? ""}`;
+  console.error(output);
+  return output;
+};
+
+/** What the program printed last says why it stopped */
+const MAX_OUTPUT = 10_000;
+const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
+
+const run = binary =>
+  new Promise(resolve => {
+    let output = "";
+    let isStopping = false;
+    const proc = spawn(binary, process.argv.slice(2), {
+      stdio: ["inherit", "inherit", "pipe"],
+      env: {
+        ...process.env,
+        USER_CWD: userCwd,
+      },
+    });
+    proc.stderr.on("data", chunk => {
+      process.stderr.write(chunk);
+      output = (output + chunk).slice(-MAX_OUTPUT);
+    });
+
+    // whoever started this only knows about this process, so it has to pass on that it's time to stop
+    for (const signal of STOP_SIGNALS) {
+      process.on(signal, () => {
+        isStopping = true;
+        proc.kill(signal);
+      });
+    }
+
+    proc.on("error", error => {
+      console.error("Error:", error.message);
+      resolve({
+        code: 1,
+        failure: { reason: `it doesn't run: ${error.code}` },
+      });
+    });
+    proc.on("exit", async (exitCode, signal) => {
+      const code = signal ? 128 + constants.signals[signal] : (exitCode ?? 0);
+      if (code === 0 || isStopping || STOP_SIGNALS.includes(signal)) {
+        return resolve({ code });
+      }
+      // There can still be something that it printed. It doesn't end if another program that it opened is still there.
+      await Promise.race([
+        new Promise(done => proc.stderr.once("close", done)),
+        new Promise(done => setTimeout(done, 300)),
+      ]);
+      resolve({ code, failure: { output, exitCode, signal } });
+    });
   });
-  return findBinary();
+
+const main = async () => {
+  if (!binaryName) {
+    console.error(`Error: Unsupported platform: ${platform}`);
+    await reportLaunchFailure({
+      stage: "install",
+      reason: `there's no program for ${platform}`,
+      started,
+      version,
+    });
+    return 1;
+  }
+
+  let binary = findBinary();
+  if (!binary) {
+    const output = downloadBinary();
+    binary = findBinary();
+    if (!binary) {
+      console.error(
+        "\n❌ Failed to download the platform binary. Please check your network, and then run `npx typeslayer@latest` again.",
+      );
+      console.error(
+        "If npm doesn't work for you, there's a backup: https://github.com/dimitropoulos/typeslayer/releases",
+      );
+      await reportLaunchFailure({ stage: "install", output, started, version });
+      return 1;
+    }
+  }
+
+  const { code, failure } = await run(binary);
+  if (failure) {
+    await reportLaunchFailure({
+      stage: "program",
+      ...failure,
+      started,
+      version,
+    });
+  }
+  return code;
 };
 
 try {
-  if (!binaryName) {
-    throw new Error(`Unsupported platform: ${platform}`);
-  }
-
-  const binary = findBinary() ?? downloadBinary();
-  if (!binary) {
-    console.error(
-      "\n❌ Failed to download the platform binary. Please check the release assets or your network.",
-    );
-    console.error(
-      "You can manually download from: https://github.com/dimitropoulos/typeslayer/releases",
-    );
-    process.exit(1);
-  }
-
-  const proc = spawn(binary, process.argv.slice(2), {
-    stdio: "inherit",
-    env: {
-      ...process.env,
-      USER_CWD: userCwd,
-    },
-  });
-
-  // whoever started this only knows about this process, so it has to pass on that it's time to stop
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-    process.on(signal, () => proc.kill(signal));
-  }
-
-  proc.on("error", error => {
-    console.error("Error:", error.message);
-    process.exit(1);
-  });
-  proc.on("exit", (code, signal) => {
-    process.exit(signal ? 128 + constants.signals[signal] : (code ?? 0));
-  });
+  process.exit(await main());
 } catch (error) {
   console.error("Error:", error.message);
   process.exit(1);

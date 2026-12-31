@@ -14,6 +14,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # these aren't people who use TypeSlayer
+  TYPESLAYER_DISABLE_ANALYTICS: true
+
 jobs:
   test:
     strategy:
@@ -70,8 +74,77 @@ jobs:
       - name: Test the libraries
         run: pnpm -r test
 
+      - name: Test how npx starts the app
+        run: node --test npm/typeslayer/test/launch-failure.test.js
+
       - name: Test the app, the MCP server and the CLI
         run: cargo test --workspace --locked
 
       - name: Build the app and its installers
         run: pnpm --filter @typeslayer/internal tauri build --debug
+
+  # What's in action.yml, for this repository itself
+  types:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # the TypeSlayer app does the rest
+    env:
+      PROJECTS: packages/admin packages/typeslayer packages/validate packages/website
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6 # the version comes from `packageManager` in package.json
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install workspace dependencies
+        env:
+          TYPESLAYER_SKIP_POSTINSTALL: true
+        run: pnpm install --frozen-lockfile
+
+      - name: Build internal libraries (@typeslayer/*)
+        run: pnpm --filter @typeslayer/common build && pnpm --filter @typeslayer/validate build && pnpm --filter @typeslayer/analytics build
+
+      - name: Build the command line tool
+        run: |
+          cargo build --locked --package typeslayer_cli
+          # the action would install the last version that's on npm
+          echo "TYPESLAYER_CLI=$PWD/target/debug/typeslayer-cli" >> "$GITHUB_ENV"
+
+      # the action compares with what it saved on the main branch. This doesn't have to wait for that, and it's always the
+      # exact commit that the pull request is for
+      - name: Check the types before this pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TYPESLAYER_SKIP_POSTINSTALL: true
+        run: |
+          before="$RUNNER_TEMP/before"
+          git fetch --depth=1 origin "$BASE"
+          git worktree add "$before" "$BASE"
+          cd "$before"
+          pnpm install --frozen-lockfile
+          pnpm --filter @typeslayer/common build && pnpm --filter @typeslayer/validate build && pnpm --filter @typeslayer/analytics build
+          # some of them can be new
+          projects=()
+          for project in $PROJECTS; do
+            if [ -f "$project/tsconfig.json" ]; then projects+=("$project"); fi
+          done
+          # 1 is that something is wrong with the types, and that's not about this pull request
+          "$TYPESLAYER_CLI" check --save "$RUNNER_TEMP/before.json" -- "${projects[@]}" || [ $? = 1 ]
+
+      - name: Check the types
+        uses: ./
+        with:
+          app: true
+          projects: ${{ env.PROJECTS }}
+          baseline: ${{ github.event_name == 'pull_request' && format('{0}/before.json', runner.temp) || '' }}

@@ -75,9 +75,9 @@ const AccessAlert = ({
   if (access.kind === "manual") {
     return (
       <Alert severity="info">
-        This site can't change Cloudflare Access yet. So whoever you add here
+        this site can't change Cloudflare Access yet. so whoever you add here
         also has to be added to the policy “TypeSlayer admins” in Cloudflare.
-        Removing somebody here is enough to lock them out.
+        removing somebody here is enough to lock them out.
       </Alert>
     );
   }
@@ -106,7 +106,7 @@ const AccessAlert = ({
           disabled={isPending}
           onClick={() => mutate({ kind: "sync" })}
         >
-          Update Access
+          update Access
         </Button>
       }
     >
@@ -166,7 +166,7 @@ const PersonRow = ({
       {me.role === "owner" && !isMe ? (
         <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
           <RoleSelect
-            label={`Role of ${email}`}
+            label={`role of ${email}`}
             value={role}
             disabled={isPending}
             onChange={newRole => mutate({ kind: "role", email, role: newRole })}
@@ -176,7 +176,7 @@ const PersonRow = ({
             disabled={isPending}
             onClick={() => setIsRemoving(true)}
           >
-            Remove
+            remove
           </Button>
         </Stack>
       ) : (
@@ -184,16 +184,16 @@ const PersonRow = ({
       )}
 
       <Dialog open={isRemoving} onClose={() => setIsRemoving(false)}>
-        <DialogTitle>Remove {name || email}?</DialogTitle>
+        <DialogTitle>remove {name || email}?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            They can't see anything here anymore, right away. You can add them
+            they can't see anything here anymore, right away. you can add them
             again later.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button variant="text" onClick={() => setIsRemoving(false)}>
-            Cancel
+            cancel
           </Button>
           <Button
             variant="contained"
@@ -202,7 +202,7 @@ const PersonRow = ({
               mutate({ kind: "remove", email });
             }}
           >
-            Remove
+            remove
           </Button>
         </DialogActions>
       </Dialog>
@@ -215,7 +215,7 @@ const AddPerson = ({ change: { mutate, isPending } }: { change: Change }) => {
   const [role, setRole] = useState<Role>("viewer");
   return (
     <Panel
-      title="Add somebody"
+      title="add somebody"
       note={ROLES.map(
         key => `${ROLE_TEXTS[key].title}: ${ROLE_TEXTS[key].description}`,
       ).join(" ")}
@@ -234,18 +234,18 @@ const AddPerson = ({ change: { mutate, isPending } }: { change: Change }) => {
       >
         <TextField
           id="email"
-          label="Email address"
+          label="email address"
           type="email"
           required
           autoComplete="off"
           value={email}
           onChange={event => setEmail(event.target.value)}
-          helperText="The one they sign in with, for example with Google."
+          helperText="the one they sign in with, for example with Google."
           sx={{ flex: "1 1 240px" }}
         />
-        <RoleSelect label="Role" value={role} onChange={setRole} />
+        <RoleSelect label="role" value={role} onChange={setRole} />
         <Button type="submit" variant="contained" disabled={isPending}>
-          Add
+          add
         </Button>
       </Stack>
     </Panel>
@@ -264,7 +264,7 @@ const PeopleView = ({
     <Stack sx={{ gap: 2, maxWidth: 800 }}>
       {change.error && <Alert severity="error">{change.error.message}</Alert>}
       {access && <AccessAlert access={access} change={change} />}
-      <Panel title="Who has access">
+      <Panel title="who has access">
         <Box component="ul" sx={{ m: 0, p: 0 }}>
           {people.map(person => (
             <PersonRow

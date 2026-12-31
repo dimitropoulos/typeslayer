@@ -1,8 +1,10 @@
 use crate::{
+    analytics::with_new_events,
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
     app_data::Settings,
     layercake::{
-        LayerCake, ResolveArrayOfStringsArgs, ResolveBoolArgs, ResolveNumberArgs, ResolveStringArgs,
+        LayerCake, LayerCakeInitArgs, ResolveArrayOfStringsArgs, ResolveBoolArgs,
+        ResolveNumberArgs, ResolveStringArgs, Source,
     },
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::{
@@ -23,6 +25,18 @@ use std::{
 };
 use tokio::fs;
 use tracing::{debug, info};
+
+/// The settings from the environment, the command line, and the file in the data directory
+pub async fn config_in(data_dir: &Path) -> Result<LayerCake, String> {
+    let mut cake = LayerCake::new(LayerCakeInitArgs {
+        config_filename: CONFIG_FILENAME,
+        precedence: [Source::Env, Source::Flag, Source::File],
+        env_prefix: "TYPESLAYER_",
+    });
+    cake.load_config_in_dir(data_dir.to_string_lossy().to_string())
+        .await?;
+    Ok(cake)
+}
 
 #[derive(serde::Deserialize)]
 struct ConfigVersion {
@@ -282,26 +296,32 @@ pub fn init_settings(cake: &mut LayerCake) -> Settings {
     let analytics_consent = if disable_analytics {
         Vec::new()
     } else {
-        cake.resolve_array_of_strings(ResolveArrayOfStringsArgs {
+        let consent = cake.resolve_array_of_strings(ResolveArrayOfStringsArgs {
             env: "ANALYTICS_CONSENT",
             flag: "--analytics-consent",
             file: "settings.analyticsConsent",
             default: || Settings::default().analytics_consent,
             validate: |items| Ok(items.to_vec()),
-        })
+        });
+        if cake.is_from_file("ANALYTICS_CONSENT") {
+            let known = cake.get_config_array_of_strings("known_analytics_events");
+            with_new_events(consent, known)
+        } else {
+            consent
+        }
     };
 
-    let award_limit = cake.resolve_number(ResolveNumberArgs {
-        env: "AWARD_LIMIT",
-        flag: "--award-limit",
-        file: "settings.awardLimit",
-        default: || Settings::default().award_limit,
+    let findings_limit = cake.resolve_number(ResolveNumberArgs {
+        env: "FINDINGS_LIMIT",
+        flag: "--findings-limit",
+        file: "settings.findingsLimit",
+        default: || Settings::default().findings_limit,
         validate: |n| {
             if *n < 1 {
-                return Err("awardLimit must be greater or equal to 1".to_string());
+                return Err("findingsLimit must be greater or equal to 1".to_string());
             }
             if *n > 10_000 {
-                return Err("awardLimit must not be greater than 10,000".to_string());
+                return Err("findingsLimit must not be greater than 10,000".to_string());
             }
 
             Ok(*n)
@@ -315,7 +335,7 @@ pub fn init_settings(cake: &mut LayerCake) -> Settings {
         extra_tsc_flags,
         apply_tsc_project_flag,
         max_nodes,
-        award_limit,
+        findings_limit,
         analytics_consent,
     }
 }

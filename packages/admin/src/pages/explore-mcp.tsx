@@ -29,27 +29,27 @@ export const ExploreMcpPage = () => (
         <>
           <StatTiles>
             <StatTile
-              label="Sessions that used it"
+              label="sessions that used it"
               value={formatNumber(used)}
               note={`of the ${formatNumber(launches)} where it was started`}
             />
-            <SuccessTile label="Tool calls that worked" outcomes={outcomes} />
+            <SuccessTile label="tool calls that worked" outcomes={outcomes} />
             <SpreadTile
-              label="Usual benchmark"
+              label="usual benchmark"
               spread={benchmarkDuration}
               format={formatDuration}
             />
             <StatTile
-              label="Sessions that made it faster"
+              label="sessions that made it faster"
               value={formatShare(compared.faster, compared.sessions)}
               note={
                 compared.sessions === 0
-                  ? "Nobody benchmarked twice"
+                  ? "nobody benchmarked twice"
                   : `${formatNumber(compared.faster)} of the ${formatNumber(compared.sessions)} that benchmarked again`
               }
             />
             <StatTile
-              label="Usual improvement"
+              label="usual improvement"
               value={
                 compared.medianGain === null
                   ? "–"
@@ -59,15 +59,15 @@ export const ExploreMcpPage = () => (
             />
           </StatTiles>
           <Typography variant="body2" color="textSecondary">
-            Up to version 0.1.32, TypeSlayer only recorded that the MCP server
+            up to version 0.1.32, TypeSlayer only recorded that the MCP server
             was started, and not what it was used for.
           </Typography>
           <OutcomesPanel series={overTime} />
           <Grid>
-            <Panel title="Tools" note="How often each of them worked.">
+            <Panel title="tools" note="how often each of them worked.">
               <OutcomeList items={tools} />
             </Panel>
-            <Panel title="Clients" note="Sessions that used it.">
+            <Panel title="clients" note="sessions that used it.">
               <BarList items={clients} />
             </Panel>
             <FailuresPanel name="mcp_tool_call_fail" failures={failures} />

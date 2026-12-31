@@ -46,7 +46,8 @@ const typeRelationMetrics = (
   group: "source_relations" | "target_relations",
   sub: "max" | "count",
 ) => {
-  const direction = group === "source_relations" ? "byTarget" : "bySource";
+  // the source of a relation is what's made of others, e.g. a union
+  const direction = group === "source_relations" ? "bySource" : "byTarget";
   const infoPath = group === "source_relations" ? "source" : "target";
   return typeRelationOrder.map(linkKind => {
     return {

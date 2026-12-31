@@ -1,7 +1,8 @@
+import type { ToolDefinition } from "@typeslayer/docs";
 import {
+  keepPreviousData,
   type QueryClient,
   useMutation,
-  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -23,7 +24,6 @@ import type {
   GraphLink,
   GraphLinkStats,
   GraphNodeStats,
-  GraphStats,
   LinkKind,
 } from "../types/type-graph";
 
@@ -31,12 +31,15 @@ export type TaskId =
   | "generate_trace"
   | "generate_cpu_profile"
   | "generate_analyze_trace"
-  | "generate_type_graph";
+  | "generate_type_graph"
+  | "measure_checkers";
 
 export type TaskProgress = {
   taskId: TaskId;
   start: number;
   done: boolean;
+  /** Only once it's done */
+  end?: number;
 };
 
 export function useTaskProgressEvents() {
@@ -49,15 +52,12 @@ export function useTaskProgressEvents() {
       unlisten = await listen<TaskProgress>(
         "tasks",
         ({ payload: { taskId, start, done } }) => {
-          if (done) {
-            queryClient.invalidateQueries({ queryKey: ["task", taskId] });
-          } else {
-            queryClient.setQueryData(["task", taskId], {
-              taskId,
-              start,
-              done,
-            });
-          }
+          queryClient.setQueryData<TaskProgress>(["task", taskId], {
+            taskId,
+            start,
+            done,
+            ...(done && { end: Date.now() }),
+          });
         },
       );
     })();
@@ -75,28 +75,6 @@ export function useTaskProgress(taskId: TaskId) {
     initialData: null,
     staleTime: Number.POSITIVE_INFINITY,
   });
-}
-
-export function useAllTaskProgress() {
-  const taskIds: TaskId[] = [
-    "generate_trace",
-    "generate_cpu_profile",
-    "generate_analyze_trace",
-    "generate_type_graph",
-  ];
-
-  const results = useQueries({
-    queries: taskIds.map(taskId => ({
-      queryKey: ["task", taskId],
-      queryFn: () => null,
-      initialData: null,
-      staleTime: Number.POSITIVE_INFINITY,
-    })),
-  });
-
-  return results
-    .map(result => result.data as TaskProgress | null)
-    .filter((data): data is TaskProgress => data !== null);
 }
 
 export const useGetRecursiveResolvedTypes = (typeId: TypeId | undefined) => {
@@ -411,14 +389,6 @@ export function useTypeGraphNodesAndLinks() {
   });
 }
 
-export function useTypeGraphStats() {
-  return useQuery({
-    queryKey: ["type_graph_stats"],
-    queryFn: () => invoke<GraphStats>("get_type_graph_stats"),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-}
-
 export function useTypeGraphLimitedNodeAndLinkStats() {
   return useQuery({
     queryKey: ["type_graph_limited_node_and_link_stats"],
@@ -459,12 +429,15 @@ export function useTsconfigPaths() {
 const refreshGenerateTraceInvalidations = new Set([
   "analyze_trace",
   "bug_report_files",
-  "bug_report_files",
   "get_analyze_trace_preview",
   "get_app_stats",
   "get_links_to_type_id",
   "get_output_file_sizes",
   "get_compilation_files",
+  "source_files",
+  "load_bearing_types",
+  "checkers",
+  "treemap_data",
   "get_trace_json_preview",
   "get_type_graph_preview",
   "get_types_json_preview",
@@ -586,6 +559,8 @@ const refreshTypeGraphInvalidations = new Set([
   "type_kinds",
   "largest_display_values",
   "type_graph_limited_node_and_link_stats",
+  "link_kind_data_by_kind",
+  "get_app_stats",
 ]);
 
 const refreshTypeGraph = (queryClient: QueryClient) => async () => {
@@ -687,17 +662,6 @@ export const useFriendlyPackageName = () => {
   };
 };
 
-/** A tool of the MCP server, as an agent sees it */
-export interface ToolDefinition {
-  name: string;
-  title?: string;
-  description?: string;
-  inputSchema: {
-    properties?: Record<string, { description?: string }>;
-    required?: string[];
-  };
-}
-
 export function useAvailableTools() {
   return useQuery({
     queryKey: ["available_mcp_tools"],
@@ -742,6 +706,60 @@ export const useBugReportFiles = () => {
     queryKey: ["bug_report_files"],
     queryFn: () => invoke<BugReportFile[]>("get_bug_report_files"),
     staleTime: 5000,
+  });
+};
+
+/** What it's called in the address of its page */
+export type TextFileId =
+  | "package-json"
+  | "tsconfig-json"
+  | "typeslayer-toml"
+  | "events-ndjson"
+  | "typeslayer-log";
+
+export interface TextFile {
+  id: TextFileId;
+  name: string;
+  /** null if the project has no tsconfig */
+  path: string | null;
+  /** null if it isn't there */
+  size: number | null;
+}
+
+export const useTextFiles = () => {
+  return useQuery({
+    queryKey: ["text_files"],
+    queryFn: () => invoke<TextFile[]>("get_text_files"),
+    staleTime: 5000,
+    refetchInterval: 10000,
+  });
+};
+
+export interface TextFileContents {
+  text: string;
+  /** Only the start or the end of it if it's long */
+  part: "all" | "start" | "end";
+}
+
+export const useTextFileContents = (id: TextFileId) => {
+  return useQuery({
+    queryKey: ["text_file_contents", id],
+    queryFn: () => invoke<TextFileContents>("read_text_file", { id }),
+    // they can be changed by anything, and at any time
+    staleTime: 0,
+    retry: false,
+  });
+};
+
+export const useSaveConfig = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (text: string) => invoke<void>("save_config", { text }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["text_file_contents"] });
+      // every setting is in there, and which project it is
+      void queryClient.invalidateQueries();
+    },
   });
 };
 
@@ -828,6 +846,193 @@ export const useGetCpuProfilePreview = () => {
   });
 };
 
+export interface SourceFile {
+  path: string;
+  /** null if it isn't from one */
+  package: string | null;
+  isStandardLibrary: boolean;
+  /** null if the file isn't on this computer */
+  lines: number | null;
+  /** how many are declared in it */
+  types: number;
+  /** in microseconds, and null if the compiler didn't check it */
+  checkTime: number | null;
+}
+
+/** How the files lead to each other. All of the numbers are the index of a file. */
+export interface ImportGraph {
+  /** what the tsconfig asks for */
+  starts: number[];
+  /** what every file asks for */
+  imports: number[][];
+  /** how many others are only there because of it, for every file */
+  bringsAlong: number[];
+}
+
+export interface SourceFilesStats {
+  files: SourceFile[];
+  typesWithoutFile: number;
+  /** null if it's not known, because the trace is from somewhere else */
+  graph: ImportGraph | null;
+}
+
+export const useSourceFiles = () => {
+  return useQuery({
+    queryKey: ["source_files"],
+    queryFn: () => invoke<SourceFilesStats>("get_source_files"),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+export interface SourceFileDetails {
+  /** the ids and the lines they're on */
+  types: [TypeId, number][];
+  /** in microseconds */
+  checkStart: number | null;
+}
+
+export const useSourceFileDetails = (path: string) => {
+  return useQuery({
+    queryKey: ["source_files", "details", path],
+    queryFn: () =>
+      invoke<SourceFileDetails>("get_source_file_details", { path }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+export type ReasonKind =
+  | "import"
+  | "reference"
+  | "typeReference"
+  | "libReference"
+  | "automaticImport"
+  | "include"
+  | "files"
+  | "lib"
+  | "defaultLib"
+  | "types"
+  | "automaticTypes"
+  | "other";
+
+export interface ImportStep {
+  path: string;
+  /** why it's there: because of the one before it, or because of the tsconfig if it's the first one */
+  kind: ReasonKind;
+  /** how it's written there */
+  text: string | null;
+  /** where that is, in the file before it */
+  line: number | null;
+  /** every way to the file goes through this one */
+  isOnlyWay: boolean;
+}
+
+export interface WhyFiles {
+  /** the shortest way from the tsconfig */
+  way: ImportStep[];
+  importers: Pick<ImportStep, "path" | "line" | "kind" | "text">[];
+  /** the others that wouldn't be there without them */
+  bringsAlong: string[];
+}
+
+/** Why a file is there, or a few of them, like the ones of a package. null if it's not known. */
+export const useWhyFiles = (id: string, paths: string[]) => {
+  return useQuery({
+    queryKey: ["source_files", "why", id],
+    queryFn: () => invoke<WhyFiles | null>("get_why_files", { paths }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+/** What `--extendedDiagnostics` says. The times are in seconds. */
+export interface Metrics {
+  files: number;
+  types: number;
+  instantiations: number;
+  memoryKb: number;
+  parse: number;
+  bind: number;
+  check: number;
+  total: number;
+}
+
+export interface CheckedFile {
+  path: string;
+  /** In milliseconds since the first checker started */
+  start: number;
+  /** In milliseconds */
+  duration: number;
+}
+
+export interface Checker {
+  id: number;
+  files: CheckedFile[];
+  end: number;
+  types: number;
+}
+
+export interface Checkers {
+  /** With a trace, so slower than in the metrics */
+  checkers: Checker[];
+  /** Types that more than one checker had to make */
+  repeated: { package: string | null; types: number; again: number }[];
+  single: Metrics;
+  parallel: Metrics;
+}
+
+/** `null` if it wasn't measured yet */
+export const useCheckers = () =>
+  useQuery({
+    queryKey: ["checkers"],
+    queryFn: () => invoke<Checkers | null>("get_checkers"),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+export const useMeasureCheckers = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => invoke<void>("measure_checkers"),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["checkers"] }),
+  });
+};
+
+export interface LoadBearingType {
+  id: TypeId;
+  name: string | null;
+  path: string | null;
+  line: number | null;
+  /** how many types it is by itself, with all of its versions */
+  own: number;
+  /** how many others are built with it */
+  hanging: number;
+  /** what a type parameter belongs to: it's `NonNullable` for its `T` */
+  owner: string | null;
+}
+
+export interface Branch extends Omit<LoadBearingType, "owner"> {
+  branches: Branch[];
+  /** what isn't in there because there are too many */
+  others: { branches: number; types: number };
+}
+
+export const useLoadBearingTypes = () => {
+  return useQuery({
+    queryKey: ["load_bearing_types"],
+    queryFn: () =>
+      invoke<{ types: LoadBearingType[]; count: number }>(
+        "get_load_bearing_types",
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+export const useWhatHangsOn = (typeId: TypeId) => {
+  return useQuery({
+    queryKey: ["load_bearing_types", "tree", typeId],
+    queryFn: () => invoke<Branch | null>("get_what_hangs_on", { typeId }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
 export interface TreemapNode {
   name: string;
   value: number;
@@ -881,13 +1086,7 @@ export const useValidateTypeGraph = () => {
 
   return useMutation({
     mutationFn: async () => invoke<void>("validate_type_graph"),
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["type_graph"] });
-      await queryClient.invalidateQueries({
-        queryKey: ["get_output_file_sizes"],
-      });
-      await queryClient.invalidateQueries({ queryKey: ["bug_report_files"] });
-    },
+    onSettled: refreshTypeGraph(queryClient),
   });
 };
 
@@ -928,6 +1127,7 @@ export const useGetLinksToTypeId = (typeId: TypeId) => {
 export interface AppStats {
   typesCount: number;
   linksCount: number;
+  traceEventsCount: number;
 }
 
 export const useGetAppStats = () => {
@@ -978,32 +1178,33 @@ export const useMaxNodes = () => {
   };
 };
 
-const awardLimitInvalidations = [
+const findingsLimitInvalidations = [
+  "load_bearing_types",
   "type_graph_limited_node_and_link_stats",
   "largest_display_values",
 ];
 
-const refreshAwardLimit = (queryClient: QueryClient) => async () => {
-  awardLimitInvalidations.forEach(queryKey => {
+const refreshFindingsLimit = (queryClient: QueryClient) => async () => {
+  findingsLimitInvalidations.forEach(queryKey => {
     queryClient.invalidateQueries({ queryKey: [queryKey] });
   });
 };
 
-export const useAwardLimit = () => {
+export const useFindingsLimit = () => {
   const queryClient = useQueryClient();
 
   const query = useQuery({
-    queryKey: ["award_limit"],
-    queryFn: () => invoke<number>("get_award_limit"),
+    queryKey: ["findings_limit"],
+    queryFn: () => invoke<number>("get_findings_limit"),
     staleTime: Number.POSITIVE_INFINITY,
   });
 
   const mutation = useMutation({
-    mutationFn: (awardLimit: number) =>
-      invoke<void>("set_award_limit", { awardLimit }),
-    onSettled: refreshAwardLimit(queryClient),
-    onSuccess: (_, awardLimit) => {
-      queryClient.setQueryData(["award_limit"], awardLimit);
+    mutationFn: (findingsLimit: number) =>
+      invoke<void>("set_findings_limit", { findingsLimit }),
+    onSettled: refreshFindingsLimit(queryClient),
+    onSuccess: (_, findingsLimit) => {
+      queryClient.setQueryData(["findings_limit"], findingsLimit);
     },
   });
 
@@ -1095,4 +1296,100 @@ export const useVersion = () => {
     queryFn: () => invoke<string>("get_version"),
     staleTime: Number.POSITIVE_INFINITY,
   });
+};
+
+/** Something like `string | number | … 12 more`, for types that don't have a name of their own */
+export const useTypeDescriptions = (typeIds: TypeId[]) => {
+  return useQuery({
+    queryKey: ["resolved_type", "descriptions", ...typeIds],
+    queryFn: () =>
+      invoke<Record<TypeId, string>>("describe_types", { typeIds }),
+    enabled: typeIds.length > 0,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+export interface FoundType {
+  id: TypeId;
+  name: string;
+  path: string | null;
+}
+
+export const useFindTypes = (name: string) => {
+  return useQuery({
+    queryKey: ["resolved_type", "by_name", name],
+    queryFn: () => invoke<FoundType[]>("find_types", { name }),
+    enabled: name !== "",
+    staleTime: Number.POSITIVE_INFINITY,
+    // while somebody is typing, there's always something to see
+    placeholderData: keepPreviousData,
+  });
+};
+
+export interface SourceExcerpt {
+  firstLine: number;
+  lines: string[];
+}
+
+export const useSourceExcerpt = ({
+  path,
+  line,
+  around = 4,
+}: {
+  path: string | undefined;
+  line: number | undefined;
+  around?: number;
+}) => {
+  return useQuery({
+    queryKey: ["source_excerpt", path, line, around],
+    queryFn: () =>
+      invoke<SourceExcerpt | null>("get_source_excerpt", {
+        path,
+        line,
+        around,
+      }),
+    enabled: path !== undefined && line !== undefined,
+    // the file can be changed at any time
+    staleTime: 5000,
+  });
+};
+
+export const useLimitExplanations = () => {
+  return useQuery({
+    queryKey: ["limit_explanations"],
+    queryFn: () =>
+      invoke<{ kind: string; what: string; fix: string }[]>(
+        "get_limit_explanations",
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+/** What to do about the errors that the compiler stopped with, one step at a time */
+export const useExplainFailure = (output: string) => {
+  return useQuery({
+    queryKey: ["explain_failure", output],
+    queryFn: () => invoke<string[]>("explain_failure", { output }),
+    enabled: output !== "",
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+/** The `*.tsbuildinfo` files of the project */
+export const useBuildInfoFiles = () => {
+  const queryClient = useQueryClient();
+  const queryKey = ["build_info_files"];
+
+  const query = useQuery({
+    queryKey,
+    queryFn: () => invoke<string[]>("get_build_info_files"),
+    staleTime: 0,
+  });
+
+  const mutation = useMutation({
+    mutationFn: () => invoke<number>("delete_build_info_files"),
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+  });
+
+  return { data: query.data, deleteAll: mutation.mutateAsync };
 };

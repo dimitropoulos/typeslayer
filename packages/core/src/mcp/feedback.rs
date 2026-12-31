@@ -10,6 +10,7 @@ use crate::{
     app_data::AppData,
     bug_report::{self, BugReportFile, DESCRIPTION, PRIVACY, REPORT, STDERR},
     feedback::{Feedback, MAX_REPORT_BYTES, MAX_TEXT_LENGTH, Outcome},
+    file_reasons::FILE_REASONS_FILENAME,
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::OUTPUTS_DIRECTORY,
     validate::{trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME},
@@ -362,15 +363,20 @@ pub async fn prepare(
     if let Some(run) = run {
         app.project_root = run.project.root.clone();
         app.selected_tsconfig = Some(run.project.tsconfig.clone());
-        let award_limit = app.settings.award_limit;
+        let findings_limit = app.settings.findings_limit;
         tokio::task::spawn_blocking(move || {
             let fail = |e: std::io::Error| format!("Could not prepare the files: {e}");
             for filename in [TYPES_JSON_FILENAME, TRACE_JSON_FILENAME] {
                 std::fs::copy(run.outputs_dir.join(filename), outputs_dir.join(filename))
                     .map_err(fail)?;
             }
+            // the app can do without this one
+            let _ = std::fs::copy(
+                run.outputs_dir.join(FILE_REASONS_FILENAME),
+                outputs_dir.join(FILE_REASONS_FILENAME),
+            );
             analyze_trace(&outputs_dir.to_string_lossy(), None)?;
-            let graph = TypeGraph::from_types(&run.types, award_limit);
+            let graph = TypeGraph::from_types(&run.types, findings_limit);
             let graph = serde_json::to_vec(&graph).map_err(|e| e.to_string())?;
             std::fs::write(outputs_dir.join(TYPE_GRAPH_FILENAME), graph).map_err(fail)
         })

@@ -13,8 +13,10 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",
+      "development": "./src/index.ts",
       "import": "./dist/index.mjs"
-    }
+    },
+    "./fonts.css": "./fonts.css"
   },
   "main": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
@@ -24,6 +26,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "5.3.1",
+    "@fontsource-variable/martian-mono": "5.3.1",
+    "@fontsource-variable/saira": "5.3.1",
     "@mui/material": "9.6.0",
     "@mui/icons-material": "9.6.0",
     "@mui/x-data-grid": "9.20.0",

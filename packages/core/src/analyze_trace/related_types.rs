@@ -1,5 +1,6 @@
 use crate::{
     analyze_trace::types::{HotSpot, RelatedType},
+    source_files::SourceFiles,
     validate::{
         json_array::{Item, JsonArray},
         types_json::{ResolvedType, TYPES_JSON_FILENAME},
@@ -30,6 +31,7 @@ pub fn find_related_types(
     collect_ids(hot_spots, &mut ids_by_checker);
 
     let mut related = Vec::new();
+    let mut sources = SourceFiles::default();
     for (checker_id, ids) in ids_by_checker {
         for mut resolved_type in read_types(&types_file(dir, checker_id), ids)? {
             // the compiler writes these in lowercase
@@ -43,6 +45,7 @@ pub fn find_related_types(
                     location.path.clone_from(path);
                 }
             }
+            resolved_type.restore_lines(&mut sources);
             if let Some(display) = &mut resolved_type.display
                 && let Some((end, _)) = display.char_indices().nth(MAX_DISPLAY)
             {

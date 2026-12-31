@@ -3,10 +3,9 @@ import FiberManualRecord from "@mui/icons-material/FiberManualRecord";
 import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowRight from "@mui/icons-material/KeyboardArrowRight";
 import { Alert, AlertTitle, Box, Stack, Typography } from "@mui/material";
-import { InlineCode, shikiTheme } from "@typeslayer/common";
+import { codeStyles, InlineCode, highlight } from "@typeslayer/common";
 import type { ResolvedType, TypeId } from "@typeslayer/validate";
 import { type FC, type ReactNode, useEffect, useState } from "react";
-import { codeToHtml } from "shiki";
 import { useGetRecursiveResolvedTypes } from "../hooks/tauri-hooks";
 import { OpenablePath, propertyTextStyle } from "./openable-path";
 import { ShowMoreChildren } from "./show-more-children";
@@ -69,11 +68,7 @@ const FormattedDisplay: FC<{ display: string }> = ({ display }) => {
 
   useEffect(() => {
     let cancelled = false;
-    void codeToHtml(display, {
-      lang: "typescript",
-      theme: shikiTheme,
-      rootStyle: "background-color: transparent; margin: 0;",
-    })
+    void highlight(display, "typescript")
       .then(rendered => {
         if (!cancelled) {
           setHtml(rendered);
@@ -119,7 +114,7 @@ const FormattedDisplay: FC<{ display: string }> = ({ display }) => {
         <pre
           style={{
             margin: 0,
-            fontFamily: "monospace",
+            ...codeStyles,
             fontSize: "0.85em",
             whiteSpace: "pre-wrap",
             tabSize: 2,
@@ -320,7 +315,8 @@ export const DisplayRecursiveType: FC<{
                 key={reactKey}
                 title={`${key}:`}
                 absolutePath={value.path}
-                line={value.start.line}
+                // it's 0 if only the file is known
+                line={value.start.line || undefined}
                 character={value.start.character}
               />
             );
@@ -398,7 +394,7 @@ export const DisplayRecursiveType: FC<{
                 direction="row"
                 sx={{
                   gap: 1,
-                  fontFamily: "monospace",
+                  ...codeStyles,
                 }}
               >
                 {key}: <em>none</em>
@@ -418,16 +414,7 @@ export const DisplayRecursiveType: FC<{
                   display: "inline",
                 }}
               >
-                <Typography
-                  sx={[
-                    {
-                      display: "inline",
-                    },
-                    ...(Array.isArray(propertyTextStyle)
-                      ? propertyTextStyle
-                      : [propertyTextStyle]),
-                  ]}
-                >
+                <Typography sx={{ ...propertyTextStyle, display: "inline" }}>
                   {String(key)}:{" "}
                 </Typography>
                 <Typography

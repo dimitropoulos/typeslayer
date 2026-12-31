@@ -1,17 +1,40 @@
-import { Link, Stack, Typography } from "@mui/material";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import {
+  CiGitHub,
+  CiGitLab,
+  CiIntroduction,
+  CiLimits,
+  CiPackageJson,
+} from "@typeslayer/docs";
+import { TabsPage } from "../components/tabs-page";
+
+const tabs = [
+  { label: "GitHub", key: "github" },
+  { label: "GitLab", key: "gitlab" },
+  { label: "package.json", key: "package-json" },
+  { label: "limits", key: "limits" },
+] as const;
 
 export const CiCdIntegration = () => {
+  const navigate = useNavigate();
+  const params = useParams({ from: "/cicd-integration/$tab" as const });
+  const { key: selected } =
+    tabs.find(({ key }) => key === params.tab) ?? tabs[0];
+
   return (
-    <Stack sx={{ p: 4, gap: 3 }}>
-      <Typography variant="h2">CI/CD Integration </Typography>
-      <Typography>
-        this is something that's planned, but I don't want to implement it until
-        I get specific use-cases on what exactly people would want this for.
-      </Typography>
-      <Typography>
-        that said, the fact that you clicked here means you're one of those
-        people. <Link href="/about">lemme know..</Link>
-      </Typography>
-    </Stack>
+    <TabsPage
+      title="CI/CD Integration"
+      lead={<CiIntroduction />}
+      tabs={[...tabs]}
+      selected={selected}
+      onSelect={tab =>
+        navigate({ to: "/cicd-integration/$tab", params: { tab } })
+      }
+    >
+      {selected === "github" && <CiGitHub />}
+      {selected === "gitlab" && <CiGitLab />}
+      {selected === "package-json" && <CiPackageJson />}
+      {selected === "limits" && <CiLimits />}
+    </TabsPage>
   );
 };

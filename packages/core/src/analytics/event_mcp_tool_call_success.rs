@@ -4,6 +4,10 @@ use crate::{
         metadata::{EventMetadata, create_event_metadata},
     },
     app_data::AppData,
+    mcp::{
+        bench::{Metrics, Run},
+        report::Summary,
+    },
 };
 use serde::Serialize;
 use ts_rs::TS;
@@ -43,6 +47,19 @@ pub struct McpBenchmark {
     #[ts(type = "number")]
     pub type_count: u64,
     pub type_errors: usize,
+}
+
+impl McpBenchmark {
+    pub fn new(run: &Run, baseline: Option<&Summary>) -> Self {
+        let milliseconds = |metrics: &Metrics| (metrics.check * 1000.0).round() as u64;
+        Self {
+            number: run.number,
+            check_time: milliseconds(&run.metrics),
+            baseline_check_time: baseline.map(|baseline| milliseconds(&baseline.metrics)),
+            type_count: run.metrics.types,
+            type_errors: run.errors.len(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, TS)]

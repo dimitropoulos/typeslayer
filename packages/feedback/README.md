@@ -1,6 +1,6 @@
 # @typeslayer/feedback
 
-Receives the feedback that people send from the app, and that agents send with the `feedback` tool of the MCP server. It's a Cloudflare Worker at https://feedback.typeslayer.dev, and you read what it got on the Feedback page of [the admin site](../admin/README.md).
+Receives the feedback that people send from the app, and that agents send with the `feedback` tool of the MCP server. The form on [typeslayer.dev](https://typeslayer.dev/docs/feedback) uses the same code (`worker/receive.ts`) in the website's own Worker, because this one doesn't accept anything from a website. It's a Cloudflare Worker at https://feedback.typeslayer.dev, and you read what it got on the Feedback page of [the admin site](../admin/README.md).
 
 ## What it keeps
 
@@ -22,7 +22,7 @@ It's at http://localhost:1995, with a local database. To make TypeSlayer send it
 
 ## Deploy it
 
-Nothing deploys it by itself. If there's something new in `migrations`, run `migrate` first:
+Nothing deploys it by itself, except for the part of it in the website, which gets deployed with the website. If there's something new in `migrations`, run `migrate` first:
 
 ```bash
 pnpm --filter @typeslayer/feedback run migrate

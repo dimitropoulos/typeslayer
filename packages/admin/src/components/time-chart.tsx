@@ -59,10 +59,12 @@ export const TimeChart = <K extends string>({
   );
   const top = ticks[ticks.length - 1];
   const labelEvery = Math.ceil(buckets.length / 6);
+  // a label is wider than its bar, so close to the end it wouldn't fit
+  const hasSpace = (index: number) => buckets.length - index >= labelEvery / 2;
 
   return (
     <Box>
-      <Legend keys={keys} />
+      {keys.length > 1 && <Legend keys={keys} />}
       <Stack direction="row" sx={{ gap: 1 }}>
         <Box
           aria-hidden
@@ -171,7 +173,7 @@ export const TimeChart = <K extends string>({
           <Stack direction="row" aria-hidden sx={{ height: 24, pt: 0.75 }}>
             {buckets.map(({ start }, index) => (
               <Box key={start} sx={{ flex: "1 1 0", minWidth: 0 }}>
-                {index % labelEvery === 0 && (
+                {index % labelEvery === 0 && hasSpace(index) && (
                   <Typography
                     variant="caption"
                     color="textSecondary"
@@ -193,7 +195,7 @@ export const TimeChart = <K extends string>({
           color="textSecondary"
           sx={{ cursor: "pointer", width: "fit-content" }}
         >
-          Show as a table
+          show as a table
         </Typography>
         <Box sx={{ maxHeight: 320, overflow: "auto", mt: 1 }}>
           <Table>

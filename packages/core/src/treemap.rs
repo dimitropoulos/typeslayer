@@ -70,7 +70,76 @@ pub fn build_treemap_from_trace(events: &[TraceEvent]) -> Result<Vec<TreemapNode
         })
         .collect();
 
-    nodes.sort_by(|a, b| b.value.total_cmp(&a.value));
+    // the same order every time, also if two took equally long
+    nodes.sort_by(|a, b| {
+        b.value
+            .total_cmp(&a.value)
+            .then_with(|| a.path.cmp(&b.path))
+    });
 
     Ok(nodes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::validate::trace_json::parse_trace_json;
+    use serde_json::{Value, json};
+
+    fn check(ph: &str, tid: u64, ts: f64, path: &str) -> Value {
+        json!({ "name": "checkSourceFile", "cat": "check", "ph": ph, "pid": 1, "tid": tid, "ts": ts, "args": { "checkerId": tid - 2, "path": path } })
+    }
+
+    fn treemap(events: Value) -> Vec<(String, f64)> {
+        let events = parse_trace_json("trace.json".into(), events.to_string().as_bytes()).unwrap();
+        build_treemap_from_trace(&events)
+            .unwrap()
+            .into_iter()
+            .map(|node| {
+                assert!(node.path.unwrap().ends_with(&node.name));
+                (node.name, node.value)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn adds_up_every_check_of_a_file() {
+        // two checkers at the same time, and one of them comes back to a file
+        assert_eq!(
+            treemap(json!([
+                check("B", 2, 0.0, "/p/a.ts"),
+                check("B", 3, 5.0, "/p/b.ts"),
+                check("E", 2, 10.0, "/p/a.ts"),
+                check("B", 2, 10.0, "/p/c.ts"),
+                check("E", 2, 20.0, "/p/c.ts"),
+                check("E", 3, 45.0, "/p/b.ts"),
+                check("B", 2, 50.0, "/p/a.ts"),
+                check("E", 2, 65.0, "/p/a.ts"),
+            ])),
+            [
+                ("b.ts".to_string(), 40.0),
+                ("a.ts".to_string(), 25.0),
+                ("c.ts".to_string(), 10.0)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_that_never_finished_goes_up_to_the_end() {
+        assert_eq!(
+            treemap(json!([
+                check("B", 2, 0.0, "/p/a.ts"),
+                check("E", 2, 10.0, "/p/a.ts"),
+                check("B", 2, 10.0, "/p/crashed.ts"),
+                check("B", 3, 10.0, "/p/b.ts"),
+                check("E", 3, 40.0, "/p/b.ts"),
+            ])),
+            [
+                ("b.ts".to_string(), 30.0),
+                ("crashed.ts".to_string(), 30.0),
+                ("a.ts".to_string(), 10.0)
+            ]
+        );
+        assert!(treemap(json!([])).is_empty());
+    }
 }

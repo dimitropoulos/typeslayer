@@ -1,6 +1,15 @@
 //! TypeSlayer for the command line and for CI. It can do everything that the MCP server can.
 
+mod analytics;
+mod annotations;
 mod check;
+mod ci;
+mod comment;
+mod compare;
+mod markdown;
+mod place;
+mod results;
+mod thresholds;
 mod wording;
 
 use check::CheckArguments;
@@ -14,15 +23,18 @@ use std::{
     io::{self, BufRead, IsTerminal, Write},
     path::PathBuf,
     process::ExitCode,
+    time::Instant,
 };
+use tokio::sync::OnceCell;
 use typeslayer_core::{
+    analytics::{event_cli_command_success::CliCheck, event_mcp_tool_call_success::McpBenchmark},
     analyze_trace::{AnalyzeTraceOptions, analyze},
     app_data::{AppData, AppMode},
     bug_report::{downloads_dir, filename},
     feedback::{Outcome, SUPPORT_EMAIL, address},
     mcp::{
-        app::Page, awards, feedback::FeedbackParameters, guides::Topic, projects, query, report,
-        session::Session, stop_signal, tool_definitions, treemap,
+        app::Page, checkers, feedback::FeedbackParameters, files, findings, guides::Topic,
+        projects, query, report, session::Session, stop_signal, tool_definitions, treemap,
     },
     utils::get_typeslayer_base_data_dir,
 };
@@ -30,13 +42,16 @@ use wording::for_command_line;
 
 /// Find out why type checking a TypeScript project is slow, and see if a change made it better.
 ///
-/// Start with `benchmark`. After that, `inspect`, `awards`, `treemap`, `query` and `open` are about the last benchmark in
+/// Start with `benchmark`. After that, `inspect`, `findings`, `treemap`, `files`, `query` and `open` are about the last benchmark in
 /// this repository.
 #[derive(Parser)]
 #[command(name = "typeslayer-cli", version)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
+    /// Don't send statistics about this. TYPESLAYER_DISABLE_ANALYTICS=true does the same
+    #[arg(long, global = true)]
+    disable_analytics: bool,
 }
 
 #[derive(Subcommand)]
@@ -51,7 +66,10 @@ enum Command {
     /// The compiler has limits on how deep and how large types can be. When it hits one, it stops and assumes something. A
     /// `@ts-expect-error` can hide that, and for some limits there isn't an error at all.
     ///
-    /// The exit code is 1 if a limit was hit, and 2 if the project couldn't be checked. Type errors don't matter for it.
+    /// It can also compare with an earlier time, fail if type checking became a lot more work, and comment on a pull request.
+    ///
+    /// The exit code is 1 if a limit was hit or something increased too much, and 2 if the project couldn't be checked. Type
+    /// errors don't matter for it.
     Check(CheckArguments),
     /// Measure how long type checking takes, and what makes it slow
     ///
@@ -79,8 +97,9 @@ enum Command {
         target: String,
     },
     /// See which types are the largest and the most used
-    Awards {
-        /// Show everyone in this category, and not only the winner of each
+    #[command(alias = "awards")]
+    Findings {
+        /// Show everyone in this category, and not only the first of each
         category: Option<String>,
         /// Leave out what's from dependencies and from TypeScript itself
         #[arg(long, requires = "category")]
@@ -100,6 +119,28 @@ enum Command {
         #[arg(long)]
         limit: Option<usize>,
     },
+    /// See how much several checkers at once help, and which of them have to wait
+    ///
+    /// TypeScript 7 checks with 4 at the same time. Everything else here only uses 1, because then every type is counted once.
+    Checkers {
+        /// A directory or a tsconfig. This directory by default
+        project: Option<String>,
+        /// All of the numbers, for a script
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show why a file or a package is there, and what it brings along
+    ///
+    /// The shortest way to it, everything that imports it, and what would be gone without it. Without a target, it shows which
+    /// packages and files bring the most others along.
+    #[command(alias = "why")]
+    Files {
+        /// Like `src/file.ts`, `src/components` or `react`
+        target: Option<String>,
+        /// How many lines to show in every list, up to 200 [default: 15]
+        #[arg(long)]
+        limit: Option<usize>,
+    },
     /// Ask anything about the trace and the types, in SQL
     Query {
         /// One `SELECT` statement, for SQLite
@@ -112,7 +153,7 @@ enum Command {
     },
     /// Open the last benchmark in the TypeSlayer app
     Open {
-        #[arg(value_parser = named::<Page>(&["type-graph", "treemap", "award-winners", "search", "speedscope", "perfetto"]))]
+        #[arg(value_parser = named::<Page>(&["type-graph", "treemap", "findings", "search", "speedscope", "perfetto"]))]
         page: Option<Page>,
         /// The id of a type, for `type-graph` or `search`
         #[arg(long)]
@@ -205,8 +246,20 @@ fn on_stage(stage: &str) {
     eprintln!("{stage}…");
 }
 
+/// The settings, and everything else that's the same for all of the commands
+async fn base() -> Result<AppData, String> {
+    static BASE: OnceCell<AppData> = OnceCell::const_new();
+    let mode = if ci::provider().is_some() {
+        AppMode::CI
+    } else {
+        AppMode::CLI
+    };
+    let base = BASE.get_or_try_init(|| AppData::new(get_typeslayer_base_data_dir(), mode));
+    base.await.cloned()
+}
+
 async fn open_session() -> Result<Session, String> {
-    let base = AppData::new(get_typeslayer_base_data_dir(), AppMode::CLI).await?;
+    let base = base().await?;
     let working_directory = std::env::current_dir().map_err(|e| e.to_string())?;
     Ok(Session::open(base, working_directory))
 }
@@ -226,7 +279,7 @@ fn find_app() -> Result<tokio::process::Command, String> {
                 .find(|path| path.is_file())
         });
     program.map(tokio::process::Command::new).ok_or_else(|| {
-        "The TypeSlayer app isn't installed. Get it with `npm install --global typeslayer`, or say where it is with the environment variable TYPESLAYER_APP.".to_string()
+        "This needs the TypeSlayer app too. To get both, run `npx -p typeslayer -p @typeslayer/cli typeslayer-cli open`, or say where the app is with the environment variable TYPESLAYER_APP.".to_string()
     })
 }
 
@@ -273,7 +326,19 @@ async fn send_feedback(session: &Session, arguments: FeedbackArguments) -> Resul
     print("Nothing was sent.")
 }
 
-async fn run(command: Command) -> Result<ExitCode, String> {
+/// A command that worked, which includes a `check` that found something
+struct Done {
+    code: ExitCode,
+    benchmark: Option<McpBenchmark>,
+    check: Option<CliCheck>,
+}
+
+async fn run(command: Command) -> Result<Done, String> {
+    let mut done = Done {
+        code: ExitCode::SUCCESS,
+        benchmark: None,
+        check: None,
+    };
     match command {
         Command::AnalyzeTrace(arguments) => {
             let options = AnalyzeTraceOptions {
@@ -285,7 +350,11 @@ async fn run(command: Command) -> Result<ExitCode, String> {
             };
             print_json(&analyze(&arguments.directory, &options)?)?;
         }
-        Command::Check(arguments) => return check::run(arguments).await,
+        Command::Check(arguments) => {
+            let (code, check) = check::run(arguments).await?;
+            done.code = code;
+            done.check = Some(check);
+        }
         Command::Guide { topic } => print(&for_command_line(&topic.text()))?,
         Command::FindProjects { directory, measure } => {
             let session = open_session().await?;
@@ -308,6 +377,7 @@ async fn run(command: Command) -> Result<ExitCode, String> {
             let mut session = open_session().await?;
             let project = projects::resolve(project.as_deref(), &session.working_directory)?;
             let result = session.benchmark(project, new_baseline, &on_stage).await?;
+            done.benchmark = Some(McpBenchmark::new(&result.run, result.baseline.as_ref()));
             if json {
                 let run = &result.run;
                 print_json(&json!({
@@ -333,7 +403,7 @@ async fn run(command: Command) -> Result<ExitCode, String> {
             let found = report::inspect(&run, &target, &session.paths())?;
             print(&for_command_line(&found))?;
         }
-        Command::Awards {
+        Command::Findings {
             category,
             own_code_only,
             limit,
@@ -341,7 +411,7 @@ async fn run(command: Command) -> Result<ExitCode, String> {
         } => {
             let session = open_session().await?;
             let run = session.latest().await?;
-            let found = awards::awards(
+            let found = findings::findings(
                 &run,
                 category.as_deref(),
                 own_code_only,
@@ -355,6 +425,23 @@ async fn run(command: Command) -> Result<ExitCode, String> {
             let session = open_session().await?;
             let run = session.latest().await?;
             let found = treemap::treemap(&run, directory.as_deref(), limit, &session.paths())?;
+            print(&for_command_line(&found))?;
+        }
+        Command::Checkers { project, json } => {
+            let session = open_session().await?;
+            let project = projects::resolve(project.as_deref(), &session.working_directory)?;
+            let measured = session.measure_checkers(&project, &on_stage).await?;
+            if json {
+                print_json(&measured)?;
+            } else {
+                let report = checkers::report(&measured, &project, &session.paths());
+                print(&for_command_line(&report))?;
+            }
+        }
+        Command::Files { target, limit } => {
+            let session = open_session().await?;
+            let run = session.latest().await?;
+            let found = files::files(&run, target.as_deref(), limit, &session.paths())?;
             print(&for_command_line(&found))?;
         }
         Command::Query { sql } => {
@@ -395,7 +482,7 @@ async fn run(command: Command) -> Result<ExitCode, String> {
         }
         Command::Feedback(arguments) => send_feedback(&open_session().await?, arguments).await?,
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(done)
 }
 
 /// The tables are in the description of the MCP server's tool already.
@@ -414,6 +501,8 @@ fn describe_tables(command: clap::Command) -> clap::Command {
 async fn main() -> ExitCode {
     let matches = describe_tables(Cli::command()).get_matches();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    let name = matches.subcommand_name().unwrap_or_default();
+    let started = Instant::now();
     let result = tokio::select! {
         result = run(cli.command) => result,
         // this stops the compiler too, along with everything that it started
@@ -422,11 +511,17 @@ async fn main() -> ExitCode {
             return ExitCode::from(130);
         }
     };
-    result.unwrap_or_else(|e| {
-        eprintln!("{}", for_command_line(&e));
+    if let Err(e) = &result {
+        eprintln!("{}", for_command_line(e));
+    }
+    if !cli.disable_analytics {
+        analytics::record(name, started.elapsed(), &result).await;
+    }
+    match result {
+        Ok(done) => done.code,
         // 1 means that `check` found something
-        ExitCode::from(2)
-    })
+        Err(_) => ExitCode::from(2),
+    }
 }
 
 #[cfg(test)]
@@ -436,6 +531,83 @@ mod tests {
     #[test]
     fn has_valid_arguments() {
         describe_tables(Cli::command()).debug_assert();
+    }
+
+    /// What the docs say about the commands and the tools comes from here. This fails if that's outdated.
+    #[test]
+    fn docs_are_up_to_date() {
+        let plain = |text: Option<&clap::builder::StyledStr>| text.map(ToString::to_string);
+        let mut cli = describe_tables(Cli::command());
+        cli.build();
+        let commands: Vec<_> = cli
+            .get_subcommands()
+            .filter(|command| !command.is_hide_set() && command.get_name() != "help")
+            .map(|command| {
+                let arguments: Vec<_> = command
+                    .get_arguments()
+                    .filter(|argument| {
+                        // the ones of all commands are in the text above them
+                        !argument.is_hide_set()
+                            && !argument.is_global_set()
+                            && argument.get_id() != "help"
+                    })
+                    .map(|argument| {
+                        let values: Vec<_> = argument
+                            .get_possible_values()
+                            .iter()
+                            .filter(|value| !value.is_hide_set())
+                            .map(|value| value.get_name().to_owned())
+                            .collect();
+                        json!({
+                            // brackets around it mean that it's optional, and a flag doesn't say so by itself
+                            "name": argument.to_string(),
+                            "description": plain(argument.get_long_help().or(argument.get_help())),
+                            "isOption": !argument.is_positional(),
+                            "values": if argument.get_action().takes_values() { values } else { Vec::new() },
+                        })
+                    })
+                    .collect();
+                json!({
+                    "name": command.get_name(),
+                    "summary": plain(command.get_about()),
+                    "description": plain(command.get_long_about().or(command.get_about())),
+                    "arguments": arguments,
+                })
+            })
+            .collect();
+        let tools: Vec<_> = tool_definitions()
+            .into_iter()
+            .map(|tool| {
+                json!({
+                    "name": tool["name"],
+                    "title": tool["title"].as_str().or(tool["annotations"]["title"].as_str()),
+                    "description": tool["description"],
+                    "inputSchema": tool["inputSchema"],
+                })
+            })
+            .collect();
+
+        for (name, content) in [
+            ("cli-commands", json!(commands)),
+            ("mcp-tools", json!(tools)),
+        ] {
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../docs/src/generated")
+                .join(name)
+                .with_extension("json");
+            if std::env::var_os("UPDATE_DOCS").is_some() {
+                let text = serde_json::to_string_pretty(&content).unwrap();
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(&path, text + "\n").unwrap();
+            } else {
+                let current: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+                assert!(
+                    current == content,
+                    "{name}.json is outdated. Run `pnpm --filter @typeslayer/docs generate`"
+                );
+            }
+        }
     }
 
     #[test]

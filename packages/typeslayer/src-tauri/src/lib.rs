@@ -1,12 +1,13 @@
+mod app_icon;
 mod commands;
 mod http_server;
 
 // so that everything in here can find them as `crate::…`
 use typeslayer_core::{
-    analytics, analyze_trace, bug_report, feedback, generate, layercake, mcp, process_controller,
-    treemap, type_graph, validate,
+    analytics, analyze_trace, bug_report, build_info, feedback, generate, layercake, mcp,
+    process_controller, source_files, treemap, type_graph, validate,
 };
-pub use typeslayer_core::{app_data, log, utils};
+pub use typeslayer_core::{app_data, launch, log, utils};
 
 use crate::process_controller::ProcessController;
 use tauri::Manager;
@@ -21,7 +22,12 @@ use crate::utils::compute_window_title;
 pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
     let app = app_data.lock().await;
     let project_root = app.project_root.clone();
+    #[cfg(target_os = "linux")]
+    let data_dir = app.data_dir.clone();
     drop(app);
+
+    #[cfg(target_os = "linux")]
+    app_icon::prepare(&data_dir);
 
     let title = compute_window_title(project_root).await;
 
@@ -36,10 +42,13 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
         .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
         .plugin(tauri_plugin_upload::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_screenshots::init())
         .setup(move |app| {
             app.manage(ProcessController::new());
             app.manage(app_data);
+            launch::reached(launch::LaunchStage::Interface);
+
+            #[cfg(target_os = "macos")]
+            app_icon::show_in_dock();
 
             // Set initial window title based on detected project package.json
             if let Some(win) = app.get_webview_window("main") {
@@ -62,19 +71,29 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::app_data::get_tsconfig_paths,
             commands::app_data::get_type_graph_limited_node_and_link_stats,
             commands::app_data::get_type_graph_nodes_and_links,
-            commands::app_data::get_type_graph_stats,
             commands::app_data::set_project_root,
             commands::app_data::set_selected_tsconfig,
             commands::bug_report::create_bug_report,
             commands::bug_report::get_bug_report_files,
             commands::bug_report::send_feedback,
             commands::bug_report::upload_bug_report,
+            commands::checkers::get_checkers,
+            commands::checkers::measure_checkers,
+            commands::details::delete_build_info_files,
+            commands::details::describe_types,
+            commands::details::explain_failure,
+            commands::details::find_types,
+            commands::details::get_build_info_files,
+            commands::details::get_limit_explanations,
+            commands::details::get_source_excerpt,
             commands::generate::cancel_generation,
             commands::generate::generate_all,
             commands::generate::generate_analyze_trace,
             commands::generate::generate_cpu_profile,
             commands::generate::generate_trace,
             commands::generate::generate_type_graph,
+            commands::launch::interface_failed,
+            commands::launch::interface_is_ready,
             commands::mcp::get_available_mcp_tools,
             commands::preview::get_analyze_trace_preview,
             commands::preview::get_cpu_profile_preview,
@@ -87,7 +106,7 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::query::get_resolved_types_by_ids,
             commands::query::get_traces_related_to_typeid,
             commands::settings::get_analytics_consent,
-            commands::settings::get_award_limit,
+            commands::settings::get_findings_limit,
             commands::settings::get_apply_tsc_project_flag,
             commands::settings::get_default_extra_tsc_flags,
             commands::settings::get_extra_tsc_flags,
@@ -97,13 +116,21 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::settings::get_relative_paths,
             commands::settings::get_version,
             commands::settings::set_analytics_consent,
-            commands::settings::set_award_limit,
+            commands::settings::set_findings_limit,
             commands::settings::set_apply_tsc_project_flag,
             commands::settings::set_extra_tsc_flags,
             commands::settings::set_max_nodes,
             commands::settings::set_prefer_editor_open,
             commands::settings::set_preferred_editor,
             commands::settings::set_relative_paths,
+            commands::source_files::get_source_files,
+            commands::source_files::get_source_file_details,
+            commands::source_files::get_why_files,
+            commands::load_bearing::get_load_bearing_types,
+            commands::load_bearing::get_what_hangs_on,
+            commands::text_files::get_text_files,
+            commands::text_files::read_text_file,
+            commands::text_files::save_config,
             commands::treemap::get_treemap_data,
             commands::trivia::get_app_stats,
             commands::trivia::get_available_editors,
@@ -124,6 +151,11 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::validate::validate_type_graph,
             commands::validate::validate_types_json,
         ])
-        .run(context)
-        .expect("error while running tauri application");
+        .build(context)
+        .expect("error while running tauri application")
+        .run(|_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                launch::closed();
+            }
+        });
 }

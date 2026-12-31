@@ -9,6 +9,10 @@ test("extractPackageName", () => {
   const pnpmTypeScript =
     "/home/tr/src/github.com/mui/material-ui/node_modules/.pnpm/typescript@5.8.3/node_modules/typescript/lib/lib.es5.d.ts:1322:17";
   expect(extractPackageName(pnpmTypeScript)).toBe("typescript@5.8.3");
+
+  const withPeers =
+    "/project/node_modules/.pnpm/@mui+material@9.6.0_@emotion+react@11.14.0_react@19.3.1/node_modules/@mui/material/index.d.ts";
+  expect(extractPackageName(withPeers)).toBe("@mui/material@9.6.0");
 });
 
 test("relativizePath", () => {

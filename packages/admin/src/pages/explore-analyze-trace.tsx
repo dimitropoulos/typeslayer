@@ -25,24 +25,24 @@ export const ExploreAnalyzeTracePage = () => (
       }) => (
         <>
           <StatTiles>
-            <SuccessTile label="Worked" outcomes={outcomes} />
+            <SuccessTile label="worked" outcomes={outcomes} />
             <SpreadTile
-              label="Usual duration"
+              label="usual duration"
               spread={duration}
               format={formatDuration}
             />
             <SpreadTile
-              label="Usual number of files"
+              label="usual number of files"
               spread={files}
               format={formatNumber}
             />
             <StatTile
-              label="With hotspots"
+              label="with hotspots"
               value={formatShare(withHotspots, outcomes.success)}
               note={`${formatNumber(withHotspots)} traces`}
             />
             <StatTile
-              label="With duplicate packages"
+              label="with duplicate packages"
               value={formatShare(withDuplicatePackages, outcomes.success)}
               note={`${formatNumber(withDuplicatePackages)} traces`}
             />
@@ -51,7 +51,7 @@ export const ExploreAnalyzeTracePage = () => (
           <Grid>
             <Panel
               title="TypeScript's limits"
-              note="How many traces ran into each of them."
+              note="how many traces ran into each of them."
             >
               <BarList total={outcomes.success} items={depthLimits} />
             </Panel>

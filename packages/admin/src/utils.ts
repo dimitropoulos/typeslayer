@@ -77,18 +77,21 @@ export const formatShare = (part: number, whole: number) => {
 };
 
 export const RANGE_LABELS: Record<Range, string> = {
+  "7d": "7 days",
   "30d": "30 days",
   "90d": "90 days",
   "1y": "1 year",
-  all: "All time",
+  all: "all time",
 };
 
 export const SOURCE_LABELS: Record<Source, string> = {
-  GUI: "App",
+  GUI: "app",
   MCP: "MCP",
+  CLI: "command line",
+  CI: "CI",
 };
 
-/** Buckets are in UTC, see `worker/numbers.ts` */
+/** Hours are in your own time zone. The others are in UTC, see `worker/numbers.ts`. */
 export const formatBucket = (
   start: string,
   unit: Series<string>["unit"],
@@ -99,6 +102,14 @@ export const formatBucket = (
       ...options,
       timeZone: "UTC",
     });
+  if (unit === "hour") {
+    return new Date(start).toLocaleTimeString("en-US", {
+      ...(long && { weekday: "long" }),
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+  }
   if (unit === "month") {
     return long
       ? format({ month: "long", year: "numeric" })
@@ -108,7 +119,7 @@ export const formatBucket = (
     return format({ month: "short", day: "numeric" });
   }
   const day = format({ month: "short", day: "numeric", year: "numeric" });
-  return unit === "week" ? `Week of ${day}` : day;
+  return unit === "week" ? `week of ${day}` : day;
 };
 
 /** The last part of a path, on any operating system */

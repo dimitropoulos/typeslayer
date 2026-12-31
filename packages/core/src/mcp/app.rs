@@ -28,7 +28,7 @@ pub enum Page {
     TypeGraph,
     /// How long every file took
     Treemap,
-    AwardWinners,
+    Findings,
     /// Everything about one type
     Search,
     /// The trace as a flame graph
@@ -43,7 +43,7 @@ impl Page {
         let path = match self {
             Self::TypeGraph => "type-graph",
             Self::Treemap => "treemap",
-            Self::AwardWinners => "award-winners",
+            Self::Findings => "findings",
             Self::Search => "search",
             Self::Speedscope => "speedscope",
             Self::Perfetto => "perfetto",
@@ -133,11 +133,14 @@ mod tests {
     #[test]
     fn opens_pages_that_exist() {
         let routes = concat!(env!("CARGO_MANIFEST_DIR"), "/../typeslayer/src/routes.tsx");
-        let routes = std::fs::read_to_string(routes).unwrap();
+        // Git gives it other line endings on Windows
+        let routes = std::fs::read_to_string(routes)
+            .unwrap()
+            .replace("\r\n", "\n");
         for page in [
             Page::TypeGraph,
             Page::Treemap,
-            Page::AwardWinners,
+            Page::Findings,
             Page::Search,
             Page::Speedscope,
             Page::Perfetto,
@@ -147,7 +150,13 @@ mod tests {
             if let Ok(path) = page.path(Some(12)) {
                 assert!(is_page(&path), "{path}");
                 let path = path.replace("12", "$typeId");
-                assert!(routes.contains(&format!("path: \"/{path}\"")), "{path}");
+                let is_child = matches!(page, Page::Search)
+                    && routes
+                        .contains("getParentRoute: () => searchTypesRoute,\n  path: \"$typeId\"");
+                assert!(
+                    is_child || routes.contains(&format!("path: \"/{path}\"")),
+                    "{path}"
+                );
             }
         }
         assert!(!is_page("//example.com"));

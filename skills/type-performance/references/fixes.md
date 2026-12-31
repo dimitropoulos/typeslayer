@@ -101,7 +101,7 @@ Also write down the return type of exported functions that return something larg
 ## Check less
 
 - Only the packages that you use in `types` in the tsconfig. With `"*"` in it, everything in `node_modules/@types` is loaded. Without `types` it's nothing, since TypeScript 6.
-- Two versions of the same package have types that look the same and aren't. They're compared part by part. `awards` lists them. Get rid of one.
+- Two versions of the same package have types that look the same and aren't. They're compared part by part. `findings` lists them. Get rid of one.
 - `include` without build output, generated files and tests that belong to another project.
 - Project references help when you often check only a part. They don't make the slow part faster.
 

@@ -1,5 +1,5 @@
-import { Box, Stack, Tooltip, Typography } from "@mui/material";
-import type { ReactNode } from "react";
+import { Box, Button, Stack, Tooltip, Typography } from "@mui/material";
+import { type ReactNode, useState } from "react";
 import { BAR_COLOR } from "../colors";
 import { formatNumber, formatShare } from "../utils";
 
@@ -17,6 +17,7 @@ export const BarList = ({
   total,
   limit = 10,
   format = formatNumber,
+  isExpandable = false,
 }: {
   items: BarItem[];
   /** what the shares are of. Without it, there are no shares. */
@@ -24,13 +25,17 @@ export const BarList = ({
   /** the rest gets added up */
   limit?: number;
   format?: (value: number) => string;
+  /** a button shows the rest */
+  isExpandable?: boolean;
 }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
   if (items.length === 0) {
-    return <Typography color="textSecondary">Nothing in this time.</Typography>;
+    return <Typography color="textSecondary">nothing in this time.</Typography>;
   }
 
   // no reason to add up a single one
-  const shown = items.length > limit + 1 ? items.slice(0, limit) : items;
+  const shown =
+    !isExpanded && items.length > limit + 1 ? items.slice(0, limit) : items;
   const rest = items.slice(shown.length);
   const rows =
     rest.length > 0
@@ -38,6 +43,18 @@ export const BarList = ({
           ...shown,
           {
             label: `${rest.length} others`,
+            ...(isExpandable && {
+              content: (
+                <Button
+                  variant="text"
+                  size="small"
+                  onClick={() => setIsExpanded(true)}
+                  sx={{ p: 0, minWidth: 0, textTransform: "none" }}
+                >
+                  {rest.length} others
+                </Button>
+              ),
+            }),
             count: rest.reduce((sum, { count }) => sum + count, 0),
           },
         ]

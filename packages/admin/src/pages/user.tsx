@@ -75,7 +75,7 @@ const ProfileForm = ({ me }: { me: Me }) => {
         <PersonAvatar person={{ ...me, name, picture }} size={96} />
         <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
           <Button component="label" variant="outlined">
-            {picture ? "Change picture" : "Choose a picture"}
+            {picture ? "change picture" : "choose a picture"}
             <input
               hidden
               type="file"
@@ -89,19 +89,19 @@ const ProfileForm = ({ me }: { me: Me }) => {
           </Button>
           {picture && (
             <Button variant="text" onClick={() => setPicture("")}>
-              Remove
+              remove
             </Button>
           )}
         </Stack>
       </Stack>
       {pictureError && (
         <Alert severity="error">
-          That picture doesn't work. Try another one.
+          that picture doesn't work. try another one.
         </Alert>
       )}
       <TextField
         id="name"
-        label="Name"
+        label="name"
         autoComplete="name"
         value={name}
         onChange={event => setName(event.target.value)}
@@ -114,7 +114,7 @@ const ProfileForm = ({ me }: { me: Me }) => {
         disabled={!isChanged || isPending}
         sx={{ alignSelf: "start" }}
       >
-        {isPending ? "Saving…" : isChanged ? "Save" : "Saved"}
+        {isPending ? "saving…" : isChanged ? "save" : "saved"}
       </Button>
     </Stack>
   );
@@ -125,10 +125,10 @@ export const UserPage = () => (
     <QueryView query={useMe()}>
       {me => (
         <Stack sx={{ gap: 2, maxWidth: 560 }}>
-          <Panel title="Profile" note="Others see this on the People page.">
+          <Panel title="profile" note="others see this on the People page.">
             <ProfileForm me={me} />
           </Panel>
-          <Panel title="Signing in">
+          <Panel title="signing in">
             <Typography sx={{ overflowWrap: "anywhere" }}>
               {me.email}
             </Typography>
@@ -136,7 +136,7 @@ export const UserPage = () => (
               {ROLE_TEXTS[me.role].title}: {ROLE_TEXTS[me.role].description}
             </Typography>
             <Button variant="outlined" href={SIGN_OUT_URL} sx={{ mt: 2 }}>
-              Sign out
+              sign out
             </Button>
           </Panel>
         </Stack>

@@ -22,6 +22,7 @@ use tokio::sync::Mutex;
 pub struct AppStats {
     pub types_count: usize,
     pub links_count: usize,
+    pub trace_events_count: usize,
 }
 
 #[tauri::command]
@@ -38,6 +39,7 @@ pub async fn get_app_stats(state: State<'_, &Mutex<AppData>>) -> Result<AppStats
             .type_graph
             .as_ref()
             .map_or(0, |graph| graph.calculate_links_total()),
+        trace_events_count: app_data.trace_json.len(),
     })
 }
 
@@ -161,7 +163,7 @@ pub async fn get_largest_display_values(
         return Err("Types data not available".to_string());
     }
 
-    let limit = app_data.settings.award_limit;
+    let limit = app_data.settings.findings_limit;
 
     // Min-heap keyed by display_bytes so the smallest of our top-k is always on top.
     // When a new entry is larger than the current minimum, we swap it in — O(n log k).

@@ -1,8 +1,14 @@
 import {
+  APP_SOURCES,
+  type AppSource,
   type AnalyzeTraceStats,
   type AppStartedStats,
+  type CommandSource,
+  type CommandStats,
   type EventName,
+  describeStage,
   type GenerateTraceStats,
+  type LaunchFailures,
   type Outcome,
   type Outcomes,
   type McpStats,
@@ -16,13 +22,16 @@ import {
   type TypeGraphStats,
   type Usage,
 } from "../shared/api";
+import { getEcosystem } from "./ecosystem";
 import type { Env } from "./env";
+import { TOOL } from "./events";
 import {
   classifyTraceFailure,
   countFailures,
   simplifyReason,
 } from "../shared/failure-kinds";
 import { spreadOf, startOf, toSeries } from "./numbers";
+import { getReleases } from "./releases";
 
 interface Context {
   env: Env;
@@ -30,14 +39,14 @@ interface Context {
   now: number;
   since: number;
   previousSince: number | null;
-  /** null for both */
+  /** null for all of them */
   source: Source | null;
 }
 
 /** The events of one kind in the range. Needs `name` and `since` as its first two parameters. */
 const EVENTS = "FROM events WHERE name = ?1 AND timestamp >= ?2";
 
-/** For events that both the app and the MCP server have. It's safe in SQL, because it's one of two words. */
+/** For events that come from more than one of them. It's safe in SQL, because it's one of a few words. */
 const from = (source: Source | null) =>
   source === null ? "" : `AND mode = '${source}'`;
 
@@ -61,7 +70,12 @@ const isPositive = (value: number | null): value is number =>
 
 const OUTCOMES = ["success", "fail"] as const satisfies Outcome[];
 
-type Step = "generate_trace" | "analyze_trace" | "type_graph" | "mcp_tool_call";
+type Step =
+  | "generate_trace"
+  | "analyze_trace"
+  | "type_graph"
+  | "mcp_tool_call"
+  | "cli_command";
 
 const countOutcomes = async (
   { env, since, source }: Context,
@@ -92,14 +106,17 @@ const outcomesOverTime = async (context: Context, step: Step) => {
   return toSeries(results, OUTCOMES, range, now);
 };
 
-const launchesOverTime = async (context: Context) => {
+const launchesOverTime = async (
+  context: Context,
+  name: "app_started_success" | "app_started_fail",
+) => {
   const rows = await query<{ day: string; key: string; count: number }>(
     context,
-    "app_started_success",
+    name,
     `SELECT date(timestamp / 1000, 'unixepoch') AS day, mode AS key, COUNT(*) AS count
      ${EVENTS} GROUP BY day, mode`,
   );
-  return toSeries(rows, SOURCES, context.range, context.now);
+  return toSeries(rows, APP_SOURCES, context.range, context.now);
 };
 
 /** Sessions where something was done. A session belongs to the day it was first used. */
@@ -164,6 +181,9 @@ const overview = async (context: Context): Promise<OverviewStats> => {
     analyzeTrace,
     typeGraph,
     toolCalls,
+    cli,
+    ci,
+    checks,
   ] = await Promise.all([
     countLaunches(context),
     countUsed(env, since, Number.MAX_SAFE_INTEGER),
@@ -174,8 +194,17 @@ const overview = async (context: Context): Promise<OverviewStats> => {
     countOutcomes(context, "analyze_trace"),
     countOutcomes(context, "type_graph"),
     countOutcomes(context, "mcp_tool_call"),
+    countOutcomes({ ...context, source: "CLI" }, "cli_command"),
+    countOutcomes({ ...context, source: "CI" }, "cli_command"),
+    query<Outcomes>(
+      context,
+      "cli_command_success",
+      `SELECT coalesce(sum(data ->> '$.check.passed' = 1), 0) AS success,
+         coalesce(sum(data ->> '$.check.passed' = 0), 0) AS fail
+       ${EVENTS} ${from("CI")}`,
+    ),
   ]);
-  const usageOf = (source: Source, traces: Outcomes): Usage => ({
+  const usageOf = (source: AppSource, traces: Outcomes): Usage => ({
     launches: launches(source),
     used: used(source).used,
     projects: used(source).projects,
@@ -186,7 +215,11 @@ const overview = async (context: Context): Promise<OverviewStats> => {
     previouslyUsed: previous && {
       GUI: previous("GUI").used,
       MCP: previous("MCP").used,
+      CLI: previous("CLI").used,
+      CI: previous("CI").used,
     },
+    commands: { CLI: cli, CI: ci },
+    checks: checks[0],
     usedOverTime: overTime,
     analyzeTrace,
     typeGraph,
@@ -235,7 +268,7 @@ const mcp = async (context: Context): Promise<McpStats> => {
         context,
         "mcp_tool_call_success",
         `SELECT session_id AS sessionId,
-           data ->> '$.tool' AS label,
+           ${TOOL} AS label,
            data ->> '$.duration' AS duration,
            data ->> '$.benchmark.checkTime' AS checkTime,
            data ->> '$.benchmark.baselineCheckTime' AS baseline
@@ -244,7 +277,7 @@ const mcp = async (context: Context): Promise<McpStats> => {
       query<{ id: number; label: string | null; reason: string | null }>(
         context,
         "mcp_tool_call_fail",
-        `SELECT id, data ->> '$.tool' AS label, data ->> '$.reason' AS reason
+        `SELECT id, ${TOOL} AS label, data ->> '$.reason' AS reason
          ${EVENTS} ORDER BY timestamp DESC, id DESC`,
       ),
       env.DB.prepare(
@@ -294,6 +327,161 @@ const mcp = async (context: Context): Promise<McpStats> => {
   };
 };
 
+/** How many there are of each, the most first */
+const tally = (labels: (string | null)[]): Tally[] => {
+  const counts = new Map<string, number>();
+  for (const label of labels) {
+    counts.set(label ?? "Unknown", (counts.get(label ?? "Unknown") ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+};
+
+const commands =
+  (source: CommandSource) =>
+  async (everything: Context): Promise<CommandStats> => {
+    const context = { ...everything, source };
+    /** What's in a list or in an object of the checks that failed */
+    const checksWith = (path: string, column: "key" | "value") =>
+      query<Tally>(
+        context,
+        "cli_command_success",
+        `SELECT found.${column} AS label, COUNT(*) AS count
+         FROM events, json_each(events.data, '${path}') AS found
+         WHERE events.name = ?1 AND events.timestamp >= ?2 ${from(source)}
+         GROUP BY label ORDER BY count DESC, label`,
+      );
+    const [outcomes, overTime, successes, failures, limits, tooMuch] =
+      await Promise.all([
+        countOutcomes(context, "cli_command"),
+        outcomesOverTime(context, "cli_command"),
+        query<{
+          label: string | null;
+          platform: string | null;
+          version: string | null;
+          provider: string | null;
+          duration: number | null;
+          passed: 0 | 1 | null;
+          hasBaseline: 0 | 1 | null;
+          typeCount: number | null;
+        }>(
+          context,
+          "cli_command_success",
+          `SELECT ${TOOL} AS label, platform, version,
+             data ->> '$.ci' AS provider,
+             data ->> '$.duration' AS duration,
+             data ->> '$.check.passed' AS passed,
+             data ->> '$.check.hasBaseline' AS hasBaseline,
+             data ->> '$.check.typeCount' AS typeCount
+           ${EVENTS} ${from(source)}`,
+        ),
+        query<{
+          id: number;
+          label: string | null;
+          platform: string | null;
+          version: string | null;
+          provider: string | null;
+          reason: string | null;
+        }>(
+          context,
+          "cli_command_fail",
+          `SELECT id, ${TOOL} AS label, platform, version,
+             data ->> '$.ci' AS provider,
+             data ->> '$.reason' AS reason
+           ${EVENTS} ${from(source)} ORDER BY timestamp DESC, id DESC`,
+        ),
+        checksWith("$.check.limits", "key"),
+        checksWith("$.check.tooMuch", "value"),
+      ]);
+
+    const runs = [...successes, ...failures];
+    const checks = successes.filter(({ passed }) => passed !== null);
+    return {
+      outcomes,
+      overTime,
+      failures: countFailures(
+        failures.map(({ id, label, reason }) => ({
+          id,
+          label: `${label ?? "unknown"}: ${reason || "No reason given"}`,
+        })),
+      ),
+      commands: countByLabel(successes, failures),
+      platforms: tally(runs.map(({ platform }) => platform)),
+      versions: tally(runs.map(({ version }) => version)),
+      benchmarkDuration: spreadOf(
+        successes
+          .filter(({ label }) => label === "benchmark")
+          .map(({ duration }) => duration)
+          .filter(isPositive),
+      ),
+      providers: tally(runs.map(({ provider }) => provider)),
+      checks: {
+        outcomes: {
+          success: checks.filter(({ passed }) => passed === 1).length,
+          fail: checks.filter(({ passed }) => passed === 0).length,
+        },
+        withBaseline: checks.filter(({ hasBaseline }) => hasBaseline === 1)
+          .length,
+        duration: spreadOf(checks.map(c => c.duration).filter(isPositive)),
+        typeCount: spreadOf(checks.map(c => c.typeCount).filter(isPositive)),
+        limits,
+        tooMuch,
+      },
+    };
+  };
+
+/** The versions after 0.3.0 */
+const recordsFailures = (version: string | null) => {
+  const [major, minor] = (version ?? "").split(".").map(Number);
+  return major > 0 || minor > 3;
+};
+
+const launchFailures = async (context: Context): Promise<LaunchFailures> => {
+  const [successes, failures, overTime] = await Promise.all([
+    query<{ mode: string; version: string | null; count: number }>(
+      context,
+      "app_started_success",
+      `SELECT mode, version, COUNT(*) AS count ${EVENTS} GROUP BY mode, version`,
+    ),
+    query<{
+      id: number;
+      mode: string;
+      version: string | null;
+      platform: string | null;
+      stage: string | null;
+      reason: string | null;
+    }>(
+      context,
+      "app_started_fail",
+      `SELECT id, mode, version, platform, data ->> '$.stage' AS stage, data ->> '$.reason' AS reason
+       ${EVENTS} ORDER BY timestamp DESC`,
+    ),
+    launchesOverTime(context, "app_started_fail"),
+  ]);
+  const outcomesOf = (source: AppSource): Outcomes => ({
+    success: successes
+      .filter(
+        ({ mode, version }) => mode === source && recordsFailures(version),
+      )
+      .reduce((sum, { count }) => sum + count, 0),
+    fail: failures.filter(({ mode }) => mode === source).length,
+  });
+  return {
+    outcomes: { GUI: outcomesOf("GUI"), MCP: outcomesOf("MCP") },
+    overTime,
+    reasons: countFailures(
+      failures.map(({ id, reason }) => ({
+        id,
+        label: reason ?? "No reason given",
+      })),
+    ),
+    stages: tally(failures.map(({ stage }) => describeStage(stage))),
+    platforms: tally(failures.map(({ platform }) => platform)),
+    versions: tally(failures.map(({ version }) => version)),
+  };
+};
+
 const appStarted = async (context: Context): Promise<AppStartedStats> => {
   // With `max(timestamp)`, SQLite takes the other columns from that same row
   const byProject = (column: string) =>
@@ -307,7 +495,7 @@ const appStarted = async (context: Context): Promise<AppStartedStats> => {
        ) GROUP BY label ORDER BY count DESC, label`,
     );
 
-  const [totals, overTime, platforms, versions, editors, compilers] =
+  const [totals, overTime, platforms, versions, editors, compilers, failed] =
     await Promise.all([
       query<{
         gui: number;
@@ -326,11 +514,12 @@ const appStarted = async (context: Context): Promise<AppStartedStats> => {
            coalesce(sum(mode = 'GUI' AND json_array_length(data, '$.sourceHistory.fromFile') = 0), 0) AS firstOpens
          ${EVENTS}`,
       ),
-      launchesOverTime(context),
+      launchesOverTime(context, "app_started_success"),
       byProject("platform"),
       byProject("version"),
       byProject("data ->> '$.settings.preferredEditor'"),
       byProject("data ->> '$.settings.typescriptCompilerVariant'"),
+      launchFailures(context),
     ]);
   const { gui, mcp, openedByMcp, projects, firstOpens } = totals[0];
   return {
@@ -343,6 +532,7 @@ const appStarted = async (context: Context): Promise<AppStartedStats> => {
     versions,
     editors,
     compilers,
+    failed,
   };
 };
 
@@ -538,7 +728,11 @@ const PAGES: {
   "generate-trace": generateTrace,
   "analyze-trace": analyzeTrace,
   "type-graph": typeGraph,
+  releases: getReleases,
+  ecosystem: getEcosystem,
   mcp,
+  cli: commands("CLI"),
+  ci: commands("CI"),
 };
 
 export const isStatsPage = (page: string): page is StatsPage =>

@@ -12,7 +12,11 @@ export const extractPackageName = (path: string): string | null => {
         "Invalid path format: no closing slash found after pnpm sentinel",
       );
     }
-    return path.substring(startIndex, endIndex).replace("+", "/");
+    // what comes after `_` are the peer dependencies, or a hash of them
+    return path
+      .substring(startIndex, endIndex)
+      .replace(/^(@?[^@]+@[^_]+)_.*$/, "$1")
+      .replace("+", "/");
   }
 
   return path;

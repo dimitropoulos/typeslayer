@@ -5,7 +5,14 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
+import { useLocation, useSearch } from "@tanstack/react-router";
+import {
+  type Audience,
+  readFilters,
+  type StatsByVisitPage,
+  type ViewsResponse,
+  type VisitPage,
+} from "../shared/api";
 import type {
   EventCounts,
   EventDetail,
@@ -14,7 +21,6 @@ import type {
   FeedbackCounts,
   FeedbackFilter,
   FeedbackResponse,
-  McpTool,
   Me,
   PeopleResponse,
   Profile,
@@ -23,6 +29,7 @@ import type {
   Source,
   StatsByPage,
   StatsPage,
+  Tool,
 } from "../shared/api";
 import { api } from "./api";
 
@@ -35,10 +42,43 @@ export const useEventCounts = () =>
     queryFn: () => api<EventCounts>("counts"),
   });
 
-export const useRange = (): Range =>
-  useSearch({ strict: false }).range ?? "all";
+/** What the website is like now is more interesting than what it was like once */
+export const useRange = (): Range => {
+  const isWebsite = useLocation().pathname.startsWith("/website");
+  return useSearch({ strict: false }).range ?? (isWebsite ? "30d" : "all");
+};
 
-/** Undefined for both */
+export const useFilters = () => readFilters(useSearch({ strict: false }));
+
+/** Somebody could be there right now, so it looks again every minute */
+export const useVisits = <Page extends VisitPage>(page: Page) => {
+  const params = new URLSearchParams({ ...useFilters(), range: useRange() });
+  return useQuery({
+    queryKey: ["website", page, params.toString()],
+    queryFn: () => api<StatsByVisitPage[Page]>(`website/${page}?${params}`),
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+  });
+};
+
+export const useViews = (audience: Audience) => {
+  const params = new URLSearchParams({
+    ...useFilters(),
+    range: useRange(),
+    audience,
+  });
+  return useInfiniteQuery({
+    queryKey: ["website", "views", params.toString()],
+    queryFn: ({ pageParam }) =>
+      api<ViewsResponse>(
+        `website/views?${params}${pageParam ? `&before=${pageParam}` : ""}`,
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: page => page.next,
+  });
+};
+
+/** Undefined for all of them */
 export const useSource = (): Source | undefined =>
   useSearch({ strict: false }).source;
 
@@ -58,16 +98,17 @@ export const useStats = <Page extends StatsPage>(
 };
 
 /** Undefined for all of them */
-export const useTool = (): McpTool | undefined =>
+export const useTool = (): Tool | undefined =>
   useSearch({ strict: false }).tool;
 
 export const useEvents = (
   name: EventName,
   search: string,
-  tool: McpTool | undefined,
+  tool: Tool | undefined,
+  source: Source | undefined,
 ) =>
   useInfiniteQuery({
-    queryKey: ["events", name, search, tool],
+    queryKey: ["events", name, search, tool, source],
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams();
       if (search) {
@@ -75,6 +116,9 @@ export const useEvents = (
       }
       if (tool) {
         params.set("tool", tool);
+      }
+      if (source) {
+        params.set("source", source);
       }
       if (pageParam) {
         params.set("before", pageParam);

@@ -4,53 +4,129 @@ import { createTheme } from "@mui/material";
 const black = "#000000";
 const white = "#FFFFFF";
 
-export const panelBackground = "#11111190";
+/** Below code, tables and lists, so that the noise of the page doesn't get in the way of reading */
+export const panelBackground = "#0C0C0DD9";
+
+/** What everything is on. They're all flat and without a color, so that red is the only one. */
+export const metal = {
+  0: "#000000",
+  1: "#0F0F10",
+  2: "#171718",
+  3: "#202022",
+  4: "#2D2D30",
+  5: "#47474B",
+};
+
+/** From what's glowing to what's white-hot. Only for problems, and for the one thing to press. */
+export const heat = {
+  low: "#8D140B",
+  mid: "#D92A12",
+  high: "#FF5A2B",
+  top: "#FFB04A",
+};
+
+/** What isn't a problem, but still a number to look at */
+export const cold = "#69696E";
+
+export const headingFont = [
+  '"Saira Variable"',
+  '"Arial Narrow"',
+  "system-ui",
+  "sans-serif",
+].join(",");
+
+/** For headlines, buttons and large numbers */
+export const headingStyles = {
+  fontFamily: headingFont,
+  fontStretch: "75%",
+} as const;
+
+export const textFont = [
+  '"Archivo Variable"',
+  "system-ui",
+  '"Segoe UI"',
+  "Ubuntu",
+  "sans-serif",
+].join(",");
+
+export const codeFont = [
+  '"Martian Mono Variable"',
+  "ui-monospace",
+  "Menlo",
+  "Consolas",
+  "monospace",
+].join(",");
+
+/** It's a wide font, so this is as narrow as it gets */
+export const codeStyles = {
+  fontFamily: codeFont,
+  fontStretch: "75%",
+} as const;
+
+/** A plate with its top right and bottom left corners cut off */
+export const plate = (cut: number) => ({
+  clipPath: `polygon(0 0, calc(100% - ${cut}px) 0, 100% ${cut}px, 100% 100%, ${cut}px 100%, 0 calc(100% - ${cut}px))`,
+});
+
+/** A panel */
+export const plateStyles = {
+  ...plate(14),
+  backgroundColor: metal[2],
+};
+
+/** Which one of the tabs it is, for `aria-selected` and `aria-current` */
+export const selectedTab = {
+  '&[aria-selected="true"], &[aria-current="page"]': {
+    color: white,
+    backgroundColor: metal[4],
+    "& .MuiSvgIcon-root": { color: heat.high, opacity: 1 },
+  },
+} as const;
+
+/** For the part of a headline that matters */
+export const moltenText = {
+  background: `linear-gradient(${heat.top}, ${heat.high} 45%, ${heat.mid})`,
+  WebkitBackgroundClip: "text",
+  backgroundClip: "text",
+  color: "transparent",
+};
 
 const doomRed = {
-  main: "#C02929",
-  light: "#D33030",
-  dark: "#9F1E1E",
-  darker: "#5E1212",
-  contrastText: "#F8F8F8",
+  main: "#D3301A",
+  light: "#FF6A3D",
+  dark: "#A31D0E",
+  darker: "#4D0F08",
+  contrastText: "#FFFFFF",
 };
 
 const doomYellow = {
-  main: "#E3B341",
-  light: "#F7C94D",
+  main: "#E8A93A",
+  light: "#FFC560",
   dark: "#9E7A1F",
   contrastText: "#1A1A1A",
 };
 
-const darkBg = {
-  0: "#0F0F11",
-  1: "#141416",
-  2: "#1C1C1F",
-  3: "#252529",
-  4: "#2E2E33",
-  5: "#38383E",
-};
-
 const text = {
-  primary: "#EAEAEA",
-  secondary: "#B4B4B8",
-  disabled: "#6A6A6F",
+  primary: "#EDEBEA",
+  secondary: "#A9A7A6",
+  disabled: "#7F7D7C",
 };
 
 const error = {
-  main: "#D34F4F",
-  dark: "#8A2F2F",
-  light: "#F07A7A",
+  main: "#E5452F",
+  dark: "#8A2A1C",
+  light: "#FF8A6B",
   contrastText: "#1A1A1A",
 };
 
 const success = {
-  main: "#3E9250",
-  dark: "#1D4F29",
-  light: "#55B76A",
+  main: "#5FA53A",
+  dark: "#2A4F19",
+  light: "#8FD45F",
   contrastText: "#101010",
 };
 
-const divider = "#2F2F33";
+const divider = "#2A2A2C";
 const border = {
   subtle: `${white}08`,
   subtleHover: `${white}1F`,
@@ -58,32 +134,7 @@ const border = {
   glass: `${white}12`,
 };
 
-declare module "@mui/material/styles" {
-  interface Theme {
-    custom: {
-      gradients: {
-        appBackground: string;
-        primarySheen: string;
-        insetPanel: string;
-        dangerGlow: string;
-      };
-      glass: {
-        light: string;
-        deep: string;
-      };
-      border: {
-        subtle: string;
-        strong: string;
-      };
-      sidebar: {
-        overlay: string;
-      };
-    };
-  }
-  interface ThemeOptions {
-    custom?: Theme["custom"];
-  }
-}
+const heading = { ...headingStyles, lineHeight: 1.15 };
 
 export const muiTheme: Theme = createTheme({
   palette: {
@@ -91,8 +142,8 @@ export const muiTheme: Theme = createTheme({
     primary: doomRed,
     secondary: doomYellow,
     background: {
-      default: darkBg[0],
-      paper: darkBg[2],
+      default: metal[0],
+      paper: metal[2],
     },
     text,
     error,
@@ -107,22 +158,20 @@ export const muiTheme: Theme = createTheme({
     borderRadius: 0,
   },
   typography: {
-    fontFamily: [
-      "InterVariable",
-      "Inter",
-      "system-ui",
-      "Segoe UI",
-      "Ubuntu",
-      "Roboto",
-      "sans-serif",
-    ].join(","),
-    h1: { fontSize: "2.4rem", fontWeight: 700 },
-    h2: { fontSize: "1.9rem", fontWeight: 650 },
-    h3: { fontSize: "1.6rem", fontWeight: 600 },
-    h4: { fontSize: "1.35rem", fontWeight: 600 },
-    h5: { fontSize: "1.15rem", fontWeight: 600 },
-    h6: { fontSize: "1rem", fontWeight: 600 },
-    button: { textTransform: "none", fontWeight: 600, letterSpacing: 0.3 },
+    fontFamily: textFont,
+    h1: { ...heading, fontSize: "2.8rem", fontWeight: 800 },
+    h2: { ...heading, fontSize: "2.2rem", fontWeight: 800 },
+    h3: { ...heading, fontSize: "1.8rem", fontWeight: 700 },
+    h4: { ...heading, fontSize: "1.55rem", fontWeight: 700 },
+    h5: { ...heading, fontSize: "1.3rem", fontWeight: 700 },
+    h6: { ...heading, fontSize: "1.12rem", fontWeight: 700 },
+    button: {
+      ...headingStyles,
+      textTransform: "none",
+      fontSize: "1.06rem",
+      fontWeight: 700,
+      letterSpacing: 0.2,
+    },
     subtitle2: { fontWeight: 500 },
   },
   shadows: [
@@ -183,6 +232,13 @@ export const muiTheme: Theme = createTheme({
         root: {
           height: 36,
           padding: `12px 11px`,
+          "&.MuiSwitch-sizeSmall": {
+            width: 40,
+            height: 24,
+            padding: 7,
+            "& .MuiSwitch-thumb": { width: 14, height: 14 },
+            "& .MuiSwitch-switchBase": { padding: 5 },
+          },
         },
       },
     },
@@ -233,28 +289,32 @@ export const muiTheme: Theme = createTheme({
     },
     MuiCssBaseline: {
       styleOverrides: {
-        "@global": {
-          "@font-face": [
-            // Inter variable optional placeholder - assume project includes it or fallback.
-          ],
-        },
         body: {
-          background: black,
-          backgroundImage: `radial-gradient(circle at 30% 20%, ${doomRed.main}1A, transparent 50%), radial-gradient(circle at 85% 70%, ${doomYellow.main}20, transparent 60%)`,
+          backgroundColor: metal[0],
           minHeight: "100vh",
           WebkitFontSmoothing: "antialiased",
           MozOsxFontSmoothing: "grayscale",
         },
+        "code, pre, kbd, samp": {
+          ...codeStyles,
+          // it's larger than the text next to it
+          fontSize: "0.86em",
+        },
+        "pre code, code code": { fontSize: "inherit" },
+        "::selection": { backgroundColor: doomRed.dark, color: white },
         "*::-webkit-scrollbar": {
           width: 12,
-          height: 8,
+          height: 12,
         },
+        "*::-webkit-scrollbar-thumb:hover": { background: metal[5] },
+        // white in WebKit otherwise
+        "*::-webkit-scrollbar-corner": { background: "transparent" },
         "*::-webkit-scrollbar-track": {
           background: "transparent",
         },
         "*::-webkit-scrollbar-thumb": {
-          background: `linear-gradient(180deg, ${doomRed.darker}, ${doomRed.dark})`,
-          border: `1px solid ${black}99`,
+          background: metal[4],
+          border: `3px solid ${metal[0]}`,
         },
         // Hide number input spinner buttons
         "input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button":
@@ -325,13 +385,22 @@ export const muiTheme: Theme = createTheme({
         variant: "scrollable",
         scrollButtons: "auto",
       },
+      styleOverrides: {
+        root: { minHeight: 40 },
+        list: { gap: 4 },
+        // the selected one has a background
+        indicator: { display: "none" },
+      },
     },
     MuiTab: {
       styleOverrides: {
         root: {
-          "&.Mui-selected": {
-            color: white,
-          },
+          fontSize: "1.1rem",
+          minHeight: 34,
+          padding: "5px 14px",
+          marginBottom: 6,
+          "&:hover": { color: text.primary, backgroundColor: metal[2] },
+          ...selectedTab,
         },
       },
     },
@@ -363,7 +432,7 @@ export const muiTheme: Theme = createTheme({
           padding: "8px 48px 8px 12px !important",
           fontSize: "0.95rem",
           backgroundColor: `${black}4D`,
-          borderRadius: "4px",
+          borderRadius: 0,
           border: `1px solid ${border.subtleHover}`,
           "&:hover": {
             backgroundColor: `${black}66`,
@@ -382,52 +451,91 @@ export const muiTheme: Theme = createTheme({
           backgroundImage: "none",
         },
         rounded: {
-          backdropFilter: "blur(12px)",
-          background: `linear-gradient(145deg, ${white}0F 0%, ${black}73 100%)`,
-          border: `1px solid ${border.glass}`,
+          backgroundColor: metal[2],
+          border: `1px solid ${divider}`,
         },
       },
     },
     MuiDrawer: {
       styleOverrides: {
+        paper: { backgroundColor: metal[1] },
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
         paper: {
-          backgroundColor: black,
-          borderRight: `1px solid ${border.glass}`,
-
-          boxShadow: `inset 0 0 0 1px ${black}0C, 0 8px 28px -6px ${black}B3`,
+          backgroundColor: metal[1],
+          border: 0,
+          borderTop: `2px solid ${heat.mid}`,
+          ...plate(20),
         },
+      },
+    },
+    MuiDialogTitle: {
+      styleOverrides: {
+        root: { ...headingStyles, fontSize: "1.7rem", fontWeight: 800 },
+      },
+    },
+    MuiPopover: {
+      styleOverrides: {
+        paper: { background: metal[2], border: `1px solid ${metal[5]}` },
       },
     },
     MuiButtonBase: {
       defaultProps: {
         disableRipple: true,
       },
-    },
-    MuiButton: {
       styleOverrides: {
         root: {
-          fontWeight: 600,
-          backgroundImage: `linear-gradient(120deg, ${doomRed.dark}E6, ${doomRed.darker}E6)`,
-          color: doomRed.contrastText,
-          boxShadow: `0 0 0 1px ${border.glass}, 0 4px 12px -3px ${black}99`,
-          transition: "background 150ms, transform 120ms",
-          "&:hover": {
-            backgroundImage: `linear-gradient(120deg, ${doomRed.main}FF, ${doomRed.darker}FF)`,
+          "&.Mui-focusVisible": {
+            outline: `2px solid ${doomYellow.light}`,
+            outlineOffset: -3,
           },
+        },
+      },
+    },
+    MuiButton: {
+      defaultProps: { disableElevation: true },
+      styleOverrides: {
+        root: {
+          padding: "7px 20px",
+          lineHeight: 1.5,
+          color: text.primary,
+          transition: "filter 120ms",
+          "&:hover": { filter: "brightness(1.2)" },
+          "&.Mui-disabled": { color: text.disabled },
+        },
+        contained: {
+          ...plate(9),
+          color: white,
+          backgroundColor: doomRed.main,
+          "&:hover": { backgroundColor: doomRed.main },
+          "&.Mui-disabled": { backgroundColor: metal[3] },
         },
         text: {
-          background: "none",
-          boxShadow: "none",
-          "&:hover": {
-            background: `${doomRed.main}1A`,
-          },
+          padding: "7px 12px",
+          color: doomRed.light,
+          "&:hover": { background: metal[3] },
         },
         outlined: {
-          background: "transparent",
-          boxShadow: "none",
-          border: `1px solid ${doomRed.main}`,
-          "&:hover": {
-            background: `${doomRed.main}26`,
+          ...plate(9),
+          border: 0,
+          backgroundColor: metal[4],
+          "&:hover": { border: 0, backgroundColor: metal[4] },
+        },
+        sizeSmall: { fontSize: "0.98rem", padding: "4px 14px" },
+        sizeLarge: { fontSize: "1.3rem", padding: "10px 30px" },
+      },
+    },
+    MuiToggleButton: {
+      styleOverrides: {
+        root: {
+          fontSize: "1rem",
+          color: text.secondary,
+          borderColor: metal[5],
+          "&.Mui-selected, &.Mui-selected:hover": {
+            color: white,
+            backgroundColor: doomRed.main,
           },
         },
       },
@@ -435,18 +543,14 @@ export const muiTheme: Theme = createTheme({
     MuiChip: {
       styleOverrides: {
         root: {
-          borderRadius: 1,
-          backdropFilter: "blur(6px)",
-          background: `linear-gradient(140deg, ${doomRed.dark}59, ${doomRed.dark}26)`,
-          border: `1px solid ${border.glass}`,
+          borderRadius: 0,
+          fontWeight: 600,
+          background: metal[4],
           gap: 5,
           "&.MuiChip-sizeSmall .MuiChip-label": {
             paddingLeft: 4,
             paddingRight: 4,
           },
-        },
-        label: {
-          alignSelf: "baseline",
         },
       },
       defaultProps: {
@@ -456,7 +560,6 @@ export const muiTheme: Theme = createTheme({
     MuiList: {
       styleOverrides: {
         root: {
-          backgroundColor: black,
           padding: 0,
         },
       },
@@ -464,17 +567,13 @@ export const muiTheme: Theme = createTheme({
     MuiListSubheader: {
       styleOverrides: {
         root: {
-          padding: 0,
-          paddingTop: 6,
-          paddingBottom: 2,
-          paddingLeft: 16,
-          fontSize: "12px",
-          letterSpacing: 1,
-          textTransform: "uppercase",
+          padding: "14px 16px 4px",
+          ...headingStyles,
+          fontSize: "1rem",
           fontWeight: 700,
-          lineHeight: "32px",
-          color: doomYellow.light,
-          background: black,
+          lineHeight: "24px",
+          color: doomYellow.main,
+          background: "transparent",
         },
       },
     },
@@ -488,23 +587,24 @@ export const muiTheme: Theme = createTheme({
     MuiLink: {
       styleOverrides: {
         root: {
-          color: doomRed.main,
-          textDecorationColor: doomRed.light,
+          color: doomRed.light,
+          textDecorationColor: `${doomRed.light}80`,
           fontWeight: 600,
+          "&:hover": { textDecorationColor: doomRed.light },
+          "&:focus-visible": {
+            outline: `2px solid ${doomYellow.light}`,
+            outlineOffset: 2,
+          },
         },
       },
     },
     MuiListItemButton: {
       styleOverrides: {
         root: {
-          marginLeft: 8,
-          marginRight: 8,
-          borderRadius: 0,
-          borderColor: "transparent",
-          borderWidth: 1,
-          borderStyle: "solid",
-          "&.Mui-selected": {
-            borderColor: doomRed.main,
+          "&:hover": { backgroundColor: metal[3] },
+          "&.Mui-selected, &.Mui-selected:hover": {
+            background: `linear-gradient(90deg, ${doomRed.dark}, ${doomRed.dark}30)`,
+            boxShadow: `inset 3px 0 ${heat.high}`,
           },
         },
       },
@@ -512,9 +612,9 @@ export const muiTheme: Theme = createTheme({
     MuiTooltip: {
       styleOverrides: {
         tooltip: {
-          backdropFilter: "blur(8px)",
-          background: `linear-gradient(160deg, ${doomRed.dark}80, ${doomRed.darker}80)`,
-          border: `1px solid ${border.subtleHover}`,
+          background: metal[3],
+          border: `1px solid ${metal[5]}`,
+          color: text.primary,
           fontSize: "0.9rem",
         },
       },

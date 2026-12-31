@@ -1,0 +1,202 @@
+import Replay from "@mui/icons-material/Replay";
+import { Box, Button, Stack, Typography } from "@mui/material";
+import {
+  cellSelectionStyles,
+  CellText,
+  Headline,
+  headingStyles,
+  Mark,
+  Molten,
+  plateStyles,
+} from "@typeslayer/common";
+import { Page, PageButton, PageLink } from "../../components/page";
+import {
+  fileName,
+  formatElapsed,
+  stripPackageJson,
+} from "../../components/utils";
+import { useRun } from "../../contexts/run-context";
+import { useProjectRoot, useSelectedTsconfig } from "../../hooks/tauri-hooks";
+import { type Finding, useFindings, useTotals } from "../findings/use-findings";
+
+const Stat = ({
+  value,
+  label,
+}: {
+  value: number | string | undefined;
+  label: string;
+}) => (
+  <Box sx={{ ...plateStyles, flex: "1 1 180px", px: 2.5, py: 1.75 }}>
+    <Box sx={{ ...headingStyles, fontSize: "2.2rem", fontWeight: 700 }}>
+      {value?.toLocaleString() ?? "…"}
+    </Box>
+    <Typography color="textSecondary">{label}</Typography>
+  </Box>
+);
+
+const Row = ({
+  finding: { title, value, meaning, isProblem, to, link },
+}: {
+  finding: Finding;
+}) => (
+  <Box component="tr">
+    <Box component="td" sx={{ width: 28 }}>
+      <Mark kind={isProblem ? "problem" : "fine"} />
+    </Box>
+    <Box component="th" scope="row" sx={{ whiteSpace: "nowrap" }}>
+      <CellText>{title}</CellText>
+    </Box>
+    <Box
+      component="td"
+      sx={{
+        ...headingStyles,
+        fontSize: "1.4rem",
+        fontWeight: 700,
+        textAlign: "right",
+        whiteSpace: "nowrap",
+        color: isProblem ? "primary.light" : "text.primary",
+      }}
+    >
+      <CellText>{value}</CellText>
+    </Box>
+    <Box component="td" sx={{ color: "text.secondary", width: "100%" }}>
+      <CellText>{meaning}</CellText>
+    </Box>
+    <Box component="td" sx={{ whiteSpace: "nowrap", textAlign: "right" }}>
+      <CellText>
+        <PageLink to={to}>{link}</PageLink>
+      </CellText>
+    </Box>
+  </Box>
+);
+
+const numbers = ["no", "one", "two", "three", "four", "five", "six", "seven"];
+
+export const DonePage = () => {
+  const { run, clear, isStopping } = useRun();
+  const { data: projectRoot } = useProjectRoot();
+  const { data: tsconfig } = useSelectedTsconfig();
+  const findings = useFindings();
+  const totals = useTotals();
+  const problems = findings.filter(({ isProblem }) => isProblem).length;
+
+  return (
+    <Page>
+      <Stack
+        direction="row"
+        sx={{ gap: 3, alignItems: "flex-start", flexWrap: "wrap" }}
+      >
+        <Box sx={{ flex: "1 1 420px" }}>
+          <Headline>
+            {problems === 0 ? (
+              "done. nothing stands out"
+            ) : (
+              <>
+                done.{" "}
+                <Molten>
+                  {numbers[problems] ?? problems}{" "}
+                  {problems === 1 ? "thing" : "things"}
+                </Molten>{" "}
+                {problems === 1 ? "is" : "are"} worth a look
+              </>
+            )}
+          </Headline>
+          <Typography color="textSecondary" sx={{ mt: 1 }}>
+            {fileName(stripPackageJson(projectRoot ?? ""))},{" "}
+            {tsconfig ? fileName(tsconfig) : "no tsconfig"}
+          </Typography>
+        </Box>
+        <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
+          <Button
+            variant="contained"
+            startIcon={<Replay />}
+            title="Ctrl/Cmd + Enter"
+            onClick={run}
+          >
+            run again
+          </Button>
+          <PageButton to="/start/select-code" variant="outlined">
+            change the project
+          </PageButton>
+          <Button
+            variant="text"
+            loading={isStopping}
+            title="delete the outputs of the last run"
+            onClick={clear}
+          >
+            clear
+          </Button>
+        </Stack>
+      </Stack>
+
+      <Stack direction="row" sx={{ gap: 0.75, flexWrap: "wrap" }}>
+        <Stat
+          value={
+            totals.elapsed === undefined
+              ? undefined
+              : formatElapsed(totals.elapsed)
+          }
+          label="from start to end"
+        />
+        <Stat value={totals.types} label="types" />
+        <Stat value={totals.relations} label="relations between them" />
+        <Stat value={totals.files} label="files" />
+      </Stack>
+
+      <Box>
+        <Box
+          component="table"
+          sx={{
+            width: "100%",
+            borderCollapse: "collapse",
+            ...cellSelectionStyles,
+            "& th": { textAlign: "left" },
+            "& th, & td": {
+              px: 1.25,
+              py: 1.25,
+              borderBottom: 1,
+              borderColor: "divider",
+            },
+            "& thead th": {
+              py: 0.75,
+              color: "text.secondary",
+              fontWeight: 400,
+              fontSize: "0.9rem",
+            },
+            "& tbody tr:hover": { backgroundColor: "action.hover" },
+          }}
+        >
+          <thead>
+            <tr>
+              <th aria-label="worth a look" />
+              <th>what it found</th>
+              <Box component="th" sx={{ "&&": { textAlign: "right" } }}>
+                how much
+              </Box>
+              <th>what that means</th>
+              <th aria-label="where to go next" />
+            </tr>
+          </thead>
+          <tbody>
+            {findings.map(finding => (
+              <Row key={finding.title} finding={finding} />
+            ))}
+          </tbody>
+        </Box>
+        <Stack
+          direction="row"
+          sx={{ gap: 3, mt: 1.5, px: 1.25, color: "text.secondary" }}
+        >
+          <Stack direction="row" sx={{ gap: 1.25, alignItems: "center" }}>
+            <Mark kind="problem" size={8} />
+            worth a look
+          </Stack>
+          <Stack direction="row" sx={{ gap: 1.25, alignItems: "center" }}>
+            <Mark kind="fine" size={8} />
+            fine
+          </Stack>
+        </Stack>
+      </Box>
+    </Page>
+  );
+};

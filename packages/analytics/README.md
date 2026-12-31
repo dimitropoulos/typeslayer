@@ -346,7 +346,7 @@ The Worker accepts POST requests to `/collect` with this schema:
   timestamp: number;      // Unix timestamp in milliseconds
   version?: string;       // App version
   platform?: string;      // OS/platform info
-  mode?: string;          // "GUI" for the app, "MCP" for the MCP server
+  mode?: string;          // "GUI" for the app, "MCP" for the MCP server, "CLI" for the command line, "CI" for the command line in a CI
   data: object;           // Event-specific payload (stored as JSON string)
 }
 ```

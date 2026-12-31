@@ -1,14 +1,8 @@
 import Hub from "@mui/icons-material/Hub";
 import Search from "@mui/icons-material/Search";
 import Share from "@mui/icons-material/Share";
-import {
-  Chip,
-  IconButton,
-  Skeleton,
-  Stack,
-  type SxProps,
-  Typography,
-} from "@mui/material";
+import { Chip, IconButton, Skeleton, Stack, Typography } from "@mui/material";
+import { codeStyles } from "@typeslayer/common";
 import { useNavigate } from "@tanstack/react-router";
 import type { ResolvedType } from "@typeslayer/validate";
 import { useCallback, useState } from "react";
@@ -132,7 +126,7 @@ export function TypeSummarySkeleton({
         alignItems: "center",
       }}
     >
-      <Typography color="secondary" sx={{ fontFamily: "monospace" }}>
+      <Typography color="secondary" sx={{ ...codeStyles }}>
         <Skeleton
           sx={{
             width: randBetween(10, 150),
@@ -140,7 +134,7 @@ export function TypeSummarySkeleton({
           }}
         />
       </Typography>
-      <Typography sx={{ fontFamily: "monospace" }}>
+      <Typography sx={{ ...codeStyles }}>
         <Skeleton width={randBetween(50, 70)} />
       </Typography>
       {showFlags
@@ -163,7 +157,6 @@ export function TypeSummary({
   name,
   suppressActions = false,
   typeId,
-  sx = {},
 }: {
   flags: ResolvedType["flags"];
   loading?: boolean;
@@ -171,7 +164,6 @@ export function TypeSummary({
   showFlags: boolean;
   suppressActions?: boolean;
   typeId: number;
-  sx?: SxProps | undefined;
 }) {
   if (loading) {
     return <TypeSummarySkeleton showFlags={showFlags} />;
@@ -185,16 +177,15 @@ export function TypeSummary({
         alignItems: "center",
         "& .summaryAction": { visibility: "hidden" },
         "&:hover .summaryAction": { visibility: "visible" },
-        ...sx,
       }}
     >
       <Typography
         color="secondary"
-        sx={{ fontFamily: "monospace", whiteSpace: "nowrap" }}
+        sx={{ ...codeStyles, whiteSpace: "nowrap" }}
       >
         {name}
       </Typography>
-      <Typography sx={{ fontFamily: "monospace" }}>id:{typeId}</Typography>
+      <Typography sx={{ ...codeStyles }}>id:{typeId}</Typography>
       {showFlags
         ? flags.map(flag => (
             <Chip key={flag} label={flag} sx={{ height: 20 }} />

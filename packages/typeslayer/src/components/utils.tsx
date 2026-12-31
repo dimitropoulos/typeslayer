@@ -23,6 +23,10 @@ export const stripPackageJson = (path: string): string => {
   return path;
 };
 
+/** The last part of a path */
+export const fileName = (path: string) =>
+  path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+
 export const friendlyPath = (
   absolutePath: string | undefined,
   projectRoot: string | undefined,
@@ -108,6 +112,24 @@ export const formatBytesSize = (
   const gib = (bytes / gibibyte).toFixed(1);
   return `${gib}${s}GiB`;
 };
+
+/** everything in a trace is in microseconds */
+export const formatMicroseconds = (microseconds: number) =>
+  `${Math.round(microseconds / 1000).toLocaleString()}ms`;
+
+/** For longer times, also in microseconds */
+export const formatElapsed = (microseconds: number) => {
+  const seconds = microseconds / 1_000_000;
+  return seconds < 60
+    ? `${seconds.toFixed(seconds < 10 ? 2 : 1)} s`
+    : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+};
+
+/** `1.16M`, for where there's no room for all of it */
+export const compactNumber = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumSignificantDigits: 3,
+});
 
 export const extractPath = (resolvedType: ResolvedType) => {
   if (resolvedType.firstDeclaration?.path) {

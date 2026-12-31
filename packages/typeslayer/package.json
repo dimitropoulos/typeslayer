@@ -19,13 +19,13 @@
     "gen:rust-types": "cargo test --package typeslayer_core export_types && node ../rust-types/scripts/generate-index.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@cosmos.gl/graph": "3.6.2",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
-    "@fontsource/roboto": "6.0.1",
     "@mui/icons-material": "9.6.0",
     "@mui/material": "9.6.0",
     "@tanstack/react-query": "5.108.11",
@@ -39,22 +39,27 @@
     "echarts": "6.1.0",
     "echarts-for-react": "3.1.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "shiki": "4.8.2"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
     "@types/mime-types": "3.0.1",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@typeslayer/analytics": "workspace:*",
     "@typeslayer/common": "workspace:*",
+    "@typeslayer/docs": "workspace:*",
     "@typeslayer/rust-types": "workspace:*",
     "@typeslayer/validate": "workspace:*",
     "@vitejs/plugin-react": "6.4.0",
+    "jsdom": "29.1.1",
     "typescript": "7.1.2",
     "vite": "8.4.6",
+    "vitest": "5.1.2",
     "zod": "4.6.7"
   }
 }

@@ -30,13 +30,13 @@ import {
   useBugReportFiles,
   useCreateBugReport,
 } from "../hooks/tauri-hooks";
-import { BugReportFiles } from "./bug-report-files";
+import { BugReportFiles, ReadThemHere } from "./bug-report-files";
 import { CenterLoader } from "./center-loader";
 import { FeedbackForm } from "./feedback-form";
 import { detectPlatformSlash } from "./utils";
 
 const supportEmail = "typeslayer@dimitrimitropoulos.com";
-const buttonText = "Zip and Download Locally";
+const buttonText = "zip and download locally";
 
 type TabName = "feedback" | "create" | "upload";
 
@@ -61,6 +61,8 @@ export const BugReport = ({
   onClose?: () => void;
 } = {}) => {
   const [isOpen, setIsOpen] = useState(false);
+  // what somebody wrote is still there after a look at one of the files
+  const [isKept, setIsKept] = useState(false);
 
   const [selectedTab, setSelectedTab] = useState<TabName>(
     isFeedback ? "feedback" : "create",
@@ -71,10 +73,10 @@ export const BugReport = ({
     () => [
       ...(files ?? []),
       ...(stdout
-        ? [describeOutput("stdout", "What the compiler printed")]
+        ? [describeOutput("stdout", "what the compiler printed")]
         : []),
       ...(stderr
-        ? [describeOutput("stderr", "The errors that the compiler printed")]
+        ? [describeOutput("stderr", "the errors that the compiler printed")]
         : []),
     ],
     [files, stdout, stderr],
@@ -87,7 +89,14 @@ export const BugReport = ({
     [],
   );
 
+  const onOpenFile = useCallback(() => {
+    setIsKept(true);
+    setIsOpen(false);
+    onCloseCallback?.();
+  }, [onCloseCallback]);
+
   const onClose = useCallback(() => {
+    setIsKept(false);
     setIsOpen(false);
     onCloseCallback?.();
   }, [onCloseCallback]);
@@ -98,36 +107,31 @@ export const BugReport = ({
         <Button
           onClick={() => setIsOpen(true)}
           startIcon={<BugReportIcon />}
-          variant="contained"
+          variant="outlined"
         >
-          Create Bug Report
+          create a bug report
         </Button>
       ) : (
-        <IconButton
-          title={isFeedback ? "send feedback" : "report a bug"}
+        <Button
+          variant="text"
+          startIcon={isFeedback ? <FeedbackIcon /> : <BugReportIcon />}
           onClick={() => setIsOpen(true)}
         >
-          {isFeedback ? <FeedbackIcon /> : <BugReportIcon />}
-        </IconButton>
+          {isFeedback ? "send feedback" : "report a bug"}
+        </Button>
       )}
 
       <Dialog
         open={isOpen}
+        keepMounted={isKept}
         onClose={() => setIsOpen(false)}
-        maxWidth="sm"
-        slotProps={{
-          paper: {
-            sx: {
-              background: "#000000a0",
-            },
-          },
-        }}
+        maxWidth="md"
         fullWidth
       >
         <Tabs onChange={changeTabs} value={selectedTab}>
-          <Tab value="feedback" label="Send Feedback" />
-          <Tab value="create" label="Create A Bug Report" />
-          <Tab value="upload" label="Upload A Bug Report" />
+          <Tab value="feedback" label="send feedback" />
+          <Tab value="create" label="create a bug report" />
+          <Tab value="upload" label="upload a bug report" />
         </Tabs>
 
         {selectedTab === "upload" && <UploadABugReport onClose={onClose} />}
@@ -137,6 +141,7 @@ export const BugReport = ({
             stdout={stdout}
             stderr={stderr}
             onClose={onClose}
+            onOpenFile={onOpenFile}
             onSendInstead={() => {
               setAttachBugReport(true);
               setSelectedTab("feedback");
@@ -150,6 +155,7 @@ export const BugReport = ({
             stderr={stderr}
             attachByDefault={attachBugReport}
             onClose={onClose}
+            onOpenFile={onOpenFile}
           />
         )}
       </Dialog>
@@ -162,12 +168,14 @@ const CreateABugReport = ({
   stdout,
   stderr,
   onClose,
+  onOpenFile,
   onSendInstead,
 }: {
   files: BugReportFile[];
   stdout?: string;
   stderr?: string;
   onClose: () => void;
+  onOpenFile: () => void;
   onSendInstead: () => void;
 }) => {
   const { submit, isSubmitting, error } = useCreateBugReport();
@@ -199,11 +207,11 @@ const CreateABugReport = ({
       };
 
       showToast({
-        message: `Bug report downloaded to: ${zipPath.split(detectPlatformSlash()).pop()}`,
+        message: `bug report downloaded to: ${zipPath.split(detectPlatformSlash()).pop()}`,
         severity: "success",
         duration: 10_000,
         action: {
-          label: "Open Folder",
+          label: "open folder",
           icon: <FolderOpen />,
           onClick: handleOpenContainingDirectory,
         },
@@ -225,11 +233,11 @@ const CreateABugReport = ({
             fullWidth
             multiline
             rows={2}
-            label={`Describe the bug${description ? "" : " (required)"}`}
+            label={`describe the bug${description ? "" : " (required)"}`}
             autoFocus
             value={description}
             onChange={e => setDescription(e.target.value)}
-            placeholder="Please describe what you were doing when the bug occurred, what you expected to happen, and what actually happened..."
+            placeholder="please describe what you were doing when the bug occurred, what you expected to happen, and what actually happened..."
             disabled={isSubmitting}
           />
 
@@ -238,7 +246,9 @@ const CreateABugReport = ({
             files:
           </Typography>
 
-          <BugReportFiles files={files} />
+          <BugReportFiles files={files} onOpen={onOpenFile} />
+
+          <ReadThemHere />
 
           <Alert severity="info">
             <Typography variant="body2" gutterBottom>
@@ -258,7 +268,7 @@ const CreateABugReport = ({
                   await navigator.clipboard.writeText(supportEmail);
                 }}
                 sx={{ ml: 1 }}
-                title="Copy email to clipboard"
+                title="copy email to clipboard"
               >
                 <ContentCopy fontSize="small" />
               </IconButton>
@@ -273,8 +283,13 @@ const CreateABugReport = ({
         </Stack>
       </DialogContent>
       <DialogActions>
+        {!description.trim() && (
+          <Typography variant="body2" color="textSecondary" sx={{ mr: "auto" }}>
+            still missing: a description of the bug
+          </Typography>
+        )}
         <Button onClick={onClose} disabled={isSubmitting}>
-          Cancel
+          cancel
         </Button>
         <Button
           onClick={handleSubmit}
@@ -302,7 +317,7 @@ const UploadABugReport = ({ onClose }: { onClose: () => void }) => {
       try {
         await invoke<void>("upload_bug_report", { zipPath: filePath });
         showToast({
-          message: "Bug report uploaded and restored successfully",
+          message: "bug report uploaded and restored successfully",
           severity: "success",
         });
         onClose();
@@ -370,7 +385,7 @@ const UploadABugReport = ({ onClose }: { onClose: () => void }) => {
               }
             } else {
               showToast({
-                message: "Please drop a .zip bug report file",
+                message: "please drop a .zip bug report file",
                 severity: "warning",
               });
             }
@@ -430,7 +445,7 @@ const UploadABugReport = ({ onClose }: { onClose: () => void }) => {
                 }}
               />
               <Typography gutterBottom>
-                Drop a bug report <InlineCode>.zip</InlineCode> file here to
+                drop a bug report <InlineCode>.zip</InlineCode> file here to
                 restore
               </Typography>
               <Typography
@@ -451,7 +466,7 @@ const UploadABugReport = ({ onClose }: { onClose: () => void }) => {
         ) : null}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>cancel</Button>
       </DialogActions>
     </>
   );

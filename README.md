@@ -6,6 +6,10 @@
   a tool for diagnosing and fixing TypeScript performance problems</br>the nice thing is, you can't hide from TypeSlayer (even if you <code>//@ts-ignore</code> or <code>//@ts-expect-error</code>)
 </p>
 
+<p align="center">
+  <a href="https://typeslayer.dev">typeslayer.dev</a> · <a href="https://typeslayer.dev/docs">docs</a>
+</p>
+
 ## Quickstart
 
 run:
@@ -14,7 +18,9 @@ run:
 npx typeslayer
 ```
 
-in the root package you want to inspect (i.e. colocated to your package.json). It needs to have TypeScript 7.1 or later. The tool will:
+in the root package you want to inspect (i.e. colocated to your package.json). It needs to have TypeScript 7.1 or later. there's nothing to install: `npx` gets you the newest version every time.
+
+The tool will:
 
 1. start a local web UI,
 2. run TypeScript tooling to produce traces and CPU profiles
@@ -30,7 +36,7 @@ claude mcp add typeslayer -- npx -y typeslayer mcp
 
 then open your project in it, and just ask:
 
-> use typeslayer to bench this project and fix what makes it slow
+> use TypeSlayer to bench this project and fix what makes it slow
 
 it'll benchmark your project, find the types that make it slow, fix them one by one, and benchmark again after each one to prove that it actually helped. you don't need to run anything first.
 
@@ -43,7 +49,8 @@ not using Claude Code? [here's how to set it up in everything else](./FAQ.md#how
 - [which versions of TypeScript does it work with?](./FAQ.md#which-versions-of-typescript-does-it-work-with)
 - [what about `Svelte` or `Vue`?](./FAQ.md#what-about-svelte-or-vue)
 - [where does TypeSlayer store my data?](./FAQ.md#where-does-typeslayer-store-my-data)
-- [how sensitive is the data in the outputs?](./FAQ.md#how-sensitive-is-the-data-in-the-outputs)
+- [what's in a bug report?](./FAQ.md#whats-in-a-bug-report)
+  - [how sensitive is the data in the outputs?](./FAQ.md#how-sensitive-is-the-data-in-the-outputs)
 - [does TypeSlayer track me?](./FAQ.md#does-typeslayer-track-me)
 - [why does the Type Graph keep moving?](./FAQ.md#why-does-the-type-graph-keep-moving)
 - [how is testing a library different?](./FAQ.md#how-is-testing-a-library-different)
@@ -52,11 +59,11 @@ not using Claude Code? [here's how to set it up in everything else](./FAQ.md#how
   - [1. is there _actually_ a problem?](./FAQ.md#1-is-there-actually-a-problem)
   - [2. is there an outlier in the Treemap?](./FAQ.md#2-is-there-an-outlier-in-the-treemap)
   - [3. does anything look weird in Perfetto?](./FAQ.md#3-does-anything-look-weird-in-perfetto)
-  - [4. are there any Award Winners that stand out?](./FAQ.md#4-are-there-any-award-winners-that-stand-out)
+  - [4. are there any Findings that stand out?](./FAQ.md#4-are-there-any-findings-that-stand-out)
   - [5. sometimes, you still gotta RTFM](./FAQ.md#5-sometimes-you-still-gotta-rtfm)
 - [can I pay you to help me? 💸](./FAQ.md#can-i-pay-you-to-help-me-)
 - [but I refuse to run postinstall scripts..](./FAQ.md#but-i-refuse-to-run-postinstall-scripts)
-- [why isn't this a CLI tool?](./FAQ.md#why-isnt-this-a-cli-tool)
+- [can it check my types in CI?](./FAQ.md#can-it-check-my-types-in-ci)
 - [how do I use this with a monorepo?](./FAQ.md#how-do-i-use-this-with-a-monorepo)
 - [what if I already have trace files?](./FAQ.md#what-if-i-already-have-trace-files)
 - [who needs this stupid thing, anyway?](./FAQ.md#who-needs-this-stupid-thing-anyway)

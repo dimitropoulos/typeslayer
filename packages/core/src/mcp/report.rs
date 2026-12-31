@@ -2,12 +2,14 @@
 
 use super::{
     bench::{Metrics, Run},
+    files,
     insights::{Declaration, HotCode, describe, place_of},
     setup,
 };
 use crate::source_files::{Place, SourceFiles};
 use crate::{
     analyze_trace::DepthLimitKind,
+    load_bearing::Branch,
     validate::{trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME},
 };
 use regex::Regex;
@@ -136,7 +138,7 @@ pub fn is_standard_library(path: &str) -> bool {
             .is_some_and(|name| name.starts_with("lib."))
 }
 
-fn source_line(sources: &mut SourceFiles, place: &Place) -> String {
+pub fn source_line(sources: &mut SourceFiles, place: &Place) -> String {
     sources.line(place).map_or(String::new(), |line| {
         format!("  `{}`", line.replace('`', "'"))
     })
@@ -751,7 +753,7 @@ fn write_causes(out: &mut String, run: &Run, paths: &Paths, sources: &mut Source
     if causes.is_empty() {
         let _ = writeln!(
             out,
-            "Nothing stands out: no declaration makes an unusual number of types, and there are no very large unions. Work from the slowest code above, and see `awards` for the largest and most used types. If that's evenly spread out too, then the project may just be this big, and that's worth telling the user."
+            "Nothing stands out: no declaration makes an unusual number of types, and there are no very large unions. Work from the slowest code above, and see `findings` for the largest and most used types. If that's evenly spread out too, then the project may just be this big, and that's worth telling the user."
         );
     }
     for (i, cause) in causes.iter().enumerate() {
@@ -801,7 +803,7 @@ fn write_next_steps(out: &mut String, run: &Run, has_baseline: bool) {
     );
     let _ = writeln!(
         out,
-        "\nThere's more than what's in this report:\n- `awards` has the winners of every category: the largest unions, the most used and most instantiated types, the longest types, and so on\n- `treemap` has the time of every directory and file\n- `query` answers anything else about the trace and the types, in SQL\n- `guide` with the topic `fixes` has what was measured to help, and what doesn't\n\nThis is what the compiler wrote. These files can be huge, so use `query` instead of reading them. The next benchmark replaces them.\n- {} has every type, by id (the paths in it are in lowercase)\n- {} has what the compiler did and how long that took",
+        "\nThere's more than what's in this report:\n- `findings` has the first ones of every category: the largest unions, the most used and most instantiated types, the longest types, and so on\n- `treemap` has the time of every directory and file\n- `files` says why a file or a package is there, and what would be gone without it\n- `checkers` shows how much it helps to have several checkers at once, like `tsc` has by default. This was with 1\n- `query` answers anything else about the trace and the types, in SQL\n- `guide` with the topic `fixes` has what was measured to help, and what doesn't\n\nThis is what the compiler wrote. These files can be huge, so use `query` instead of reading them. The next benchmark replaces them.\n- {} has every type, by id (the paths in it are in lowercase)\n- {} has what the compiler did and how long that took",
         run.outputs_dir.join(TYPES_JSON_FILENAME).display(),
         run.outputs_dir.join(TRACE_JSON_FILENAME).display()
     );
@@ -1019,6 +1021,7 @@ fn inspect_file(run: &Run, file: &Path, paths: &Paths) -> Result<String, String>
             insights.files.len()
         );
     }
+    files::write_reason(&mut out, run, &file.to_string_lossy(), paths);
 
     let code: Vec<_> = insights
         .code
@@ -1258,6 +1261,8 @@ fn write_types(out: &mut String, run: &Run, ids: &[usize], name: Option<&str>, p
         }
     }
 
+    write_hanging(out, run, *first, paths);
+
     let mut comparisons = run
         .insights
         .comparisons
@@ -1284,6 +1289,71 @@ fn write_types(out: &mut String, run: &Run, ids: &[usize], name: Option<&str>, p
                 describe_with_place(run, comparison.target, paths)
             );
         }
+    }
+}
+
+/// Everything that's built with a type, as a tree
+fn write_hanging(out: &mut String, run: &Run, id: usize, paths: &Paths) {
+    const DEPTH: usize = 4;
+    const LIMIT: usize = 5;
+    let Some(tree) = run.type_users().tree(id, DEPTH, LIMIT) else {
+        return;
+    };
+    if tree.hanging == 0 {
+        return;
+    }
+    let _ = writeln!(
+        out,
+        "\nWhat hangs on {}: {} of the {} types in this program are built with it, directly or through other types. Every one is counted once, under the type that it needs to get here:",
+        if tree.own > 1 {
+            "all versions of it"
+        } else {
+            "it"
+        },
+        count(tree.hanging as u64),
+        count(run.insights.type_count as u64)
+    );
+    write_branches(out, run, &tree, 0, paths);
+}
+
+fn write_branches(out: &mut String, run: &Run, branch: &Branch, depth: usize, paths: &Paths) {
+    let indent = "  ".repeat(depth);
+    for child in &branch.branches {
+        let _ = write!(
+            out,
+            "{indent}- {}",
+            count((child.own + child.hanging) as u64)
+        );
+        let _ = match (&child.name, &child.path) {
+            (Some(name), Some(path)) => {
+                let line = child.line.unwrap_or(0);
+                let place = Place {
+                    path: path.clone(),
+                    line,
+                };
+                write!(
+                    out,
+                    ": `{name}` at {} [id {}]",
+                    paths.place(&place),
+                    child.id
+                )
+            }
+            _ => write!(out, ": {}", describe_with_place(run, child.id, paths)),
+        };
+        if child.own > 1 {
+            let _ = write!(out, ", {} versions", count(child.own as u64));
+        }
+        out.push('\n');
+        write_branches(out, run, child, depth + 1, paths);
+    }
+    // at the end of the tree it's clear from the numbers that there's more
+    if branch.others.branches > 0 && !branch.branches.is_empty() {
+        let _ = writeln!(
+            out,
+            "{indent}- {}: {} more",
+            count(branch.others.types as u64),
+            count(branch.others.branches as u64)
+        );
     }
 }
 

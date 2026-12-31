@@ -12,7 +12,9 @@ pub async fn take_screenshot(app: AppHandle) -> Result<String, String> {
         .get_webview_window("main")
         .ok_or("Main window not found")?;
 
-    // Take screenshot using xcap
+    #[cfg(target_os = "linux")]
+    let screenshot_bytes = capture_window_to_png(&tauri_window).await?;
+    #[cfg(not(target_os = "linux"))]
     let screenshot_bytes = capture_window_to_png(&tauri_window)?;
 
     // Get downloads directory
@@ -50,6 +52,36 @@ pub async fn take_screenshot(app: AppHandle) -> Result<String, String> {
     Ok(path_str)
 }
 
+/// Programs can't see any windows on Wayland, not even their own. WebKit knows what it draws, and that's all there is in it.
+#[cfg(target_os = "linux")]
+async fn capture_window_to_png<R: tauri::Runtime>(
+    window: &WebviewWindow<R>,
+) -> Result<Vec<u8>, String> {
+    use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt, gio::Cancellable};
+
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    window
+        .with_webview(move |webview| {
+            webview.inner().snapshot(
+                SnapshotRegion::Visible,
+                SnapshotOptions::empty(),
+                Cancellable::NONE,
+                move |surface| {
+                    let png = surface.map_err(|e| e.to_string()).and_then(|surface| {
+                        let mut png = Vec::new();
+                        surface.write_to_png(&mut png).map_err(|e| e.to_string())?;
+                        Ok(png)
+                    });
+                    // nobody waits for it anymore if this fails
+                    let _ = sender.send(png);
+                },
+            );
+        })
+        .map_err(|e| e.to_string())?;
+    receiver.await.map_err(|e| e.to_string())?
+}
+
+#[cfg(not(target_os = "linux"))]
 fn capture_window_to_png<R: tauri::Runtime>(window: &WebviewWindow<R>) -> Result<Vec<u8>, String> {
     use xcap::Window;
 

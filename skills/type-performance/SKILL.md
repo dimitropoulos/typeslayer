@@ -23,23 +23,26 @@ The place that's slow is where the work was _asked for_. The cause is most often
 2. Read the declarations it points to, and say which of the three reasons it is. If you can't, use `inspect` on the line or the type, and then the other tools below.
 3. Change one thing. Then `benchmark` again, and compare.
 4. Believe the number of types and instantiations before the time. They're the same every run, and the time isn't. A time that's a few percent better can be luck.
-5. Keep what helps, undo what doesn't, and stop when what's left is spread out evenly. A project can also just be large.
+5. Keep what helps, undo what doesn't, and stop when what's left is spread out evenly. A project can also just be large: `files` shows which packages and imports make it that.
 
 Never trade correctness for speed without asking: no `any`, no `@ts-ignore`, no leaving out files. If a fix makes a type wider (like a union that becomes `string`), say what isn't checked anymore, and let the user decide.
 
 ## Which tool answers what
 
-| Question                                             | Tool                                          |
-| ---------------------------------------------------- | --------------------------------------------- |
-| Is it slow, and where? Did my change help?           | `benchmark`                                   |
-| Which project of this monorepo?                      | `find_projects` with `measure: true`          |
-| What about this file, this line, this type?          | `inspect`                                     |
-| What's the largest, the most used, the most unusual? | `awards`                                      |
-| Which part of the project does the time go to?       | `treemap`                                     |
-| Anything else                                        | `query`, see [Queries](references/queries.md) |
-| The user wants to see it for themselves              | `open_in_app`                                 |
-| Something to keep or share                           | `bug_report`                                  |
-| Telling the makers of TypeSlayer how it went         | `feedback`, only with the user's permission   |
+| Question                                              | Tool                                          |
+| ----------------------------------------------------- | --------------------------------------------- |
+| Is it slow, and where? Did my change help?            | `benchmark`                                   |
+| Which project of this monorepo?                       | `find_projects` with `measure: true`          |
+| What about this file, this line, this type?           | `inspect`                                     |
+| What's the largest, the most used, the most unusual?  | `findings`                                    |
+| Which part of the project does the time go to?        | `treemap`                                     |
+| Why is this file or package there, what does it cost? | `files`                                       |
+| Which types is everything else built with?            | `findings` with `types_loadBearing`           |
+| Why don't more checkers make it faster?               | `checkers`                                    |
+| Anything else                                         | `query`, see [Queries](references/queries.md) |
+| The user wants to see it for themselves               | `open_in_app`                                 |
+| Something to keep or share                            | `bug_report`                                  |
+| Telling the makers of TypeSlayer how it went          | `feedback`, only with the user's permission   |
 
 ## Read more when you need it
 

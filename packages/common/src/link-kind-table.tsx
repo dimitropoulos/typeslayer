@@ -22,7 +22,7 @@ import { panelBackground } from "./mui-theme";
 const columns: GridColDef[] = [
   {
     field: "relation",
-    headerName: "Relation",
+    headerName: "relation",
     width: 250,
     renderCell: params => <InlineCode>{params.value}</InlineCode>,
   },
@@ -64,7 +64,7 @@ const columns: GridColDef[] = [
   },
   {
     field: "total",
-    headerName: "Total",
+    headerName: "total",
     type: "number",
     width: 120,
     headerAlign: "center",
@@ -79,13 +79,13 @@ const totalWidth =
 const columnGroupingModel = [
   {
     groupId: "source",
-    headerName: "Source",
+    headerName: "source",
     headerAlign: "center",
     children: [{ field: "sourceCount" }, { field: "sourceMax" }],
   },
   {
     groupId: "target",
-    headerName: "Target",
+    headerName: "target",
     headerAlign: "center",
     children: [{ field: "targetCount" }, { field: "targetMax" }],
   },
@@ -120,7 +120,7 @@ export const LinkKindTable = ({
     | undefined;
 }) => {
   if (!linkKindDataByKind || Object.keys(linkKindDataByKind).length === 0) {
-    return <Typography>No link kind data available.</Typography>;
+    return <Typography>no link kind data available.</Typography>;
   }
 
   const rows = Object.entries(linkKindDataByKind).map(([kind, data]) => ({
@@ -206,7 +206,10 @@ const Explainer = ({
             the <em>targets</em>.
           </Typography>
           <Typography>here's an example:</Typography>
-          <Code lang="ts" value="type Colors = 'red' | 'green' | 'blue';" />
+          <Code
+            lang="typescript"
+            value="type Colors = 'red' | 'green' | 'blue';"
+          />
           <Typography>
             TypeScript will generate 4 types internally: one for each of the
             three string literals and one for the union itself:
@@ -228,7 +231,7 @@ const Explainer = ({
                 <InlineCode>Colors</InlineCode> is completely missing!
               </Typography>
               <Typography>
-                To make matters worse, if you only were looking at one of the{" "}
+                to make matters worse, if you only were looking at one of the{" "}
                 <InlineCode>StringLiteral</InlineCode> union member types....{" "}
                 <em>
                   you wouldn't be able to actually tell that they're part of a
@@ -244,7 +247,7 @@ const Explainer = ({
             </Typography>
             <Stack sx={{ gap: 0.5 }}>
               <Stack>
-                <Typography variant="h5">Source | count</Typography>
+                <Typography variant="h5">source | count</Typography>
                 <Typography variant="subtitle2">
                   the total of types in your project that directly start this
                   relation
@@ -253,7 +256,7 @@ const Explainer = ({
               <Typography>
                 in your code you see that in the row for the{" "}
                 <InlineCode>unionTypes</InlineCode> relation, the first column
-                is <InlineCode>Source | count</InlineCode> and it has the value{" "}
+                is <InlineCode>source | count</InlineCode> and it has the value{" "}
                 <InlineCode>{bySource.count.toLocaleString()}</InlineCode>.
                 that's telling you{" "}
                 <em>
@@ -273,14 +276,14 @@ const Explainer = ({
 
             <Stack sx={{ gap: 0.5 }}>
               <Stack>
-                <Typography variant="h5">Source | max</Typography>
+                <Typography variant="h5">source | max</Typography>
                 <Typography variant="subtitle2">
                   the maximum size of the array of relations of this type any
                   source type has
                 </Typography>
               </Stack>
               <Typography>
-                the next column, <InlineCode>Source | max</InlineCode>, is
+                the next column, <InlineCode>source | max</InlineCode>, is
                 telling you the maximum number of types that make up any single
                 union type. in our example above, that would be{" "}
                 <InlineCode>3</InlineCode>, since{" "}
@@ -297,16 +300,16 @@ const Explainer = ({
                 members, for example.
               </Typography>
               <Typography>
-                before we move on, notice that the top four items in this Award
-                Winners module of TypeSlayer directly correspond to the four
-                source columns that have a many-to-one relationship! those
-                sections of the app are literally explorers for this data.
+                before we move on, notice that the four largest types in the
+                Findings of TypeSlayer directly correspond to the four source
+                columns that have a many-to-one relationship! those sections of
+                the app are literally explorers for this data.
               </Typography>
             </Stack>
 
             <Stack sx={{ gap: 0.5 }}>
               <Stack>
-                <Typography variant="h5">Target | count</Typography>
+                <Typography variant="h5">target | count</Typography>
                 <Typography variant="subtitle2">
                   the total number of unique types that are used as members of
                   union types
@@ -322,7 +325,7 @@ const Explainer = ({
                 it follows, then, that the next column group,{" "}
                 <InlineCode>Target</InlineCode>, is all about the types that are
                 referenced at least once by some union. so the{" "}
-                <InlineCode>Target | count</InlineCode> column is telling you{" "}
+                <InlineCode>target | count</InlineCode> column is telling you{" "}
                 <em>
                   the number of types in your project that are a member of at
                   least one union.
@@ -348,7 +351,7 @@ const Explainer = ({
 
             <Stack sx={{ gap: 0.5 }}>
               <Stack>
-                <Typography variant="h5">Target | max</Typography>
+                <Typography variant="h5">target | max</Typography>
                 <Typography variant="subtitle2">
                   the maximum number of types that are used as members of any
                   single union type
@@ -361,8 +364,8 @@ const Explainer = ({
               <Typography>
                 this column directly corresponds to all the{" "}
                 <InlineCode>Type Relation Metrics</InlineCode> you see in this
-                "Award Winners" module. it's a catalog of types that have the
-                "most of" being linked in that way.
+                "Findings" module. it's a catalog of types that have the "most
+                of" being linked in that way.
               </Typography>
               <Typography>
                 so, yes, there's a type in your project that is included in{" "}

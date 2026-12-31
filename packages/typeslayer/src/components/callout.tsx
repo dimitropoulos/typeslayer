@@ -1,14 +1,12 @@
 import Info from "@mui/icons-material/Info";
-import { Stack, type SxProps, Typography } from "@mui/material";
+import { Stack, Typography } from "@mui/material";
 
 export function Callout({
   children,
   title,
-  sx = {},
 }: {
   title: string;
   children: React.ReactNode;
-  sx?: SxProps;
 }) {
   return (
     <Stack
@@ -18,7 +16,6 @@ export function Callout({
         background: t => t.palette.background.paper,
         padding: 2,
         color: t => t.palette.text.secondary,
-        ...sx,
       }}
     >
       <Info sx={{ fontSize: "1.5em", mt: 0.5 }} />
