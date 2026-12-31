@@ -1,16 +1,27 @@
 import { SvgIcon } from "@mui/material";
-import { heat, metal } from "./mui-theme";
-
-/** From a corner: what's red, and then a gap */
-const corner = (direction: string, gap: string, rest: string) =>
-  `linear-gradient(${direction}, ${heat.mid} 9px, ${gap} 9px 11px, ${rest} 11px)`;
+import { heat, plate } from "./mui-theme";
 
 /**
- * A background with red in the bottom left and the top right corner. It's only for what somebody can give to an agent, so
- * that people know what to look for.
+ * An orange frame, with the same corners as a button. It's only for what somebody can give to an agent, so that people
+ * know what to look for.
  */
-export const agentCorners = (surface: string, gap: string = metal[0]) =>
-  `${corner("45deg", gap, "transparent")}, ${corner("225deg", gap, surface)}`;
+export const agentFrame = (surface: string) =>
+  ({
+    ...plate(9),
+    position: "relative",
+    // so that the surface stays below what's inside, and not below the frame
+    isolation: "isolate",
+    border: 0,
+    "&, &:hover": { backgroundColor: heat.top },
+    "&::before": {
+      ...plate(8),
+      content: '""',
+      position: "absolute",
+      inset: "2px",
+      zIndex: -1,
+      backgroundColor: surface,
+    },
+  }) as const;
 
 /** The robot, for everything that has to do with an agent. It always has these colors, so that it's easy to find. */
 export const AgentIcon = ({

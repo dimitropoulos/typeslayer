@@ -1,7 +1,7 @@
 import { Box, ButtonBase, Link, Stack, Typography } from "@mui/material";
 import {
   AgentIcon,
-  agentCorners,
+  agentFrame,
   Bar,
   codeStyles,
   cold,
@@ -278,9 +278,7 @@ const Prompt = () => (
       gap: 2,
       p: 2,
       alignItems: "center",
-      border: 1,
-      borderColor: metal[5],
-      background: agentCorners(metal[1]),
+      ...agentFrame(metal[1]),
     }}
   >
     <AgentIcon fontSize="large" />

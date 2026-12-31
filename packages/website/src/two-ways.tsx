@@ -1,7 +1,7 @@
 import { Box, Link, Stack, Typography } from "@mui/material";
 import {
   AgentIcon,
-  agentCorners,
+  agentFrame,
   codeStyles,
   CopyButton,
   metal,
@@ -35,9 +35,13 @@ const Way = ({
         py: 1,
         pl: { xs: 1.5, md: 2 },
         pr: { xs: 0.5, md: 1 },
-        border: 1,
-        borderColor: metal[5],
-        background: isForAgent ? agentCorners(metal[0], metal[0]) : metal[0],
+        ...(isForAgent
+          ? agentFrame(metal[0])
+          : {
+              border: 1,
+              borderColor: metal[5],
+              backgroundColor: metal[0],
+            }),
         // the question fits on one line of a phone
         fontSize: { xs: "min(1.3rem, 4.1vw)", md: "1.3rem" },
         lineHeight: 1.35,
