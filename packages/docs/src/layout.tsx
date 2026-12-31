@@ -1,3 +1,4 @@
+import { CellText, cellSelectionStyles } from "@typeslayer/common";
 import LinkIcon from "@mui/icons-material/Link";
 import { Box, Stack, Typography } from "@mui/material";
 import type { ReactNode } from "react";
@@ -120,6 +121,7 @@ export const Table = ({ head, rows }: { head: string[]; rows: string[][] }) => (
           textAlign: "left",
           fontWeight: 400,
         },
+        ...cellSelectionStyles,
         "& thead th": { color: "text.secondary" },
         "& th": { whiteSpace: "nowrap" },
         "& td": { whiteSpace: { xs: "nowrap", md: "normal" } },
@@ -138,11 +140,15 @@ export const Table = ({ head, rows }: { head: string[]; rows: string[][] }) => (
         {rows.map(([name, ...cells]) => (
           <tr key={name}>
             <th scope="row">
-              <WithCode>{name}</WithCode>
+              <CellText>
+                <WithCode>{name}</WithCode>
+              </CellText>
             </th>
             {cells.map((cell, index) => (
               <td key={head[index + 1]}>
-                <WithCode>{cell}</WithCode>
+                <CellText>
+                  <WithCode>{cell}</WithCode>
+                </CellText>
               </td>
             ))}
           </tr>

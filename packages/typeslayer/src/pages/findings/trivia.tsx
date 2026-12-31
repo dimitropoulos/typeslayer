@@ -1,5 +1,5 @@
 import { Box, Chip, Stack } from "@mui/material";
-import { Bar, LinkKindTable } from "@typeslayer/common";
+import { CellText, Bar, LinkKindTable } from "@typeslayer/common";
 import { CenterLoader } from "../../components/center-loader";
 import { Page } from "../../components/page";
 import { tableStyles } from "../../components/table-styles";
@@ -31,8 +31,12 @@ export const TypeKinds = () => {
         <tbody>
           {typeKinds.map(([count, percentage, flags]) => (
             <tr key={flags.join(",")}>
-              <td className="number">{count.toLocaleString()}</td>
-              <td className="number">{percentage}</td>
+              <td className="number">
+                <CellText>{count.toLocaleString()}</CellText>
+              </td>
+              <td className="number">
+                <CellText>{percentage}</CellText>
+              </td>
               <td>
                 <Bar share={max > 0 ? count / max : 0} />
               </td>

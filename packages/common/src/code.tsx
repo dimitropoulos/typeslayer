@@ -250,6 +250,10 @@ export const Code = ({
           borderRadius: 1,
           // the button is in here and not in what scrolls, or it would scroll too
           position: "relative",
+          // because of WebKit too, see below
+          "&::selection": { backgroundColor: "transparent" },
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr)",
         }}
       >
         {hideCopyButton ? null : (
@@ -274,6 +278,9 @@ export const Code = ({
         <Box
           sx={{
             p: 2,
+            // in a normal block, WebKit also fills the space next to the text and below it when that's selected
+            display: "grid",
+            "&::selection": { backgroundColor: "transparent" },
             overflow: "auto",
             maxHeight,
             ...(!hideCopyButton && {
@@ -281,15 +288,18 @@ export const Code = ({
               pr: isFirstLongest(value) ? `${BUTTON + FADE + edge}px` : 2,
             }),
             // without this, the space on the right isn't there for lines that are too long
-            "& pre": { width: "max-content", minWidth: "100%" },
+            "& pre, & > .code-text": {
+              width: "max-content",
+              // what's said about the code is as wide as the box
+              minWidth: errors && "100%",
+            },
             ...(errors && { containerType: "inline-size", ...errorStyles }),
           }}
         >
           {html ? (
             <Box
               component="div"
-              // like the code in it, or the space on the right wouldn't be after the longest line
-              sx={{ m: 0, width: "max-content", minWidth: "100%" }}
+              className="code-text"
               dangerouslySetInnerHTML={{ __html: html }}
             />
           ) : (

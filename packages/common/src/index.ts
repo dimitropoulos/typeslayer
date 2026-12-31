@@ -1,5 +1,6 @@
 export * from "./agent-icon";
 export * from "./bar";
+export * from "./cell-text";
 export * from "./code";
 export * from "./headline";
 export * from "./highlight";

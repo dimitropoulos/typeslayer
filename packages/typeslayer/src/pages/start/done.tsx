@@ -1,6 +1,8 @@
 import Replay from "@mui/icons-material/Replay";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import {
+  cellSelectionStyles,
+  CellText,
   Headline,
   headingStyles,
   Mark,
@@ -42,7 +44,7 @@ const Row = ({
       <Mark kind={isProblem ? "problem" : "fine"} />
     </Box>
     <Box component="th" scope="row" sx={{ whiteSpace: "nowrap" }}>
-      {title}
+      <CellText>{title}</CellText>
     </Box>
     <Box
       component="td"
@@ -55,13 +57,15 @@ const Row = ({
         color: isProblem ? "primary.light" : "text.primary",
       }}
     >
-      {value}
+      <CellText>{value}</CellText>
     </Box>
     <Box component="td" sx={{ color: "text.secondary", width: "100%" }}>
-      {meaning}
+      <CellText>{meaning}</CellText>
     </Box>
     <Box component="td" sx={{ whiteSpace: "nowrap", textAlign: "right" }}>
-      <PageLink to={to}>{link}</PageLink>
+      <CellText>
+        <PageLink to={to}>{link}</PageLink>
+      </CellText>
     </Box>
   </Box>
 );
@@ -145,6 +149,7 @@ export const DonePage = () => {
           sx={{
             width: "100%",
             borderCollapse: "collapse",
+            ...cellSelectionStyles,
             "& th": { textAlign: "left" },
             "& th, & td": {
               px: 1.25,

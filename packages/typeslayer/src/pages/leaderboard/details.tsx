@@ -1,6 +1,6 @@
 import { Alert, Box, Stack, Typography } from "@mui/material";
 import type { LeaderboardNumber } from "@typeslayer/analytics";
-import { Headline, headingStyles } from "@typeslayer/common";
+import { CellText, Headline, headingStyles } from "@typeslayer/common";
 import type { ReactNode } from "react";
 import { PageLink } from "../../components/page";
 import { tableStyles } from "../../components/table-styles";
@@ -124,10 +124,12 @@ const Ten = ({
         ) : (
           values.map((value, index) => (
             <tr key={value}>
-              <Box component="td" sx={{ width: 40, color: "text.secondary" }}>
+              <Box component="td" className="index" sx={{ width: 40 }}>
                 {index + 1}
               </Box>
-              <td className="number">{formatNumber(number.format, value)}</td>
+              <td className="number">
+                <CellText>{formatNumber(number.format, value)}</CellText>
+              </td>
             </tr>
           ))
         )}

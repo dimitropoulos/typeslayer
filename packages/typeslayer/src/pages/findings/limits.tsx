@@ -1,6 +1,7 @@
 import OpenInNew from "@mui/icons-material/OpenInNew";
 import { Box, Button, Stack, Tab, Tabs, Typography } from "@mui/material";
 import {
+  CellText,
   codeStyles,
   Bar,
   Headline,
@@ -221,12 +222,14 @@ const HitList = <Id extends LimitId>({
                 }
               }}
             >
-              <td className="number">{index + 1}</td>
+              <td className="number index">{index + 1}</td>
               <Box component="td" title={hit.path}>
                 {hit.path ? (
                   <>
-                    {fileName(hit.path)}
-                    {hit.startLine !== undefined && `, line ${hit.startLine}`}
+                    <CellText>
+                      {fileName(hit.path)}
+                      {hit.startLine !== undefined && `, line ${hit.startLine}`}
+                    </CellText>
                     <Typography variant="body2" color="textSecondary">
                       {friendlyPackageName(hit.path)}
                     </Typography>
@@ -251,22 +254,26 @@ const HitList = <Id extends LimitId>({
                     }}
                     title={names?.[id]}
                   >
-                    {names?.[id] ?? "…"}
+                    <CellText>{names?.[id] ?? "…"}</CellText>
                   </Box>
                   <td className="number">
-                    <PageLink
-                      to="/search/$typeId"
-                      params={{ typeId: String(id) }}
-                    >
-                      {id}
-                    </PageLink>
+                    <CellText>
+                      <PageLink
+                        to="/search/$typeId"
+                        params={{ typeId: String(id) }}
+                      >
+                        {id}
+                      </PageLink>
+                    </CellText>
                   </td>
                 </>
               )}
               {value !== undefined && (
                 <>
                   <td className="number">
-                    <strong>{value.toLocaleString()}</strong>
+                    <CellText>
+                      <strong>{value.toLocaleString()}</strong>
+                    </CellText>
                   </td>
                   <td>
                     <Bar share={max > 0 ? value / max : 0} />

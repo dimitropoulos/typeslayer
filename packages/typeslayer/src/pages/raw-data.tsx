@@ -510,11 +510,7 @@ const CompilationFilesPane = () => {
                 containIntrinsicSize: "auto 34px",
               }}
             >
-              <Box
-                component="td"
-                className="number"
-                sx={{ width: 70, color: "text.secondary" }}
-              >
+              <Box component="td" className="number index" sx={{ width: 70 }}>
                 {(index + 1).toLocaleString()}
               </Box>
               <td>

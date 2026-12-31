@@ -1,5 +1,10 @@
 import { Box, Stack, Typography } from "@mui/material";
-import { headingStyles, InlineCode, Molten } from "@typeslayer/common";
+import {
+  CellText,
+  headingStyles,
+  InlineCode,
+  Molten,
+} from "@typeslayer/common";
 import { CenterLoader } from "../../components/center-loader";
 import { Code } from "../../components/code";
 import { NoData } from "../../components/no-data";
@@ -120,8 +125,12 @@ export const DuplicatePackages = () => {
               return (
                 <tr key={name}>
                   <th scope="row">
-                    {name}
-                    <Typography variant="body2" color="textSecondary">
+                    <CellText>{name}</CellText>
+                    <Typography
+                      variant="body2"
+                      color="textSecondary"
+                      sx={{ width: "fit-content" }}
+                    >
                       {majors === 1
                         ? "one major version"
                         : `${majors} major versions`}
@@ -131,6 +140,7 @@ export const DuplicatePackages = () => {
                     <Box
                       sx={{
                         ...headingStyles,
+                        display: "inline-block",
                         fontSize: "1.5rem",
                         lineHeight: 1,
                         fontWeight: 700,
@@ -144,7 +154,11 @@ export const DuplicatePackages = () => {
                       {instances
                         .filter(({ path }) => ownerOf(path) === owner)
                         .map(({ path, version }) => (
-                          <Box key={path} title={path}>
+                          <Box
+                            key={path}
+                            title={path}
+                            sx={{ display: "grid", justifyItems: "start" }}
+                          >
                             <strong>{version}</strong>
                             <OpenablePath absolutePath={path} />
                           </Box>

@@ -11,7 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { invoke } from "@tauri-apps/api/core";
-import { codeStyles, Headline, InlineCode } from "@typeslayer/common";
+import { CellText, codeStyles, Headline, InlineCode } from "@typeslayer/common";
 import { type ReactNode, type SyntheticEvent, useState } from "react";
 import { Code } from "../components/code";
 import { Page } from "../components/page";
@@ -347,7 +347,9 @@ const AnalyticsConsentTable = ({
     <tbody>
       {consents.map(([description, ...events]) => (
         <tr key={description}>
-          <td>{description}</td>
+          <td>
+            <CellText>{description}</CellText>
+          </td>
           {events.map(event => (
             <Box component="td" key={event.id} sx={{ width: 190 }}>
               <AnalyticsSetting

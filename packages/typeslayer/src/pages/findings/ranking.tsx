@@ -9,7 +9,7 @@ import {
   Tabs,
   Typography,
 } from "@mui/material";
-import { codeStyles, Bar, metal } from "@typeslayer/common";
+import { CellText, codeStyles, Bar, metal } from "@typeslayer/common";
 import type { TypeId } from "@typeslayer/validate";
 import { type KeyboardEvent, type ReactNode, useMemo, useState } from "react";
 import { DisplayRecursiveType } from "../../components/display-recursive-type";
@@ -305,11 +305,7 @@ export const Ranking = ({
                   },
                 }}
               >
-                <Box
-                  component="td"
-                  className="number"
-                  sx={{ color: "text.secondary" }}
-                >
+                <Box component="td" className="number index">
                   {index + 1}
                 </Box>
                 <Box
@@ -317,7 +313,7 @@ export const Ranking = ({
                   sx={{ ...codeStyles, fontSize: "0.82rem" }}
                   title={names?.[id]}
                 >
-                  {names?.[id] ?? "…"}
+                  <CellText>{names?.[id] ?? "…"}</CellText>
                   {path && (
                     // in a small window there's no space for a column
                     <Typography
@@ -340,17 +336,17 @@ export const Ranking = ({
                   }}
                   title={path}
                 >
-                  {path && friendlyPackageName(path)}
+                  <CellText>{path && friendlyPackageName(path)}</CellText>
                 </Box>
                 <Box
                   component="td"
                   className="number"
                   sx={{ color: "text.secondary" }}
                 >
-                  {id}
+                  <CellText>{id}</CellText>
                 </Box>
                 <Box component="td" className="number" sx={{ fontWeight: 600 }}>
-                  {format(value)}
+                  <CellText>{format(value)}</CellText>
                 </Box>
                 <td>
                   <Bar

@@ -1,10 +1,12 @@
 import type { Theme } from "@mui/material";
+import { cellSelectionStyles } from "@typeslayer/common";
 
-/** For tables with numbers in them. Rows that can be picked have `aria-selected`. */
+/** For tables with numbers in them. Text that's directly in a cell has to be in a `CellText`. Rows that can be picked have `aria-selected`. */
 export const tableStyles = {
   width: "100%",
   borderCollapse: "collapse",
   fontVariantNumeric: "tabular-nums",
+  ...cellSelectionStyles,
   "& th, & td": {
     px: 1.25,
     py: 0.75,
@@ -24,6 +26,8 @@ export const tableStyles = {
     backgroundColor: "background.default",
   },
   "& .number": { textAlign: "right", whiteSpace: "nowrap" },
+  // which row it is. that's not worth copying along with the others.
+  "& .index": { userSelect: "none", color: "text.secondary" },
   "& tbody tr[aria-selected]": { cursor: "pointer" },
   "& tbody tr:hover": { backgroundColor: "action.hover" },
   '& tbody tr[aria-selected="true"]': {

@@ -1,5 +1,6 @@
 import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import {
+  CellText,
   codeStyles,
   Bar,
   headingStyles,
@@ -399,13 +400,15 @@ export const HotSpots = () => {
           {hotSpots.map((hotSpot, index) => (
             <tr key={index}>
               <Box component="td" sx={{ ...codeStyles, fontSize: "0.9rem" }}>
-                {nameOf(hotSpot)}
+                <CellText>{nameOf(hotSpot)}</CellText>
               </Box>
               <Box component="td" sx={{ color: "text.secondary" }}>
-                {hotSpot.path && friendlyPackageName(hotSpot.path)}
+                <CellText>
+                  {hotSpot.path && friendlyPackageName(hotSpot.path)}
+                </CellText>
               </Box>
               <Box component="td" className="number" sx={{ fontWeight: 600 }}>
-                {formatMicroseconds(hotSpot.duration)}
+                <CellText>{formatMicroseconds(hotSpot.duration)}</CellText>
               </Box>
               <td>
                 <Bar

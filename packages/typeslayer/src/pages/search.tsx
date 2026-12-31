@@ -1,7 +1,7 @@
 import SearchIcon from "@mui/icons-material/Search";
 import { Box, InputBase, Stack, Typography } from "@mui/material";
 import { useParams, useSearch } from "@tanstack/react-router";
-import { codeStyles, InlineCode, metal } from "@typeslayer/common";
+import { CellText, codeStyles, InlineCode, metal } from "@typeslayer/common";
 import { TYPES_JSON_FILENAME, type TypeId } from "@typeslayer/validate";
 import type { ReactNode } from "react";
 import { Callout } from "../components/callout";
@@ -126,18 +126,22 @@ const Results = ({ name }: { name: string }) => {
           {found.map(({ id, name, path }) => (
             <tr key={id}>
               <td>
-                <PageLink
-                  to="/search/$typeId"
-                  params={{ typeId: String(id) }}
-                  sx={{ ...codeStyles, color: "secondary.main" }}
-                >
-                  {name}
-                </PageLink>
+                <CellText>
+                  <PageLink
+                    to="/search/$typeId"
+                    params={{ typeId: String(id) }}
+                    sx={{ ...codeStyles, color: "secondary.main" }}
+                  >
+                    {name}
+                  </PageLink>
+                </CellText>
               </td>
               <Box component="td" sx={{ color: "text.secondary" }}>
-                {path && friendlyPackageName(path)}
+                <CellText>{path && friendlyPackageName(path)}</CellText>
               </Box>
-              <td className="number">{id}</td>
+              <td className="number">
+                <CellText>{id}</CellText>
+              </td>
             </tr>
           ))}
         </tbody>
