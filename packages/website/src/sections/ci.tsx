@@ -1,4 +1,11 @@
-import { Box, Button, Link, Stack, Typography } from "@mui/material";
+import {
+  Box,
+  type BoxProps,
+  Button,
+  Link,
+  Stack,
+  Typography,
+} from "@mui/material";
 import { Bar, Code, InlineCode, metal } from "@typeslayer/common";
 import { GitHubComment } from "@typeslayer/docs";
 import type { ReactNode } from "react";
@@ -29,9 +36,45 @@ const notes = [
   },
 ];
 
-const LINE = "2px solid";
+const LINE = 2;
 /** On a phone, how far the line that connects them is next to the boxes */
 const RAIL = 9;
+/** On a phone, between the two */
+const GAP = 72;
+/** How much of a corner is cut off */
+const CUT = 12;
+/** From the middle to each of the two arrows */
+const ARROW = 24;
+
+/** A line in pixels, and what doesn't fit is cut off */
+const Line = ({ path, sx }: { path: string; sx: BoxProps["sx"] }) => (
+  <Box aria-hidden sx={sx}>
+    <Box
+      component="svg"
+      sx={{
+        display: "block",
+        width: "100%",
+        height: "100%",
+        overflow: "hidden",
+        fill: "none",
+        stroke: theme => theme.palette.primary.main,
+        strokeWidth: LINE,
+      }}
+    >
+      <path d={path} />
+    </Box>
+  </Box>
+);
+
+const Words = ({ children }: { children: string }) => (
+  <Typography
+    variant="h5"
+    component="div"
+    sx={{ textAlign: "center", lineHeight: 1.2 }}
+  >
+    {children}
+  </Typography>
+);
 
 const Scenario = ({
   title,
@@ -49,19 +92,34 @@ const Scenario = ({
       position: "relative",
       rowGap: 2,
       minWidth: 0,
+      mt: { xs: isHidden ? `${GAP - 32}px` : 0, md: 0 },
       // on a phone, the line of the one above goes past this one
       "&::before": {
         content: isHidden ? '""' : "none",
         display: { md: "none" },
         position: "absolute",
         left: -RAIL,
-        top: -32,
+        top: -GAP,
         bottom: 0,
-        borderLeft: LINE,
+        borderLeft: `${LINE}px solid`,
         borderColor: "primary.main",
       },
     }}
   >
+    {isHidden && (
+      <Stack
+        sx={{
+          display: { md: "none" },
+          position: "absolute",
+          insetInline: 0,
+          top: -GAP,
+          height: GAP,
+          justifyContent: "center",
+        }}
+      >
+        <Words>or</Words>
+      </Stack>
+    )}
     <Stack
       direction="row"
       sx={{ gap: 1.5, alignItems: "center", flexWrap: "wrap" }}
@@ -84,86 +142,88 @@ const Scenario = ({
         position: "relative",
         alignSelf: "stretch",
         minWidth: 0,
-        "&::before": {
-          content: '""',
-          display: { md: "none" },
-          position: "absolute",
-          left: -RAIL,
-          width: RAIL,
-          top: "50%",
-          bottom: 0,
-          borderTop: LINE,
-          borderLeft: LINE,
-          borderColor: "primary.main",
-        },
         // both are as high as the higher one, so that the arrows start next to each other
-        "& > div": { height: "100%", display: "flex", flexDirection: "column" },
-        "& > div > div:last-of-type": { flexGrow: 1 },
+        "& > div:first-of-type": {
+          height: "100%",
+          display: "flex",
+          flexDirection: "column",
+        },
+        "& > div:first-of-type > div:last-of-type": { flexGrow: 1 },
       }}
     >
       {children}
+      {!isHidden && (
+        <Line
+          path={`M${RAIL} 1L1 ${RAIL}V5000`}
+          sx={{
+            display: { md: "none" },
+            position: "absolute",
+            left: -RAIL,
+            width: RAIL,
+            top: "50%",
+            bottom: 0,
+          }}
+        />
+      )}
     </Box>
   </Box>
 );
 
-/** From both of them to what's below */
-const Arrows = () => (
-  <Box aria-hidden sx={{ position: "relative", height: { xs: 48, md: 88 } }}>
+/** From the outside to an arrow in the middle. The other one is the same, mirrored. */
+const Arrow = ({ isRight = false }: { isRight?: boolean }) => {
+  const down = 52;
+  const start = isRight
+    ? { xs: "40%", md: "calc(50% - 8px)" }
+    : { xs: `${-RAIL}px`, md: "calc(50% - 8px)" };
+  return (
     <Box
-      component="svg"
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
       sx={{
-        display: { xs: "none", md: "block" },
-        width: "100%",
-        height: "calc(100% - 10px)",
-        fill: "none",
-        stroke: theme => theme.palette.primary.main,
-        strokeWidth: 2,
+        position: "absolute",
+        insetBlock: 0,
+        width: "50%",
+        ...(isRight ? { right: 0, transform: "scaleX(-1)" } : { left: 0 }),
       }}
     >
-      {[25, 75].map(x => (
-        <path
-          key={x}
-          d={`M${x} 0C${x} 75 50 25 50 100`}
-          vectorEffect="non-scaling-stroke"
-        />
-      ))}
+      <Line
+        path={`M1 0V${down - CUT}L${1 + CUT} ${down}H5000`}
+        sx={{
+          position: "absolute",
+          insetBlock: 0,
+          left: start,
+          right: ARROW + CUT,
+        }}
+      />
+      <Line
+        path={`M0 ${down}L${CUT} ${down + CUT}V88`}
+        sx={{
+          position: "absolute",
+          top: 0,
+          bottom: 10,
+          right: ARROW - 1,
+          width: CUT + 1,
+        }}
+      />
+      <Box
+        aria-hidden
+        sx={{
+          position: "absolute",
+          bottom: 0,
+          right: ARROW - 9,
+          borderInline: "9px solid transparent",
+          borderTop: "12px solid",
+          borderTopColor: "primary.main",
+        }}
+      />
     </Box>
-    <Box
-      sx={{
-        display: { md: "none" },
-        position: "absolute",
-        left: -RAIL,
-        right: "50%",
-        top: 0,
-        height: 20,
-        borderLeft: LINE,
-        borderBottom: LINE,
-        borderColor: "primary.main",
-      }}
-    />
-    <Box
-      sx={{
-        display: { md: "none" },
-        position: "absolute",
-        left: "calc(50% - 2px)",
-        top: 18,
-        bottom: 10,
-        borderLeft: LINE,
-        borderColor: "primary.main",
-      }}
-    />
-    <Box
-      sx={{
-        position: "absolute",
-        bottom: 0,
-        left: { xs: "calc(50% - 10px)", md: "calc(50% - 9px)" },
-        borderInline: "9px solid transparent",
-        borderTop: "12px solid",
-        borderTopColor: "primary.main",
-      }}
-    />
+  );
+};
+
+/** From both of them to what's below */
+const Arrows = () => (
+  <Box sx={{ position: "relative", height: 96, pt: 1.5 }}>
+    <Words>either way..</Words>
+    <Arrow />
+    <Arrow isRight />
   </Box>
 );
 
