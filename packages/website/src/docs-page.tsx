@@ -40,10 +40,10 @@ const Sidebar = ({ current }: { current: Doc }) => {
   // every page is a new one, so the list would be at its top again
   useEffect(() => {
     if (list.current && selected.current) {
-      const { offsetTop, offsetHeight } = selected.current;
-      const { clientHeight } = list.current;
-      if (offsetTop + offsetHeight > clientHeight - 40) {
-        list.current.scrollTop = offsetTop - clientHeight / 2;
+      const { top, height } = list.current.getBoundingClientRect();
+      const { bottom } = selected.current.getBoundingClientRect();
+      if (bottom > top + height - 40) {
+        list.current.scrollTop = bottom - top - height / 2;
       }
     }
   }, []);
@@ -213,7 +213,7 @@ const Neighbor = ({ doc, label }: { doc: Doc | undefined; label: string }) =>
       <Typography variant="body2" color="textSecondary">
         {label}
       </Typography>
-      <WithCode>{doc.name}</WithCode>
+      <WithCode>{doc.title}</WithCode>
     </Box>
   ) : null;
 
@@ -225,7 +225,7 @@ export const DocsPage = ({ doc }: { doc: Doc }) => {
 
   return (
     <>
-      <Header isDocs>
+      <Header docGroup={group?.title}>
         <IconButton
           onClick={() => setIsOpen(true)}
           aria-label="open the list of pages"
@@ -281,7 +281,7 @@ export const DocsPage = ({ doc }: { doc: Doc }) => {
               variant="h1"
               sx={{ fontSize: { xs: "2.1rem", md: "2.8rem" } }}
             >
-              <WithCode>{doc.name}</WithCode>
+              <WithCode>{doc.title}</WithCode>
             </Typography>
           </Box>
           <Box>{doc.body}</Box>

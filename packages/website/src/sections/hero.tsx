@@ -2,7 +2,6 @@ import { Box, Button, Stack, Typography } from "@mui/material";
 import { metal } from "@typeslayer/common";
 import corridorPhone from "../assets/corridor-phone.webp";
 import corridor from "../assets/corridor.webp";
-import { PixelLogo } from "../doom/doom-text";
 import { HEADER_HEIGHT, PAGE_WIDTH } from "../layout";
 import { TwoWays } from "../two-ways";
 
@@ -57,23 +56,17 @@ export const Hero = () => (
         alignItems: "flex-start",
       }}
     >
-      <Box sx={{ lineHeight: 0 }}>
-        <PixelLogo pixel={{ xs: 2, sm: 3, md: 4 }} />
-      </Box>
       <Typography
         variant="h1"
         sx={{
-          maxWidth: "15em",
-          fontSize: { xs: "2.1rem", md: "3.3rem" },
-          lineHeight: 1.08,
-          textWrap: "balance",
+          // each of the two sentences fits on one line, also on a phone
+          fontSize: "min(3.3rem, 7.4vw)",
+          lineHeight: 1.12,
+          "& > span": { display: "block" },
         }}
       >
-        your TypeScript is suddenly slow. find out which types did it.
-      </Typography>
-      <Typography sx={{ maxWidth: 460 }}>
-        TypeSlayer runs your own compiler, and opens an app that shows you
-        everything it did.
+        <span>your TypeScript is suddenly slow.</span>{" "}
+        <span>find out which types did it.</span>
       </Typography>
       <TwoWays />
       <Stack direction="row" sx={{ gap: 1.5, flexWrap: "wrap" }}>

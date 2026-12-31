@@ -156,7 +156,7 @@ export const AgentInstructions = ({ name }: { name: string }) => {
       </>
     );
   }
-  const { url, command, file, note } = agent;
+  const { command, file, note } = agent;
   return (
     <>
       <Typography>
@@ -165,9 +165,6 @@ export const AgentInstructions = ({ name }: { name: string }) => {
       {command && <Code value={command} disableSyntaxHighlighting />}
       {file && <Code title={file.name} value={file.content} />}
       {note && <Typography color="textSecondary">{note}</Typography>}
-      <Typography>
-        <ExternalLink href={url}>what {name}'s docs say about it</ExternalLink>
-      </Typography>
     </>
   );
 };
@@ -176,6 +173,7 @@ export const AgentInstructions = ({ name }: { name: string }) => {
 export const AgentPicker = () => {
   const [selected, setSelected] = useState(agents[0].name);
   const panelId = useId();
+  const url = agents.find(({ name }) => name === selected)?.url;
   const options = [
     ...agents.map(({ name, logo }) => ({
       name,
@@ -259,6 +257,13 @@ export const AgentPicker = () => {
         sx={{ gap: 1.5, p: { xs: 2, sm: 3 }, minWidth: 0, minHeight: 250 }}
       >
         <AgentInstructions name={selected} />
+        {url && (
+          <Typography>
+            <ExternalLink href={url}>
+              what {selected}'s docs say about it
+            </ExternalLink>
+          </Typography>
+        )}
       </Stack>
     </Box>
   );

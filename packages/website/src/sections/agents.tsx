@@ -16,6 +16,7 @@ import {
 import {
   AgentInstructions,
   AgentLogo,
+  type AgentLogoName,
   agents,
   askForIt,
 } from "@typeslayer/docs";
@@ -44,6 +45,12 @@ const steps = [
   },
 ];
 
+/** The last one is for everything else that speaks MCP */
+const options: { name: string; logo: AgentLogoName }[] = [
+  ...agents,
+  { name: "MCP", logo: "mcp" },
+];
+
 /** One of them is always open, and the others are one click away */
 const AddIt = () => {
   const [selected, setSelected] = useState(agents[0].name);
@@ -56,7 +63,7 @@ const AddIt = () => {
         direction="row"
         sx={{ flexWrap: "wrap", gap: 0.5 }}
       >
-        {agents.map(({ name, logo }) => (
+        {options.map(({ name, logo }) => (
           <ButtonBase
             key={name}
             aria-pressed={name === selected}
@@ -66,7 +73,7 @@ const AddIt = () => {
               font: "inherit",
               fontWeight: 600,
               gap: 1,
-              px: 1.5,
+              px: 1,
               height: 38,
               color: "text.secondary",
               "&:hover": { color: "text.primary", backgroundColor: metal[2] },
@@ -87,13 +94,6 @@ const AddIt = () => {
         sx={{ gap: 1.5, minHeight: { md: 280 } }}
       >
         <AgentInstructions name={selected} />
-        <Typography variant="body2" color="textSecondary">
-          and{" "}
-          <Link href="/docs/mcp#something-else">
-            everything else that speaks MCP
-          </Link>
-          .
-        </Typography>
       </Stack>
     </Stack>
   );

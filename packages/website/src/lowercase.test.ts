@@ -5,7 +5,7 @@ import { renderPages } from "./render";
 
 /** These always begin with a capital letter, also in the middle of a sentence */
 const NAMES = new Set(
-  `TypeSlayer TypeScript JavaScript GitHub GitLab Microsoft Michigan Dimitri I CI CLI
+  `TypeSlayer TypeScript JavaScript GitHub GitLab Microsoft Michigan Dimitri I CI CLI MCP
   Svelte Vue Claude Codex Cursor VS OpenCode Pi Zed Grok
   Linux Windows Perfetto SpeedScope HOWEVZ TS2563 TS2589 TS2590 TS2859
   Start Limits Treemap Leaderboard`.split(/\s+/),

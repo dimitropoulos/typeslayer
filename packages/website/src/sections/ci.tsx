@@ -7,7 +7,7 @@ import {
   Typography,
 } from "@mui/material";
 import { Bar, Code, InlineCode, metal } from "@typeslayer/common";
-import { GitHubComment } from "@typeslayer/docs";
+import { GitHubComment, WithCode } from "@typeslayer/docs";
 import type { ReactNode } from "react";
 import { Columns, Figure, Section, Subheading } from "../layout";
 
@@ -269,7 +269,7 @@ const Work = () => (
 export const Ci = () => (
   <Section
     id="ci"
-    title="you can't hide from TypeSlayer"
+    title={<WithCode>{"`ts-ignore` isn't a fix!"}</WithCode>}
     lead={
       <>
         when a type gets too large, the compiler gives up on it. then somebody

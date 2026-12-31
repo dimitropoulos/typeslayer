@@ -23,9 +23,9 @@ export const docGroups: DocGroup[] = [
   { title: "start", docs: [start, ...first.map(question)] },
   { title: "types", docs: [slowTypes, howToFix, limits] },
   { title: "the app", docs: [theApp, findings, ...aboutTheApp.map(question)] },
-  { title: "agents", docs: [mcp, mcpToolsDoc, mcpTroubleshooting] },
-  { title: "CI", docs: [ci, ciGitHub, ciGitLab, ciPackageJson] },
-  { title: "command line", docs: [cli, analyzeTrace] },
+  { title: "agents and MCP", docs: [mcp, mcpToolsDoc, mcpTroubleshooting] },
+  { title: "CI", docs: [ci, ciGitHub, ciGitLab] },
+  { title: "command line", docs: [cli, analyzeTrace, ciPackageJson] },
   {
     title: "questions",
     docs: questions.filter(
@@ -45,7 +45,7 @@ export {
   useFeedbackFields,
 } from "./feedback-fields";
 export { GitHubComment } from "./github-comment";
-export { AgentLogo } from "./agent-logos";
+export { AgentLogo, type AgentLogoName } from "./agent-logos";
 export {
   AgentInstructions,
   AgentPicker,

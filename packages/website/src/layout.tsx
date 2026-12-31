@@ -22,11 +22,12 @@ export const Logo = () => (
   </Box>
 );
 
+/** The groups of the docs that have their own link, with the same names as in the docs */
 const pages = [
-  { title: "the app", href: "/#app" },
-  { title: "agents", href: "/#agents" },
-  { title: "CI", href: "/#ci" },
-  { title: "command line", href: "/#cli" },
+  { title: "the app", href: "/docs/the-app" },
+  { title: "agents and MCP", href: "/docs/mcp" },
+  { title: "CI", href: "/docs/ci" },
+  { title: "command line", href: "/docs/cli" },
 ];
 
 /** As wide as what's below it. The docs have a list on the left too. */
@@ -34,11 +35,12 @@ export const PAGE_WIDTH = { landing: 1200, docs: 1400 };
 
 export const Header = ({
   children,
-  isDocs = false,
+  docGroup,
 }: {
   /** left of the logo */
   children?: ReactNode;
-  isDocs?: boolean;
+  /** Which part of the docs this is, if it is one */
+  docGroup?: string;
 }) => (
   <Box
     component="header"
@@ -55,7 +57,7 @@ export const Header = ({
       direction="row"
       sx={{
         height: HEADER_HEIGHT - 1,
-        maxWidth: isDocs ? PAGE_WIDTH.docs : PAGE_WIDTH.landing,
+        maxWidth: docGroup ? PAGE_WIDTH.docs : PAGE_WIDTH.landing,
         mx: "auto",
         px: { xs: 2, md: 3 },
         gap: 0.5,
@@ -89,13 +91,21 @@ export const Header = ({
           <Link
             key={href}
             href={href}
-            // there's no space for them on a phone, and there it's all on one page anyway
+            aria-current={title === docGroup ? "page" : undefined}
+            // there's no space for them on a phone, and the docs have a list of all pages
             sx={{ display: { xs: "none", md: "block" } }}
           >
             {title}
           </Link>
         ))}
-        <Link href="/docs" aria-current={isDocs ? "page" : undefined}>
+        <Link
+          href="/docs"
+          aria-current={
+            docGroup && !pages.some(({ title }) => title === docGroup)
+              ? "page"
+              : undefined
+          }
+        >
           docs
         </Link>
       </Stack>
@@ -113,7 +123,7 @@ export const Header = ({
 
 const footerLinks = [
   { title: "docs", href: "/docs" },
-  { title: "agents", href: "/docs/mcp" },
+  { title: "agents and MCP", href: "/docs/mcp" },
   { title: "CI", href: "/docs/ci" },
   { title: "CLI", href: "/docs/cli" },
   { title: "what it sends", href: "/docs/data-tracking" },
@@ -168,7 +178,7 @@ export const Section = ({
   children,
 }: {
   id: string;
-  title: string;
+  title: ReactNode;
   lead: ReactNode;
   children: ReactNode;
 }) => (

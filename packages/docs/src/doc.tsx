@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 
 export interface Doc {
   id: string;
-  /** What the app calls it, usually a question. Can have `code` in it. */
+  /** What the page itself is called, usually a question. Can have `code` in it. */
   title: string;
-  /** What the website calls it, in a few words. Can have `code` in it. */
+  /** What the list of pages on the website calls it, in a few words. Can have `code` in it. */
   name: string;
   /** What it's about in up to 160 letters, for search engines and lists */
   summary: string;
