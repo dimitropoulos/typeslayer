@@ -11,6 +11,7 @@ pub mod launch;
 pub mod layercake;
 pub mod log;
 pub mod mcp;
+pub mod preview;
 pub mod process_controller;
 pub mod source_files;
 pub mod treemap;

@@ -2,28 +2,22 @@ use crate::analyze_trace::constants::ANALYZE_TRACE_FILENAME;
 use crate::app_data::AppData;
 use crate::validate::utils::CPU_PROFILE_FILENAME;
 use crate::validate::{trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME};
-use std::path::PathBuf;
+use std::path::Path;
 use tauri::State;
-use tokio::io::AsyncReadExt;
 use tokio::sync::Mutex;
 use tracing::debug;
+use typeslayer_core::preview::read_preview;
 
-pub async fn get_output_file_preview(path: &PathBuf) -> Result<String, String> {
-    let mut file = tokio::fs::File::open(path)
+async fn get_output_file_preview(path: &Path) -> Result<String, String> {
+    let preview = read_preview(path)
         .await
-        .map_err(|e| format!("Failed to open {}: {}", path.display(), e))?;
-    let mut buf = vec![0u8; 1024 * 100]; // 100 KiB
-    let n = file
-        .read(&mut buf)
-        .await
-        .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
-    buf.truncate(n);
+        .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
     debug!(
         "[get_output_file_preview]: read {} bytes from {}",
-        n,
+        preview.len(),
         path.display()
     );
-    String::from_utf8(buf).map_err(|e| format!("Invalid UTF-8: {e}"))
+    Ok(preview)
 }
 
 #[tauri::command]
