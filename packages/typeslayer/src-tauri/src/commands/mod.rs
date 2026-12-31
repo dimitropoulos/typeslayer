@@ -10,6 +10,7 @@ pub mod query;
 pub mod settings;
 pub mod source_files;
 pub mod tasks;
+pub mod text_files;
 pub mod treemap;
 pub mod trivia;
 pub mod upload;

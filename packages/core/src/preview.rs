@@ -3,9 +3,12 @@
 
 use std::{io, path::Path};
 
-use tokio::{fs::File, io::AsyncReadExt};
+use tokio::{
+    fs::File,
+    io::{AsyncReadExt, AsyncSeekExt},
+};
 
-const MAX_SIZE: usize = 100 * 1024;
+pub const MAX_SIZE: usize = 100 * 1024;
 
 /// If all of that is a single line, it's formatted. The file itself stays as it is.
 pub async fn read_preview(path: &Path) -> io::Result<String> {
@@ -28,6 +31,21 @@ pub async fn read_preview(path: &Path) -> io::Result<String> {
         text
     } else {
         format_start(&text, MAX_SIZE)
+    })
+}
+
+/// The last lines, for files that get longer while they're used
+pub async fn read_end(path: &Path) -> io::Result<String> {
+    let mut file = File::open(path).await?;
+    let skipped = file.metadata().await?.len().saturating_sub(MAX_SIZE as u64);
+    file.seek(io::SeekFrom::Start(skipped)).await?;
+    let mut end = Vec::with_capacity(MAX_SIZE);
+    file.take(MAX_SIZE as u64).read_to_end(&mut end).await?;
+    let text = String::from_utf8_lossy(&end);
+    Ok(match text.split_once('\n') {
+        // it starts somewhere in the middle of that line
+        Some((_, others)) if skipped > 0 => others.to_string(),
+        _ => text.into_owned(),
     })
 }
 
@@ -144,5 +162,19 @@ mod tests {
         let preview = read_preview(&path).await.unwrap();
         assert!(preview.len() > MAX_SIZE - 3 && preview.len() < MAX_SIZE);
         assert!(preview.ends_with('€'));
+    }
+
+    #[tokio::test]
+    async fn reads_the_end_of_a_log() {
+        let dir = TempDir::new();
+        let path = dir.path().join("a.log");
+        std::fs::write(&path, "one\ntwo\n").unwrap();
+        assert_eq!(read_end(&path).await.unwrap(), "one\ntwo\n");
+
+        let line = "€".repeat(10);
+        std::fs::write(&path, format!("{line}\n").repeat(MAX_SIZE)).unwrap();
+        let end = read_end(&path).await.unwrap();
+        assert!(end.len() > MAX_SIZE - 40 && end.len() < MAX_SIZE);
+        assert!(end.lines().all(|other| other == line));
     }
 }

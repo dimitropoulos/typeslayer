@@ -13,7 +13,6 @@ use crate::{
         event_type_graph_fail::EventTypeGraphFail, event_type_graph_success::EventTypeGraphSuccess,
     },
     app_data::{AppData, compiler::fix_dashes},
-    type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     utils::{AVAILABLE_EDITORS, default_extra_tsc_flags},
 };
 use serde::Serialize;
@@ -256,18 +255,7 @@ pub async fn set_findings_limit(
     app_data.settings.findings_limit = findings_limit;
     app_data.update_typeslayer_config_toml().await;
 
-    // Regenerate the type graph with the new limit so node data is correctly truncated
-    if !app_data.types_json.is_empty() {
-        let graph = TypeGraph::from_types(&app_data.types_json, findings_limit);
-        let outputs_dir = app_data.outputs_dir();
-        let path = outputs_dir.join(TYPE_GRAPH_FILENAME);
-        if let Ok(json) = serde_json::to_string_pretty(&graph) {
-            let _ = std::fs::create_dir_all(&outputs_dir);
-            let _ = std::fs::write(&path, json);
-        }
-        app_data.type_graph = Some(graph);
-    }
-
+    app_data.regenerate_type_graph();
     Ok(())
 }
 

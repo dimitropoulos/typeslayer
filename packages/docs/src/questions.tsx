@@ -358,7 +358,9 @@ npm install --save-dev @vue/content-mapper@alpha`}
         <Typography>
           it's a zip file, and you can make one with "report a bug" at the
           bottom of the app, or by asking your agent. both tell you which files
-          are in there before anything happens with it.
+          are in there before anything happens with it. in the app you can also
+          read every one of them, in{" "}
+          <AppLink to="/raw-data/typeslayer-toml">Raw Data</AppLink>.
         </Typography>
         <Typography>
           it has what you wrote about the problem, the outputs that you

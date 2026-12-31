@@ -15,7 +15,7 @@ import { LeaderboardPage } from "./pages/leaderboard/leaderboard";
 import { Mcp } from "./pages/mcp";
 import { Perfetto, type TimeRange } from "./pages/perfetto";
 // analyze-trace page remains but is no longer directly routed
-import { RawData } from "./pages/raw-data";
+import { RawData } from "./pages/raw-data/raw-data";
 import { SearchTypes } from "./pages/search";
 import { SettingsPage } from "./pages/settings";
 import { SpeedScope } from "./pages/speedscope";

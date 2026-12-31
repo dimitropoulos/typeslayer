@@ -23,7 +23,7 @@ pub async fn get_project_root(state: State<'_, &Mutex<AppData>>) -> Result<Strin
         .to_string())
 }
 
-async fn set_window_title(app: &AppHandle, title: String) -> Result<(), String> {
+pub async fn set_window_title(app: &AppHandle, title: String) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
         .ok_or_else(|| "main window not found".to_string())?;

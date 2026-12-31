@@ -706,6 +706,60 @@ export const useBugReportFiles = () => {
   });
 };
 
+/** What it's called in the address of its page */
+export type TextFileId =
+  | "package-json"
+  | "tsconfig-json"
+  | "typeslayer-toml"
+  | "events-ndjson"
+  | "typeslayer-log";
+
+export interface TextFile {
+  id: TextFileId;
+  name: string;
+  /** null if the project has no tsconfig */
+  path: string | null;
+  /** null if it isn't there */
+  size: number | null;
+}
+
+export const useTextFiles = () => {
+  return useQuery({
+    queryKey: ["text_files"],
+    queryFn: () => invoke<TextFile[]>("get_text_files"),
+    staleTime: 5000,
+    refetchInterval: 10000,
+  });
+};
+
+export interface TextFileContents {
+  text: string;
+  /** Only the start or the end of it if it's long */
+  part: "all" | "start" | "end";
+}
+
+export const useTextFileContents = (id: TextFileId) => {
+  return useQuery({
+    queryKey: ["text_file_contents", id],
+    queryFn: () => invoke<TextFileContents>("read_text_file", { id }),
+    // they can be changed by anything, and at any time
+    staleTime: 0,
+    retry: false,
+  });
+};
+
+export const useSaveConfig = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (text: string) => invoke<void>("save_config", { text }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["text_file_contents"] });
+      // every setting is in there, and which project it is
+      void queryClient.invalidateQueries();
+    },
+  });
+};
+
 export const useCreateBugReport = () => {
   const mutation = useMutation({
     mutationFn: async (params: {

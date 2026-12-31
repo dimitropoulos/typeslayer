@@ -141,7 +141,7 @@ there's one more file if your desktop uses Wayland: `~/.local/share/applications
 
 ## what's in a bug report?
 
-it's a zip file, and you can make one with "report a bug" at the bottom of the app, or by asking your agent. the app and your agent both tell you which files are in there before anything happens with it. it has:
+it's a zip file, and you can make one with "report a bug" at the bottom of the app, or by asking your agent. the app and your agent both tell you which files are in there before anything happens with it. in the app you can also read every one of them, in Raw Data. it has:
 
 - what you wrote about the problem
 - the outputs that you generated (`trace.json`, `types.json`, `analyze-trace.json`, `type-graph.json`, `tsc.cpuprofile`). that includes texts that are in your types, like the ones in string literal types.

@@ -4,30 +4,30 @@ import Download from "@mui/icons-material/Download";
 import FileCopy from "@mui/icons-material/FileCopy";
 import FileUpload from "@mui/icons-material/FileUpload";
 import FolderOpen from "@mui/icons-material/FolderOpen";
+import Settings from "@mui/icons-material/Settings";
 import VerifiedUser from "@mui/icons-material/VerifiedUser";
-import { Alert, Box, Button, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Stack } from "@mui/material";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { downloadDir } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
 import { download } from "@tauri-apps/plugin-upload";
-import { ANALYZE_TRACE_FILENAME } from "../types/analyze-trace";
-import { Headline } from "@typeslayer/common";
+import { ANALYZE_TRACE_FILENAME } from "../../types/analyze-trace";
 import {
   CPU_PROFILE_FILENAME,
   TRACE_JSON_FILENAME,
   TYPES_JSON_FILENAME,
 } from "@typeslayer/validate";
-import { useCallback, useMemo } from "react";
-import { CenterLoader } from "../components/center-loader";
-import { Code } from "../components/code";
+import { useCallback } from "react";
+import { CenterLoader } from "../../components/center-loader";
+import { Code } from "../../components/code";
 import {
   detectPlatformSlash,
   formatBytesSize,
   serverBaseUrl,
-} from "../components/utils";
-import { type ToastData, useToast } from "../contexts/toast-context";
+} from "../../components/utils";
+import { type ToastData, useToast } from "../../contexts/toast-context";
 import {
   useDataDir,
   useGenerateAnalyzeTrace,
@@ -39,7 +39,9 @@ import {
   useGetTraceJsonPreview,
   useGetTypeGraphPreview,
   useGetTypesJsonPreview,
+  type TextFileId,
   useOutputFileSizes,
+  useTextFiles,
   useUploadAnalyzeTrace,
   useUploadCpuProfile,
   useUploadTrace,
@@ -50,17 +52,20 @@ import {
   useValidateTraceJson,
   useValidateTypeGraph,
   useValidateTypesJson,
-} from "../hooks/tauri-hooks";
-import { TYPE_GRAPH_FILENAME } from "../types/type-graph";
+} from "../../hooks/tauri-hooks";
+import { TYPE_GRAPH_FILENAME } from "../../types/type-graph";
 import type { SvgIconComponent } from "@mui/icons-material";
-import { CountBadge } from "../components/count-badge";
+import { CountBadge } from "../../components/count-badge";
 import {
   SideNav,
   SideNavGroup,
   SideNavLabel,
   SideNavLink,
   sideNavRowStyles,
-} from "../components/side-nav";
+} from "../../components/side-nav";
+
+import { Pane } from "./pane";
+import { TextFilePane, textFiles } from "./text-file";
 
 type RawFileKey = "analyze" | "trace" | "types" | "cpu" | "graph";
 
@@ -155,64 +160,78 @@ const NavItem = ({
   </SideNavLink>
 );
 
+/** By who makes them */
+const groups: {
+  title: string;
+  outputs?: RawFileKey[];
+  texts?: TextFileId[];
+}[] = [
+  { title: "compiler output", outputs: ["trace", "types", "cpu"] },
+  { title: "analysis", outputs: ["analyze", "graph"] },
+  { title: "project", texts: ["package-json", "tsconfig-json"] },
+  {
+    title: "TypeSlayer",
+    texts: ["typeslayer-toml", "events-ndjson", "typeslayer-log"],
+  },
+];
+
+const formatSize = (size: number | null | undefined) =>
+  typeof size === "number" ? formatBytesSize(size) : undefined;
+
+const isTextFile = (route: string): route is TextFileId => route in textFiles;
+
 export const RawData = () => {
   const params = useParams({ strict: false });
-  const child = (params.fileId as string | undefined) ?? "analyze-trace";
+  const route = (params.fileId as string | undefined) ?? "analyze-trace";
   const { data: fileSizes } = useOutputFileSizes();
+  const { data: files } = useTextFiles();
 
-  const selectedId = useMemo(
-    () =>
-      (Object.keys(RAW_ITEMS) as RawFileKey[]).find(
-        id => RAW_ITEMS[id].route === child,
-      ) ?? "analyze",
-    [child],
-  );
+  const selectedOutput = isTextFile(route)
+    ? undefined
+    : ((Object.keys(RAW_ITEMS) as RawFileKey[]).find(
+        id => RAW_ITEMS[id].route === route,
+      ) ?? "analyze");
 
   return (
     <Stack direction="row" sx={{ height: "100%" }}>
       <SideNav label="Raw Data" width={300}>
-        <SideNavGroup title="Raw Data Files">
-          {(Object.keys(RAW_ITEMS) as RawFileKey[]).map(id => (
-            <NavItem
-              key={id}
-              label={RAW_ITEMS[id].label}
-              route={RAW_ITEMS[id].route}
-              isActive={selectedId === id}
-              icon={Description}
-              value={
-                fileSizes?.[RAW_ITEMS[id].label] === undefined
-                  ? undefined
-                  : formatBytesSize(fileSizes[RAW_ITEMS[id].label])
-              }
-            />
-          ))}
-        </SideNavGroup>
+        {groups.map(({ title, outputs = [], texts = [] }) => (
+          <SideNavGroup key={title} title={title}>
+            {outputs.map(id => (
+              <NavItem
+                key={id}
+                label={RAW_ITEMS[id].label}
+                route={RAW_ITEMS[id].route}
+                isActive={selectedOutput === id}
+                icon={Description}
+                value={formatSize(fileSizes?.[RAW_ITEMS[id].label])}
+              />
+            ))}
+            {texts.map(id => {
+              const file = files?.find(file => file.id === id);
+              return (
+                <NavItem
+                  key={id}
+                  label={file?.name ?? textFiles[id].name}
+                  route={id}
+                  isActive={route === id}
+                  icon={id === "typeslayer-toml" ? Settings : Description}
+                  value={formatSize(file?.size)}
+                />
+              );
+            })}
+          </SideNavGroup>
+        ))}
       </SideNav>
 
-      <RawDataPane key={selectedId} itemKey={selectedId} />
+      {selectedOutput ? (
+        <RawDataPane key={selectedOutput} itemKey={selectedOutput} />
+      ) : (
+        isTextFile(route) && <TextFilePane key={route} id={route} />
+      )}
     </Stack>
   );
 };
-
-const Title = ({
-  title,
-  size,
-  children,
-}: {
-  title: string;
-  size: string | undefined;
-  children: string;
-}) => (
-  <Box>
-    <Stack direction="row" sx={{ alignItems: "baseline", gap: 2 }}>
-      <Headline variant="h2">{title}</Headline>
-      {size && <Typography color="textSecondary">{size}</Typography>}
-    </Stack>
-    <Typography color="textSecondary" sx={{ mt: 0.5 }}>
-      {children}
-    </Typography>
-  </Box>
-);
 
 const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
   const {
@@ -342,23 +361,7 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
   }, [absolutePath, showToast]);
 
   return (
-    <Stack
-      sx={{
-        gap: 2.5,
-        flex: "1 1 0",
-        minWidth: 0,
-        px: 5,
-        py: 4,
-        overflowY: "auto",
-      }}
-    >
-      <Title
-        title={filename}
-        size={fileSize ? `${fileSize.toLocaleString()} bytes` : undefined}
-      >
-        {description}
-      </Title>
-
+    <Pane title={filename} size={fileSize} description={description}>
       <Stack sx={{ gap: 1, flexDirection: "row", flexWrap: "wrap" }}>
         <Button
           variant="outlined"
@@ -434,6 +437,6 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
       ) : (
         <Alert severity="error">file not found.</Alert>
       )}
-    </Stack>
+    </Pane>
   );
 };

@@ -28,7 +28,8 @@ export const HelpDialog = ({
   open: boolean;
   onClose: () => void;
 }) => (
-  <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+  // what's written in the bug report stays there when it's closed for a while
+  <Dialog open={open} onClose={onClose} keepMounted maxWidth="sm" fullWidth>
     <DialogTitle>TypeSlayer help</DialogTitle>
     <DialogContent>
       <Stack sx={{ gap: 2, alignItems: "flex-start" }}>

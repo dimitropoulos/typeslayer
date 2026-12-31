@@ -1,5 +1,6 @@
 pub mod command;
 pub mod compiler;
+pub mod edit_config;
 pub mod init;
 pub mod settings;
 

@@ -307,6 +307,8 @@ export const muiTheme: Theme = createTheme({
           height: 12,
         },
         "*::-webkit-scrollbar-thumb:hover": { background: metal[5] },
+        // white in WebKit otherwise
+        "*::-webkit-scrollbar-corner": { background: "transparent" },
         "*::-webkit-scrollbar-track": {
           background: "transparent",
         },

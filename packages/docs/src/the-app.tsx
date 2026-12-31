@@ -43,7 +43,7 @@ const pages: { title: string; path: string; what: string }[] = [
   {
     title: "Raw Data",
     path: "/raw-data/trace-json",
-    what: "the files behind all of this. you can save them, or upload ones that you made somewhere else.",
+    what: "the files behind all of this. you can save them, or upload ones that you made somewhere else. the settings are in there as well, to change them as text, and so is everything that TypeSlayer wrote down.",
   },
   {
     title: "Leaderboard",

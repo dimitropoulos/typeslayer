@@ -1,7 +1,14 @@
 import ContentCopy from "@mui/icons-material/ContentCopy";
 import Done from "@mui/icons-material/Done";
 import { Box, type BoxProps, IconButton, Tooltip } from "@mui/material";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { type CodeError, type CodeLanguage, highlight } from "./highlight";
 import { codeStyles, panelBackground } from "./mui-theme";
 
@@ -154,6 +161,7 @@ const withErrors = (value: string, errors: CodeError[]) =>
 export const Code = ({
   value,
   maxHeight,
+  startsAtEnd = false,
   title,
   lang = "json",
   disableSyntaxHighlighting,
@@ -166,6 +174,8 @@ export const Code = ({
   value: string;
   /** Optional max height for the code box. */
   maxHeight?: number | string;
+  /** Scrolled down, for a log. Needs a `maxHeight`. */
+  startsAtEnd?: boolean | undefined;
   /** file name or path for the code snippet */
   title?: ReactNode;
   /** language for syntax highlighting */
@@ -209,6 +219,13 @@ export const Code = ({
       cancelled = true;
     };
   }, [value, lang, disableSyntaxHighlighting, errors]);
+
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (startsAtEnd && scroller.current) {
+      scroller.current.scrollTop = scroller.current.scrollHeight;
+    }
+  }, [startsAtEnd, value]);
 
   const { sx: boxPropsSx, ...boxPropsRest } = boxProps;
   const isOneLine = !value.trimEnd().includes("\n") && !footer;
@@ -276,6 +293,7 @@ export const Code = ({
         )}
 
         <Box
+          ref={scroller}
           sx={{
             p: 2,
             // in a normal block, WebKit also fills the space next to the text and below it when that's selected

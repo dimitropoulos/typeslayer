@@ -30,7 +30,7 @@ import {
   useBugReportFiles,
   useCreateBugReport,
 } from "../hooks/tauri-hooks";
-import { BugReportFiles } from "./bug-report-files";
+import { BugReportFiles, ReadThemHere } from "./bug-report-files";
 import { CenterLoader } from "./center-loader";
 import { FeedbackForm } from "./feedback-form";
 import { detectPlatformSlash } from "./utils";
@@ -61,6 +61,8 @@ export const BugReport = ({
   onClose?: () => void;
 } = {}) => {
   const [isOpen, setIsOpen] = useState(false);
+  // what somebody wrote is still there after a look at one of the files
+  const [isKept, setIsKept] = useState(false);
 
   const [selectedTab, setSelectedTab] = useState<TabName>(
     isFeedback ? "feedback" : "create",
@@ -87,7 +89,14 @@ export const BugReport = ({
     [],
   );
 
+  const onOpenFile = useCallback(() => {
+    setIsKept(true);
+    setIsOpen(false);
+    onCloseCallback?.();
+  }, [onCloseCallback]);
+
   const onClose = useCallback(() => {
+    setIsKept(false);
     setIsOpen(false);
     onCloseCallback?.();
   }, [onCloseCallback]);
@@ -114,6 +123,7 @@ export const BugReport = ({
 
       <Dialog
         open={isOpen}
+        keepMounted={isKept}
         onClose={() => setIsOpen(false)}
         maxWidth="md"
         fullWidth
@@ -131,6 +141,7 @@ export const BugReport = ({
             stdout={stdout}
             stderr={stderr}
             onClose={onClose}
+            onOpenFile={onOpenFile}
             onSendInstead={() => {
               setAttachBugReport(true);
               setSelectedTab("feedback");
@@ -144,6 +155,7 @@ export const BugReport = ({
             stderr={stderr}
             attachByDefault={attachBugReport}
             onClose={onClose}
+            onOpenFile={onOpenFile}
           />
         )}
       </Dialog>
@@ -156,12 +168,14 @@ const CreateABugReport = ({
   stdout,
   stderr,
   onClose,
+  onOpenFile,
   onSendInstead,
 }: {
   files: BugReportFile[];
   stdout?: string;
   stderr?: string;
   onClose: () => void;
+  onOpenFile: () => void;
   onSendInstead: () => void;
 }) => {
   const { submit, isSubmitting, error } = useCreateBugReport();
@@ -232,7 +246,9 @@ const CreateABugReport = ({
             files:
           </Typography>
 
-          <BugReportFiles files={files} />
+          <BugReportFiles files={files} onOpen={onOpenFile} />
+
+          <ReadThemHere />
 
           <Alert severity="info">
             <Typography variant="body2" gutterBottom>

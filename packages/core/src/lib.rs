@@ -15,6 +15,7 @@ pub mod preview;
 pub mod process_controller;
 pub mod source_file_stats;
 pub mod source_files;
+pub mod text_files;
 pub mod treemap;
 pub mod type_graph;
 pub mod utils;

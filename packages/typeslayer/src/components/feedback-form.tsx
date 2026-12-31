@@ -17,7 +17,7 @@ import {
 import { useState } from "react";
 import { useToast } from "../contexts/toast-context";
 import { type BugReportFile, useSendFeedback } from "../hooks/tauri-hooks";
-import { BugReportFiles } from "./bug-report-files";
+import { BugReportFiles, ReadThemHere } from "./bug-report-files";
 
 export const FeedbackForm = ({
   files,
@@ -25,6 +25,7 @@ export const FeedbackForm = ({
   stderr,
   attachByDefault,
   onClose,
+  onOpenFile,
 }: {
   /** what would be in the bug report */
   files: BugReportFile[];
@@ -32,6 +33,7 @@ export const FeedbackForm = ({
   stderr?: string;
   attachByDefault: boolean;
   onClose: () => void;
+  onOpenFile: () => void;
 }) => {
   const { showToast } = useToast();
   const { submit, isSubmitting, error } = useSendFeedback();
@@ -89,7 +91,8 @@ export const FeedbackForm = ({
               <Typography variant="body2">
                 that's a zip file with these in it:
               </Typography>
-              <BugReportFiles files={files} />
+              <BugReportFiles files={files} onOpen={onOpenFile} />
+              <ReadThemHere />
               <Alert severity="warning">
                 <Typography variant="body2">
                   your source files aren't in there, but it does show file
