@@ -341,7 +341,7 @@ export type Routes = Paths<"home">;`}
     app: true`}
           />
           <Typography>
-            the app can't read your code, it only gets the report. or{" "}
+            the app only reads the report, and not your code. or{" "}
             <Link href="/docs/ci-github#roll-your-own">roll your own</Link>,
             without it.
           </Typography>

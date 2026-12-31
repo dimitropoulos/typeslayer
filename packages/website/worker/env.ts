@@ -7,8 +7,8 @@ export interface Env extends FeedbackEnv {
   VISITS: D1Database;
   /** how many views of one address get counted, so that nobody can fill up the database */
   VISIT_LIMIT: RateLimit;
-  /** what the GitHub App signs with */
-  GITHUB_APP_KEY: SecretsStoreSecret;
-  /** what GitHub signs with */
-  GITHUB_WEBHOOK_SECRET: SecretsStoreSecret;
+  /** What the GitHub App signs with. Most of the previews don't have it. */
+  GITHUB_APP_KEY?: string;
+  /** What GitHub signs with */
+  GITHUB_WEBHOOK_SECRET?: string;
 }

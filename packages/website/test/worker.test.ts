@@ -46,9 +46,6 @@ beforeEach(() => {
     FEEDBACK: toD1(feedback),
     BUG_REPORTS: createKv().kv,
     LIMIT: limit,
-    // see `github.test.ts`
-    GITHUB_APP_KEY: { get: async () => "unset" },
-    GITHUB_WEBHOOK_SECRET: { get: async () => "unset" },
   };
 });
 

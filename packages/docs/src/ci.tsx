@@ -149,11 +149,11 @@ export const CiGitHub = () => (
     </Section>
     <Section title="what the app can see" id="permissions">
       <Typography>
-        not your code. GitHub only lets it read what your workflows made, and
-        write checks and comments. the workflow gives it the report that you see
-        in the comment, with paths, line numbers and how much work the compiler
-        had. the app puts that on the pull request, and doesn't keep it. nothing
-        in your workflow needs permission to write anything.
+        your pull requests, and what your workflows made. GitHub doesn't give it
+        the code in your repository. the only thing that it reads is the report
+        from the workflow: paths, line numbers and how much work the compiler
+        had. it puts that on the pull request, and doesn't keep it. nothing in
+        your workflow needs permission to write anything.
       </Typography>
       <Typography>
         it also works for pull requests from forks. a workflow can't comment on

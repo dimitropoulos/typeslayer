@@ -202,8 +202,8 @@ beforeEach(() => {
   gitHub = new GitHub();
   vi.stubGlobal("fetch", gitHub.fetch);
   env = {
-    GITHUB_APP_KEY: { get: async () => KEY },
-    GITHUB_WEBHOOK_SECRET: { get: async () => SECRET },
+    GITHUB_APP_KEY: KEY,
+    GITHUB_WEBHOOK_SECRET: SECRET,
   } as unknown as Env;
 });
 
@@ -259,14 +259,13 @@ describe("the webhook", () => {
   });
 
   it("says what's missing", async () => {
-    env.GITHUB_APP_KEY = { get: async () => "unset" };
+    env.GITHUB_APP_KEY = undefined;
     expect(await complete()).toEqual({
       status: 503,
       text: "the private key isn't there yet",
     });
-    // otherwise everybody could sign with that
-    env.GITHUB_WEBHOOK_SECRET = { get: async () => "unset\n" };
-    expect((await send("ping", {}, "unset")).status).toBe(503);
+    env.GITHUB_WEBHOOK_SECRET = "\n";
+    expect((await send("ping", {})).status).toBe(503);
   });
 
   it("ignores everything else", async () => {

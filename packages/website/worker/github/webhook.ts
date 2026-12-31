@@ -10,8 +10,6 @@ const CLIENT_ID = "Iv23li5s5dNIWqCGLGNO";
 const MAX_BODY = 5_000_000;
 /** GitHub waits for 10 seconds */
 const PATIENCE = 8_000;
-/** What's in the store until somebody puts the real one there */
-const UNSET = "unset";
 
 interface Payload {
   action?: string;
@@ -24,17 +22,6 @@ interface Payload {
 /** Somebody has to see this in the list of what GitHub sent */
 const say = (status: number, text: string) =>
   new Response(`${text}\n`, { status });
-
-const readSecret = async (secret: SecretsStoreSecret) => {
-  try {
-    const value = (await secret.get()).trim();
-    return value === UNSET ? undefined : value;
-  } catch (error) {
-    // it isn't there at all, on somebody's own computer for example
-    console.error(error);
-    return undefined;
-  }
-};
 
 const work = async (event: string | null, payload: Payload, env: Env) => {
   const {
@@ -58,7 +45,7 @@ const work = async (event: string | null, payload: Payload, env: Env) => {
     return say(202, "there's nothing to do");
   }
 
-  const key = await readSecret(env.GITHUB_APP_KEY);
+  const key = env.GITHUB_APP_KEY?.trim();
   if (!key) {
     return say(503, "the private key isn't there yet");
   }
@@ -87,7 +74,7 @@ export const receiveWebhook = async (
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) {
     return say(413, "that's too large");
   }
-  const secret = await readSecret(env.GITHUB_WEBHOOK_SECRET);
+  const secret = env.GITHUB_WEBHOOK_SECRET?.trim();
   if (!secret) {
     return say(503, "the webhook secret isn't there yet");
   }
