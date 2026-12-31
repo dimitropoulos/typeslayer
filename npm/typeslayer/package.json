@@ -1,28 +1,33 @@
 {
   "name": "typeslayer",
   "version": "0.3.0",
-  "description": "Slay your TypeScript types",
+  "description": "Find out which types make your TypeScript slow, and fix them",
   "private": false,
   "type": "module",
   "keywords": [
     "typescript",
-    "ts",
-    "tauri",
-    "desktop",
-    "benchmarking",
-    "performance"
+    "tsc",
+    "types",
+    "type-checking",
+    "performance",
+    "profiler",
+    "benchmark",
+    "trace",
+    "generate-trace",
+    "mcp",
+    "mcp-server"
   ],
   "author": "Dimitri Mitropoulos",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/dimitropoulos/typeslayer.git",
-    "directory": "packages/typeslayer"
+    "directory": "npm/typeslayer"
   },
   "bugs": {
     "url": "https://github.com/dimitropoulos/typeslayer/issues"
   },
-  "homepage": "https://github.com/dimitropoulos/typeslayer#readme",
+  "homepage": "https://typeslayer.dev",
   "bin": {
     "typeslayer": "bin/typeslayer.js"
   },

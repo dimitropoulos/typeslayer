@@ -169,6 +169,10 @@ jobs:
           cp artifacts/win32-x64-binary/typeslayer.exe npm/win32-x64/typeslayer.exe
           chmod +x npm/linux-x64/typeslayer npm/darwin-arm64/typeslayer
 
+          # npm shows the same README as GitHub
+          cp README.md npm/typeslayer/README.md
+          for package in typeslayer linux-x64 darwin-arm64 win32-x64; do cp LICENSE "npm/$package/LICENSE"; done
+
           # Copy Linux bundles for release
           if [ -d "artifacts/linux-bundles" ]; then
             mkdir -p release-assets/linux
@@ -305,6 +309,7 @@ jobs:
       - name: Complete the packages
         run: |
           cp packages/cli/README.md npm/cli/README.md
+          for package in cli cli-linux-x64 cli-darwin-arm64 cli-win32-x64; do cp LICENSE "npm/$package/LICENSE"; done
           chmod +x npm/cli-linux-x64/typeslayer-cli npm/cli-darwin-arm64/typeslayer-cli
           ls -l npm/cli npm/cli-*
 

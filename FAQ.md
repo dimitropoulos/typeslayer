@@ -2,6 +2,8 @@
 
 # TypeSlayer FAQ
 
+all of this is at [typeslayer.dev/docs](https://typeslayer.dev/docs) too, with pictures and with everything that's new.
+
 - ["but I just want to see my code"](#but-i-just-want-to-see-my-code)
 - [why do I see lots of `<anonymous>` everywhere?](#why-do-i-see-lots-of-anonymous-everywhere)
 - [which versions of TypeScript does it work with?](#which-versions-of-typescript-does-it-work-with)

@@ -3,10 +3,15 @@
   "version": "0.3.0",
   "description": "Validation schemas and utilities for TypeScript compiler trace analysis",
   "license": "MIT",
+  "author": "Dimitri Mitropoulos",
   "private": false,
   "type": "module",
-  "repository": "github:dimitropoulos/typeslayer",
-  "homepage": "https://github.com/dimitropoulos/typeslayer#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dimitropoulos/typeslayer.git",
+    "directory": "packages/validate"
+  },
+  "homepage": "https://github.com/dimitropoulos/typeslayer/tree/main/packages/validate#readme",
   "bugs": "https://github.com/dimitropoulos/typeslayer/issues",
   "keywords": [
     "typescript",
