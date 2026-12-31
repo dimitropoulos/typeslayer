@@ -19,7 +19,7 @@ const Feedback = () => {
       <Section title={form ? "other ways" : "how"} id="ways">
         <Typography>
           "send feedback" at the bottom of the app, or telling your agent "send
-          feedback about typeslayer". what didn't work is the most useful for
+          feedback about TypeSlayer". what didn't work is the most useful for
           me.
         </Typography>
         {!form && (

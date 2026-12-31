@@ -36,7 +36,7 @@ claude mcp add typeslayer -- npx -y typeslayer mcp
 
 then open your project in it, and just ask:
 
-> use typeslayer to bench this project and fix what makes it slow
+> use TypeSlayer to bench this project and fix what makes it slow
 
 it'll benchmark your project, find the types that make it slow, fix them one by one, and benchmark again after each one to prove that it actually helped. you don't need to run anything first.
 

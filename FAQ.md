@@ -164,7 +164,7 @@ so if you're submitting a bug report and worried about getting in trouble with y
 
 ## how do I send feedback?
 
-with [the form on the website](https://typeslayer.dev/docs/feedback), with "send feedback" at the bottom of the app, or by telling your agent "send feedback about typeslayer". what didn't work is the most useful for me.
+with [the form on the website](https://typeslayer.dev/docs/feedback), with "send feedback" at the bottom of the app, or by telling your agent "send feedback about TypeSlayer". what didn't work is the most useful for me.
 
 I get what you wrote, your version of TypeSlayer, and your operating system. from your agent also which agent it is, and how large your project is and how long it took to check. a bug report is only sent along if you want that, and those get deleted after 180 days. I don't store your IP address. if you'd like an answer then leave me a way to reach you.
 
@@ -241,13 +241,13 @@ VS Code (`.vscode/mcp.json`) wants the same thing, but with `servers` instead of
 
 then ask for what you want, in your own words. for example:
 
-- "use typeslayer to bench this project and fix what makes it slow"
-- "use typeslayer to find the slowest package in this monorepo"
-- "did my last change make the types slower? check it with typeslayer"
-- "what's weird about the types in this project? ask typeslayer"
-- "use typeslayer to find out which types are instantiated the most, and where they're used"
+- "use TypeSlayer to bench this project and fix what makes it slow"
+- "use TypeSlayer to find the slowest package in this monorepo"
+- "did my last change make the types slower? check it with TypeSlayer"
+- "what's weird about the types in this project? ask TypeSlayer"
+- "use TypeSlayer to find out which types are instantiated the most, and where they're used"
 - "show me the type graph" (it opens the app right there)
-- "open that in the typeslayer app, I wanna see it"
+- "open that in the TypeSlayer app, I wanna see it"
 
 good to know:
 

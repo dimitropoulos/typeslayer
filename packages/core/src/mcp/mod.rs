@@ -1,6 +1,6 @@
 //! `typeslayer mcp`: lets an agent find out why type checking is slow, and prove that a change made it better.
 //!
-//! It doesn't need the app. The agent only has to be told "use typeslayer to find out why this is slow and fix it", so
+//! It doesn't need the app. The agent only has to be told "use TypeSlayer to find out why this is slow and fix it", so
 //! everything that it needs to know to do that is in the instructions, the descriptions of the tools, and the reports.
 
 pub mod app;
@@ -1173,7 +1173,7 @@ pub async fn run_mcp_server(app_data: AppData) -> io::Result<()> {
 
     if io::stdin().is_terminal() {
         eprintln!(
-            "This is TypeSlayer's MCP server. It's meant to be started by your agent, not by you.\n\nTo add it to Claude Code:\n\n    claude mcp add typeslayer -- npx -y typeslayer mcp\n\nTo add it to something else, use `npx` as the command and `-y typeslayer mcp` as the arguments.\nThen ask your agent to \"use typeslayer to find out why type checking is slow and fix it\"."
+            "This is TypeSlayer's MCP server. It's meant to be started by your agent, not by you.\n\nTo add it to Claude Code:\n\n    claude mcp add typeslayer -- npx -y typeslayer mcp\n\nTo add it to something else, use `npx` as the command and `-y typeslayer mcp` as the arguments.\nThen ask your agent to \"use TypeSlayer to find out why type checking is slow and fix it\"."
         );
     }
 

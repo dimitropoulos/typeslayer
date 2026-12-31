@@ -141,7 +141,7 @@ export const agents: Agent[] = [
   },
 ];
 
-const anythingElse = "something else";
+const anythingElse = "MCP Server";
 
 /** What to do so that this one has TypeSlayer */
 export const AgentInstructions = ({ name }: { name: string }) => {
@@ -270,7 +270,7 @@ export const AgentPicker = () => {
 };
 
 export const askForIt =
-  "use typeslayer to benchmark this project, and fix what makes type checking slow.";
+  "use TypeSlayer to benchmark this project, and fix what makes type checking slow.";
 
 export const McpSetup = () => (
   <Stack sx={{ gap: 4 }}>
