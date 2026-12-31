@@ -123,6 +123,8 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::settings::set_prefer_editor_open,
             commands::settings::set_preferred_editor,
             commands::settings::set_relative_paths,
+            commands::source_files::get_source_files,
+            commands::source_files::get_source_file_details,
             commands::treemap::get_treemap_data,
             commands::trivia::get_app_stats,
             commands::trivia::get_available_editors,

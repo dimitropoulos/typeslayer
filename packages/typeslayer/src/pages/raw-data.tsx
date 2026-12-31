@@ -13,7 +13,7 @@ import { downloadDir } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
 import { download } from "@tauri-apps/plugin-upload";
 import { ANALYZE_TRACE_FILENAME } from "../types/analyze-trace";
-import { codeStyles, Headline } from "@typeslayer/common";
+import { Headline } from "@typeslayer/common";
 import {
   CPU_PROFILE_FILENAME,
   TRACE_JSON_FILENAME,
@@ -29,7 +29,6 @@ import {
 } from "../components/utils";
 import { type ToastData, useToast } from "../contexts/toast-context";
 import {
-  useCompilationFiles,
   useDataDir,
   useGenerateAnalyzeTrace,
   useGenerateCpuProfile,
@@ -54,7 +53,6 @@ import {
 } from "../hooks/tauri-hooks";
 import { TYPE_GRAPH_FILENAME } from "../types/type-graph";
 import type { SvgIconComponent } from "@mui/icons-material";
-import FormatListNumbered from "@mui/icons-material/FormatListNumbered";
 import { CountBadge } from "../components/count-badge";
 import {
   SideNav,
@@ -63,8 +61,6 @@ import {
   SideNavLink,
   sideNavRowStyles,
 } from "../components/side-nav";
-import { tableStyles } from "../components/table-styles";
-import { OpenablePath } from "../components/openable-path";
 
 type RawFileKey = "analyze" | "trace" | "types" | "cpu" | "graph";
 
@@ -134,19 +130,6 @@ const RAW_ITEMS: Record<
   },
 };
 
-type CompilationStatsKey = "compilationFiles";
-
-const COMPILATION_STATS_ITEMS = {
-  compilationFiles: {
-    route: "compilation-files",
-    label: "Source Files",
-    description:
-      "list of source files included in the compilation, in the order TypeScript parsed them.",
-  },
-};
-
-type PathKey = RawFileKey | CompilationStatsKey;
-
 const NavItem = ({
   label,
   route,
@@ -176,15 +159,14 @@ export const RawData = () => {
   const params = useParams({ strict: false });
   const child = (params.fileId as string | undefined) ?? "analyze-trace";
   const { data: fileSizes } = useOutputFileSizes();
-  const { data: compilationFiles } = useCompilationFiles();
 
-  const selectedId: PathKey = useMemo(() => {
-    const entry = Object.entries({
-      ...RAW_ITEMS,
-      ...COMPILATION_STATS_ITEMS,
-    }).find(([, v]) => v.route === child);
-    return (entry?.[0] as PathKey) ?? "analyze";
-  }, [child]);
+  const selectedId = useMemo(
+    () =>
+      (Object.keys(RAW_ITEMS) as RawFileKey[]).find(
+        id => RAW_ITEMS[id].route === child,
+      ) ?? "analyze",
+    [child],
+  );
 
   return (
     <Stack direction="row" sx={{ height: "100%" }}>
@@ -205,27 +187,9 @@ export const RawData = () => {
             />
           ))}
         </SideNavGroup>
-        <SideNavGroup title="Compilation Stats">
-          {(Object.keys(COMPILATION_STATS_ITEMS) as CompilationStatsKey[]).map(
-            id => (
-              <NavItem
-                key={id}
-                label={COMPILATION_STATS_ITEMS[id].label}
-                route={COMPILATION_STATS_ITEMS[id].route}
-                isActive={selectedId === id}
-                icon={FormatListNumbered}
-                value={compilationFiles?.length.toLocaleString()}
-              />
-            ),
-          )}
-        </SideNavGroup>
       </SideNav>
 
-      {Object.keys(RAW_ITEMS).includes(selectedId) ? (
-        <RawDataPane key={selectedId} itemKey={selectedId as RawFileKey} />
-      ) : null}
-
-      {selectedId === "compilationFiles" ? <CompilationFilesPane /> : null}
+      <RawDataPane key={selectedId} itemKey={selectedId} />
     </Stack>
   );
 };
@@ -470,63 +434,6 @@ const RawDataPane = ({ itemKey }: { itemKey: RawFileKey }) => {
       ) : (
         <Alert severity="error">file not found.</Alert>
       )}
-    </Stack>
-  );
-};
-
-const CompilationFilesPane = () => {
-  const { data: compilationFiles } = useCompilationFiles();
-  const { label, description } = COMPILATION_STATS_ITEMS.compilationFiles;
-
-  return (
-    <Stack
-      sx={{
-        gap: 2.5,
-        flex: "1 1 0",
-        minWidth: 0,
-        px: 5,
-        py: 4,
-        overflowY: "auto",
-      }}
-    >
-      <Title
-        title={label}
-        size={
-          compilationFiles
-            ? `${compilationFiles.length.toLocaleString()} files`
-            : undefined
-        }
-      >
-        {description}
-      </Title>
-      <Box component="table" sx={tableStyles}>
-        <tbody>
-          {compilationFiles?.map((path, index) => (
-            <Box
-              component="tr"
-              key={path}
-              sx={{
-                contentVisibility: "auto",
-                containIntrinsicSize: "auto 34px",
-              }}
-            >
-              <Box component="td" className="number index" sx={{ width: 70 }}>
-                {(index + 1).toLocaleString()}
-              </Box>
-              <td>
-                <OpenablePath
-                  absolutePath={path}
-                  propertyTextStyle={{
-                    ...codeStyles,
-                    fontSize: "0.85rem",
-                    color: "text.primary",
-                  }}
-                />
-              </td>
-            </Box>
-          ))}
-        </tbody>
-      </Box>
     </Stack>
   );
 };

@@ -13,6 +13,7 @@ pub mod log;
 pub mod mcp;
 pub mod preview;
 pub mod process_controller;
+pub mod source_file_stats;
 pub mod source_files;
 pub mod treemap;
 pub mod type_graph;

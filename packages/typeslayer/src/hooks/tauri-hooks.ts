@@ -433,6 +433,7 @@ const refreshGenerateTraceInvalidations = new Set([
   "get_links_to_type_id",
   "get_output_file_sizes",
   "get_compilation_files",
+  "source_files",
   "treemap_data",
   "get_trace_json_preview",
   "get_type_graph_preview",
@@ -784,6 +785,48 @@ export const useGetCpuProfilePreview = () => {
   return useQuery({
     queryKey: ["get_cpu_profile_preview"],
     queryFn: () => invoke<string>("get_cpu_profile_preview"),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+export interface SourceFile {
+  path: string;
+  /** null for the project's own code */
+  package: string | null;
+  isStandardLibrary: boolean;
+  /** null if the file isn't on this computer */
+  lines: number | null;
+  /** how many are declared in it */
+  types: number;
+  /** in microseconds, and null if the compiler didn't check it */
+  checkTime: number | null;
+}
+
+export interface SourceFilesStats {
+  files: SourceFile[];
+  typesWithoutFile: number;
+}
+
+export const useSourceFiles = () => {
+  return useQuery({
+    queryKey: ["source_files"],
+    queryFn: () => invoke<SourceFilesStats>("get_source_files"),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+export interface SourceFileDetails {
+  /** the ids and the lines they're on */
+  types: [TypeId, number][];
+  /** in microseconds */
+  checkStart: number | null;
+}
+
+export const useSourceFileDetails = (path: string) => {
+  return useQuery({
+    queryKey: ["source_files", "details", path],
+    queryFn: () =>
+      invoke<SourceFileDetails>("get_source_file_details", { path }),
     staleTime: Number.POSITIVE_INFINITY,
   });
 };

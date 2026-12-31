@@ -4,6 +4,7 @@ import { DuplicatePackages } from "./duplicate-packages";
 import { HotSpots } from "./hot-spots";
 import { LimitFindings } from "./limits";
 import { isLimit, Sidebar } from "./sidebar";
+import { SourceFiles } from "./source-files/source-files";
 import { TypeKinds, TypeRelations } from "./trivia";
 import { LargestDisplay, LargestTypes, MostUsedTypes } from "./type-rankings";
 import { useCategory } from "./use-category";
@@ -27,6 +28,8 @@ const Category = () => {
       return <HotSpots />;
     case "bundle_duplicatePackages":
       return <DuplicatePackages />;
+    case "trivia_sourceFiles":
+      return <SourceFiles />;
     case "trivia_typeKinds":
       return <TypeKinds />;
     case "trivia_relations":

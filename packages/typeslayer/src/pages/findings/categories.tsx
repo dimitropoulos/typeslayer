@@ -1,6 +1,7 @@
 import Diversity2 from "@mui/icons-material/Diversity2";
 import Expand from "@mui/icons-material/Expand";
 import Flag from "@mui/icons-material/Flag";
+import FolderCopy from "@mui/icons-material/FolderCopy";
 import { analyzeTraceInfo } from "../../types/analyze-trace";
 import { limitDescriptions } from "@typeslayer/docs";
 import { depthLimitInfo, typeRelationInfo } from "@typeslayer/validate";
@@ -204,6 +205,11 @@ export const categories = {
   //
   // TRIVIA
   //
+  trivia_sourceFiles: {
+    title: "Source Files",
+    icon: FolderCopy,
+    route: `trivia-source-files`,
+  },
   trivia_typeKinds: {
     title: "Type Kinds",
     icon: Flag,

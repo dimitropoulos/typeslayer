@@ -8,6 +8,7 @@ pub mod mcp;
 pub mod preview;
 pub mod query;
 pub mod settings;
+pub mod source_files;
 pub mod tasks;
 pub mod treemap;
 pub mod trivia;

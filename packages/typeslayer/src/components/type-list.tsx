@@ -88,7 +88,7 @@ const Row = ({
       {label && (
         <Box
           sx={{
-            width: 190,
+            width: "var(--label-width)",
             flexShrink: 0,
             color: "text.secondary",
             fontSize: "0.9rem",
@@ -184,10 +184,12 @@ export const TypeList = memo(
   ({
     entries,
     maxHeight,
+    labelWidth = 190,
   }: {
     entries: TypeListEntry[];
     /** It scrolls on its own if it's longer than this */
     maxHeight?: number;
+    labelWidth?: number;
   }) => (
     <Box
       component="ul"
@@ -195,6 +197,7 @@ export const TypeList = memo(
         m: 0,
         p: 0,
         listStyle: "none",
+        "--label-width": `${labelWidth}px`,
         borderTop: 1,
         borderColor: "divider",
         ...(maxHeight !== undefined && { maxHeight, overflowY: "auto" }),

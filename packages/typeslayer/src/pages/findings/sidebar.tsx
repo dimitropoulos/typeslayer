@@ -9,6 +9,7 @@ import {
 import { compactNumber } from "../../components/utils";
 import {
   useAnalyzeTrace,
+  useCompilationFiles,
   useLargestDisplayValues,
   useLinkKindDataByKind,
   useTypeGraphLimitedNodeAndLinkStats,
@@ -76,6 +77,7 @@ const groups: { title: string; categoryIds: CategoryId[] }[] = [
   {
     title: "trivia",
     categoryIds: [
+      "trivia_sourceFiles",
       "trivia_largestDisplay",
       "trivia_typeKinds",
       "trivia_relations",
@@ -88,6 +90,7 @@ const useValue = () => {
   const { data: typeGraph } = useTypeGraphLimitedNodeAndLinkStats();
   const { data: analyzeTrace } = useAnalyzeTrace();
   const { data: typeKinds } = useTypeKinds();
+  const { data: sourceFiles } = useCompilationFiles();
   const { data: relations } = useLinkKindDataByKind();
   const { data: largestDisplay } = useLargestDisplayValues();
 
@@ -108,6 +111,8 @@ const useValue = () => {
         return analyzeTrace?.hotSpots.length;
       case "bundle_duplicatePackages":
         return analyzeTrace?.duplicatePackages.length;
+      case "trivia_sourceFiles":
+        return sourceFiles?.length;
       case "trivia_typeKinds":
         return typeKinds?.length;
       case "trivia_relations":

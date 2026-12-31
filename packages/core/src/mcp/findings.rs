@@ -6,6 +6,7 @@ use super::{
     report::{Paths, count, describe_with_place, duration, percent, size},
     slices::{self, Slice},
 };
+use crate::source_file_stats::{SourceFileStats, source_file_stats};
 use crate::source_files::{Place, SourceFiles};
 use crate::{
     analyze_trace::{AnalyzeTraceOptions, DepthLimitKind, HotSpot, find_hot_spots},
@@ -36,6 +37,7 @@ enum RankedBy {
     HotSpots,
     Limit(DepthLimitKind),
     DuplicatePackages,
+    SourceFiles,
     TypeKinds,
     Relations,
     LargestText,
@@ -338,6 +340,13 @@ static CATEGORIES: &[(&str, &[Category])] = &[
         TRIVIA,
         &[
             category(
+                "trivia_sourceFiles",
+                "Source Files",
+                "types",
+                "Where the files that were compiled are from, and how many types are declared in them. Everything that's imported counts, also if only a small part of it is used.",
+                RankedBy::SourceFiles,
+            ),
+            category(
                 "trivia_typeKinds",
                 "Type Kinds",
                 "types",
@@ -513,12 +522,55 @@ pub fn findings(
     }
 }
 
+/// The packages by how many types they declare
+fn origins_of(files: &[SourceFileStats]) -> Vec<(usize, String)> {
+    #[derive(Default)]
+    struct Origin {
+        files: u64,
+        types: usize,
+        check_time: f64,
+    }
+    let mut origins: IndexMap<String, Origin> = IndexMap::new();
+    for file in files {
+        let name = match &file.package {
+            _ if file.is_standard_library => "TypeScript's own lib".to_string(),
+            Some(package) => format!("`{package}`"),
+            None => "the project's own code".to_string(),
+        };
+        let origin = origins.entry(name).or_default();
+        origin.files += 1;
+        origin.types += file.types;
+        origin.check_time += file.check_time.unwrap_or_default();
+    }
+    let mut origins: Vec<_> = origins
+        .into_iter()
+        .map(|(name, origin)| {
+            let mut text = format!(
+                "{name}, {} {}",
+                count(origin.files),
+                if origin.files == 1 { "file" } else { "files" }
+            );
+            if origin.check_time > 0.0 {
+                let _ = write!(
+                    text,
+                    ", {} to check them",
+                    duration(origin.check_time / 1000.0)
+                );
+            }
+            (origin.types, text)
+        })
+        .collect();
+    origins.sort_by_key(|(types, _)| std::cmp::Reverse(*types));
+    origins
+}
+
 impl Findings {
     pub fn new(run: &Run) -> Result<Self, String> {
         let types = &run.types;
         let trace = slices::read_trace(run)?;
         let mut limits = find_limits(&slices::build(&trace)?);
         let hot_spots = find_hot_spots(&trace, &AnalyzeTraceOptions::default())?;
+        let source_files = source_file_stats(&trace, types)?.files;
         drop(trace);
 
         let mut uses: HashMap<LinkKind, HashMap<usize, usize>> = HashMap::new();
@@ -603,6 +655,7 @@ impl Findings {
                     packages.sort_by_key(|(copies, _)| std::cmp::Reverse(*copies));
                     texts(packages)
                 }
+                RankedBy::SourceFiles => texts(origins_of(&source_files)),
                 RankedBy::TypeKinds => {
                     let mut kinds: IndexMap<&[Flag], usize> = IndexMap::new();
                     for t in types.iter().skip(1) {
@@ -940,6 +993,39 @@ pub mod tests {
             .collect();
         assert_eq!(here, in_app);
         assert!(here.len() > 30);
+    }
+
+    #[test]
+    fn groups_files_by_where_they_are_from() {
+        let file = |package: Option<&str>, types, check_time| SourceFileStats {
+            package: package.map(str::to_string),
+            types,
+            check_time,
+            ..Default::default()
+        };
+        let lib = SourceFileStats {
+            is_standard_library: true,
+            types: 4,
+            ..file(Some("@typescript/typescript-linux-x64"), 4, None)
+        };
+        let origins = origins_of(&[
+            lib,
+            file(Some("zod"), 2, None),
+            file(None, 3, Some(1_500.0)),
+            file(None, 5, Some(2_500.0)),
+        ]);
+        let origins: Vec<_> = origins
+            .iter()
+            .map(|(types, text)| (*types, text.as_str()))
+            .collect();
+        assert_eq!(
+            origins,
+            [
+                (8, "the project's own code, 2 files, 4ms to check them"),
+                (4, "TypeScript's own lib, 1 file"),
+                (2, "`zod`, 1 file"),
+            ]
+        );
     }
 
     #[test]
