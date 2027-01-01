@@ -43,7 +43,7 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
         .plugin(tauri_plugin_upload::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
-            app.manage(ProcessController::new());
+            app.manage(ProcessController::that_kills_descendants());
             app.manage(app_data);
             launch::reached(launch::LaunchStage::Interface);
 

@@ -2,6 +2,7 @@ pub mod command;
 pub mod compiler;
 pub mod edit_config;
 pub mod init;
+pub mod old_config;
 pub mod settings;
 
 use crate::{
@@ -36,7 +37,7 @@ use crate::{
     },
 };
 use serde::{Deserialize, Serialize};
-use std::{cmp::Ordering, path::PathBuf};
+use std::{borrow::Cow, cmp::Ordering, path::PathBuf};
 use std::{fs::File, io::BufReader};
 use tokio::fs;
 use tracing::{debug, error, info, warn};
@@ -66,6 +67,8 @@ struct OutputsOf {
     root: PathBuf,
     tsconfig: Option<PathBuf>,
 }
+
+const FULL_NAMES: &str = "--noErrorTruncation";
 
 #[derive(Clone)]
 pub struct AppData {
@@ -200,6 +203,18 @@ impl AppData {
         {
             self.selected_tsconfig = Some(tsconfig);
         }
+    }
+
+    pub fn has_full_names(&self) -> bool {
+        self.settings.extra_tsc_flags.contains(FULL_NAMES)
+    }
+
+    /// Has the compiler shorten long types. In full they can take twice as much time and memory, or a lot more.
+    pub fn without_full_names(&self) -> Self {
+        let mut app = self.clone_without_outputs();
+        let flags = &mut app.settings.extra_tsc_flags;
+        *flags = flags.replace(FULL_NAMES, "");
+        app
     }
 
     /// With a large project, the outputs can be gigabytes
@@ -356,7 +371,8 @@ impl AppData {
 
     pub fn get_tsc_call(&self, user_flags: &str) -> TSCCommand {
         let mut args = self.node_command();
-        if self.project_compiler {
+        let is_old = self.project_compiler && !self.is_in_go();
+        if is_old {
             args.push(OLD_MEMORY);
         }
 
@@ -374,7 +390,7 @@ impl AppData {
         args.push("slay-gurrrl-slay");
 
         // Before the extra flags, because the last one wins and that leaves the user free to choose differently.
-        args.extend(if self.project_compiler {
+        args.extend(if is_old {
             OLD_DEFAULT_FLAGS
         } else {
             DEFAULT_FLAGS
@@ -434,14 +450,25 @@ impl AppData {
     ) -> Result<CommandOutput, String> {
         let cwd = &self.project_root;
         info!("[run_compiler] Working directory: {:?}", cwd);
+        // Only a trace has types that someone reads. The compiler also writes the message of an error that a comment ignores,
+        // and in full that can be gigabytes.
+        let mut app = if flags.contains("--generateTrace") {
+            Cow::Borrowed(self)
+        } else {
+            Cow::Owned(self.without_full_names())
+        };
         loop {
-            let tsc_command = self.get_tsc_call(&flags);
+            let tsc_command = app.get_tsc_call(&flags);
             info!("[run_compiler] Executing command: {}", tsc_command);
             let output = process_controller
                 .run_command(tsc_command.into_process(cwd))
                 .await?
                 .ok_or("Command canceled")?;
 
+            if let Some(translated) = app.with_translated_tsconfig(&output.stdout).await {
+                app = Cow::Owned(translated);
+                continue;
+            }
             let known = format!("{} {flags}", self.settings.extra_tsc_flags);
             let Some(missing) = missing_flag(&output.stdout, &known) else {
                 return Ok(output);

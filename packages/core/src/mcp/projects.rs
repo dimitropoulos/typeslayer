@@ -6,7 +6,6 @@ use super::{
 };
 use crate::{
     app_data::{AppData, command::PackageManager, compiler::uses_yarn_pnp},
-    process_controller::ProcessController,
     utils::{TSCONFIG_FILENAME, default_extra_tsc_flags},
 };
 use regex::Regex;
@@ -245,6 +244,18 @@ pub async fn measure(
             count(metrics.files),
         );
     }
+    let not_in_use: Vec<String> = measured
+        .iter()
+        .filter(|(_, result)| !result.is_in_use())
+        .map(|(project, _)| show(&project.tsconfig))
+        .collect();
+    if !not_in_use.is_empty() {
+        let _ = writeln!(
+            out,
+            "\nThese have more errors than files, so most likely nobody checks anything with them, or something has to be generated first: {}",
+            not_in_use.join(", ")
+        );
+    }
     write_repeated_work(&mut out, base, &measured, paths).await;
     for (title, tsconfigs) in [
         (
@@ -282,10 +293,10 @@ pub async fn measure(
     Ok(out)
 }
 
-/// Another project that checks (nearly) all the files of this one too. Both are indexes, and the first is this one.
+/// Another project that checks most of the files of this one too. Both are indexes, and the first is this one.
 fn repeated(projects: &[&HashSet<PathBuf>]) -> Vec<(usize, usize, usize)> {
-    /// An entry point of its own doesn't make it another project
-    const NEARLY_ALL: f64 = 0.9;
+    /// Something of its own, like the tests, doesn't make it another project
+    const MOST: f64 = 0.75;
     let mut found = Vec::new();
     for (index, sources) in projects.iter().enumerate() {
         let most = projects
@@ -299,7 +310,7 @@ fn repeated(projects: &[&HashSet<PathBuf>]) -> Vec<(usize, usize, usize)> {
             .max_by_key(|(shared, other)| (*shared, usize::MAX - other));
         if let Some((shared, other)) = most
             && shared > 0
-            && shared as f64 >= sources.len() as f64 * NEARLY_ALL
+            && shared as f64 >= sources.len() as f64 * MOST
         {
             found.push((index, other, shared));
         }
@@ -346,13 +357,13 @@ async fn write_repeated_work(
     let show = |path: &Path| paths.show(&path.to_string_lossy()).to_string();
     let slow: Vec<&(Project, Measured)> = measured
         .iter()
-        .filter(|(_, result)| result.metrics.total >= SLOW)
+        .filter(|(_, result)| result.metrics.total >= SLOW && result.is_in_use())
         .collect();
 
     let sources: Vec<&HashSet<PathBuf>> = slow.iter().map(|(_, result)| &result.sources).collect();
     let repeated = repeated(&sources);
     if !repeated.is_empty() {
-        *out += "\n## Checked twice\n\nThese projects have the same files as another one. If both run, for example in CI, then see if one of them is enough, or if the second one can do without most of the files.\n";
+        *out += "\n## Checked twice\n\nThese projects have most of their files in common with another one. If both run, for example in CI, then see if one of them is enough, or if the second one can do without those files. If `strict` is a difference, then try it for all of the files: often there are only a few errors, and then it's one check.\n";
     }
     for &(index, other, shared) in repeated.iter().take(MAX) {
         let ((project, result), (other, _)) = (slow[index], slow[other]);
@@ -382,12 +393,20 @@ async fn write_repeated_work(
                 }
                 keys => format!(" Different options: `{}`.", keys.join("`, `")),
             };
+            if only_writes_declarations(&own) {
+                *out += if shared == total {
+                    " This one writes declarations. With `\"noCheck\": true` in its tsconfig it only does that, and the other one still reports the errors."
+                } else {
+                    " This one writes declarations. With `\"noCheck\": true` in its tsconfig it only does that. Add the files that it has alone to the other one then, so that they're still checked."
+                };
+            }
         }
         *out += "\n";
     }
 
     let roots: Vec<(&Path, &HashSet<PathBuf>)> = measured
         .iter()
+        .filter(|(_, result)| result.is_in_use())
         .map(|(project, result)| (project.root.as_path(), &result.sources))
         .collect();
     let by_others = checked_by_others(&roots);
@@ -407,18 +426,27 @@ async fn write_repeated_work(
     }
 }
 
+/// Like for a package that others import, in TypeScript 5.6 and later
+fn only_writes_declarations(options: &Map<String, Value>) -> bool {
+    let is_on = |name| options.get(name) == Some(&Value::Bool(true));
+    (is_on("declaration") || is_on("composite")) && !is_on("noEmit") && !is_on("noCheck")
+}
+
 /// The compiler options that aren't the same, without those that are only about what's written
 fn different_keys(a: &Map<String, Value>, b: &Map<String, Value>) -> Vec<String> {
-    const OUTPUT: [&str; 11] = [
+    const OUTPUT: [&str; 14] = [
         "declaration",
+        "declarationDir",
         "declarationMap",
         "emitDeclarationOnly",
         "incremental",
         "inlineSources",
+        "noCheck",
         "noEmit",
         "outDir",
         "plugins",
         "removeComments",
+        "rootDir",
         "sourceMap",
         "tsBuildInfoFile",
     ];
@@ -549,17 +577,9 @@ impl Project {
         PackageManager::NPM
     }
 
-    /// What the compiler makes of the tsconfig and everything that it extends
     async fn config<Config: DeserializeOwned>(&self, base: &AppData) -> Option<Config> {
-        let mut app = self.app_data(base, PathBuf::new()).await;
-        app.settings.extra_tsc_flags = String::new();
-        let command = app.get_tsc_call("--showConfig").into_process(&self.root);
-        let controller = ProcessController::that_kills_descendants();
-        let output = controller.run_command(command).await.ok()??;
-        // a package manager can say things of its own first
-        let json = &output.stdout[output.stdout.find('{')?..];
-        let mut configs = serde_json::Deserializer::from_str(json).into_iter::<Config>();
-        configs.next()?.ok()
+        let app = self.app_data(base, PathBuf::new()).await;
+        app.show_config().await
     }
 
     async fn compiler_options(&self, base: &AppData) -> Option<Map<String, Value>> {
@@ -638,6 +658,20 @@ mod tests {
         );
         assert_eq!(repeated(&[&part, &all]), [(0, 1, 2)]);
         assert!(repeated(&[&all, &files(&[])]).is_empty());
+    }
+
+    #[test]
+    fn knows_what_only_writes_declarations() {
+        let options = |json: Value| json.as_object().unwrap().clone();
+        let writes = serde_json::json!({ "declaration": true, "noEmit": false });
+        assert!(only_writes_declarations(&options(writes)));
+        for other in [
+            serde_json::json!({}),
+            serde_json::json!({ "declaration": true, "noEmit": true }),
+            serde_json::json!({ "composite": true, "noCheck": true }),
+        ] {
+            assert!(!only_writes_declarations(&options(other)));
+        }
     }
 
     #[test]

@@ -2,9 +2,10 @@
 
 use super::{
     bench::Run,
-    report::{Paths, count, duration, is_standard_library, package_of, percent, without_dots},
+    report::{Paths, count, duration, is_standard_library, package_of, percent},
 };
 use crate::{
+    app_data::old_config::without_dots,
     file_reasons::{FileGraph, ReasonKind, Step, place_of},
     source_files::SourceFiles,
 };

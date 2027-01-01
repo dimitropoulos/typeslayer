@@ -301,8 +301,11 @@ export function useExtraTscFlags() {
       });
     },
     // not what was sent, because it can repair them
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["extra_tsc_flags"] }),
+    onSuccess: async () => {
+      // it also says what the flags leave out
+      void queryClient.invalidateQueries({ queryKey: ["compiler_note"] });
+      await queryClient.invalidateQueries({ queryKey: ["extra_tsc_flags"] });
+    },
   });
 
   return {

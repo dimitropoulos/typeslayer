@@ -10,9 +10,9 @@ use crate::{
         event_generate_trace_fail::{EventGenerateTraceFail, EventGenerateTraceFailArgs},
         event_generate_trace_success::{EventGenerateTraceSuccess, EventGenerateTraceSuccessArgs},
     },
-    app_data::AppData,
+    app_data::{AppData, init::generate_session_id},
     file_reasons::{FileGraph, read_file_reasons},
-    generate::{run_generate_trace, validate_types_and_trace_async},
+    generate::{run_generate_trace_in_time, validate_types_and_trace_async},
     load_bearing::TypeUsers,
     process_controller::{CommandOutput, ProcessController},
     validate::{
@@ -44,6 +44,10 @@ pub struct Metrics {
 }
 
 impl Metrics {
+    fn total_duration(&self) -> Duration {
+        Duration::from_secs_f64(self.total.max(0.0))
+    }
+
     /// `None` if the compiler didn't get to checking anything
     pub fn parse(stdout: &str) -> Option<Self> {
         let value = |name: &str| {
@@ -230,15 +234,19 @@ impl Benchmark<'_> {
 
         (self.on_stage)(&describe_trace(&metrics));
         if metrics.types >= MANY_TYPES {
-            leave_out_full_names(&mut app);
+            app = app.without_full_names();
         }
-        let traced = trace(&app, &controller).await?;
-        if let Some(compiler) = app.compiler_note() {
-            note = Some(match note {
-                Some(note) => format!("{compiler}\n\n{note}"),
-                None => compiler,
-            });
-        }
+        let traced = trace(&app, &controller, Some(metrics.total_duration())).await?;
+        let notes: Vec<String> = [
+            app.compiler_note(),
+            app.translation_note(),
+            app.incremental_note().await,
+            note,
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let note = (!notes.is_empty()).then(|| notes.join("\n\n"));
 
         let started = Instant::now();
         let ((types, types_size), (trace, trace_size)) =
@@ -354,21 +362,19 @@ async fn run(app: &AppData, controller: &ProcessController) -> Result<(String, M
     Ok((output.stdout, metrics))
 }
 
-/// In full they can take twice as much time and memory
-pub fn leave_out_full_names(app: &mut AppData) {
-    let flags = &mut app.settings.extra_tsc_flags;
-    *flags = flags.replace("--noErrorTruncation", "");
-}
-
 struct Traced {
     metrics: Metrics,
     errors: Vec<String>,
     duration: Duration,
 }
 
-async fn trace(app: &AppData, controller: &ProcessController) -> Result<Traced, String> {
+async fn trace(
+    app: &AppData,
+    controller: &ProcessController,
+    checking: Option<Duration>,
+) -> Result<Traced, String> {
     let started = Instant::now();
-    let (output, normalized) = run_generate_trace(app, controller)
+    let (output, normalized) = run_generate_trace_in_time(app, controller, checking)
         .await
         .map_err(|e| explain_failure("", &e, None, &app.project_root))?;
     let CommandOutput {
@@ -471,6 +477,8 @@ pub struct FirstLook {
     pub instead: Option<Project>,
     /// It makes so many types that writing them in full takes longer than everything else
     pub has_many_types: bool,
+    /// How long that took
+    pub checking: Option<Duration>,
 }
 
 /// Only checks it, which doesn't take long compared with a trace. It's fine if that fails: then the trace fails too, and that
@@ -487,6 +495,7 @@ pub async fn look_first(
     let mut first = FirstLook {
         instead: None,
         has_many_types: metrics.types >= MANY_TYPES,
+        checking: Some(metrics.total_duration()),
     };
     if metrics.files == 0
         && errors.is_empty()
@@ -509,20 +518,26 @@ pub async fn trace_once(
     project: &Project,
     outputs_dir: PathBuf,
 ) -> Result<(Metrics, Vec<String>), String> {
-    let mut app = project.app_data(base, outputs_dir).await;
     // nobody reads the types that this writes
-    leave_out_full_names(&mut app);
+    let app = project
+        .app_data(base, outputs_dir)
+        .await
+        .without_full_names();
     let controller = ProcessController::that_kills_descendants();
-    let traced = trace(&app, &controller).await?;
+    let traced = trace(&app, &controller, None).await?;
     Ok((traced.metrics, traced.errors))
 }
 
 /// How long only checking takes, to compare projects with each other
 pub async fn measure(base: &AppData, project: &Project) -> Result<Measured, String> {
-    let mut app = project.app_data(base, std::env::temp_dir()).await;
+    // it can have to write something for the compiler
+    let outputs_dir = std::env::temp_dir().join(format!("typeslayer-{}", generate_session_id()));
+    let mut app = project.app_data(base, outputs_dir.clone()).await;
     app.settings.extra_tsc_flags += " --listFiles";
     let controller = ProcessController::that_kills_descendants();
-    let (stdout, metrics) = run(&app, &controller).await?;
+    let result = run(&app, &controller).await;
+    let _ = tokio::fs::remove_dir_all(&outputs_dir).await;
+    let (stdout, metrics) = result?;
     Ok(Measured {
         metrics,
         errors: parse_errors(&stdout).len(),
@@ -536,6 +551,14 @@ pub struct Measured {
     pub errors: usize,
     /// The files that were checked. So without declarations, because those are only read.
     pub sources: HashSet<PathBuf>,
+}
+
+impl Measured {
+    /// At the root of a monorepo there's often a tsconfig that's only for editors or tools. With more errors than files, nobody
+    /// checks anything with it.
+    pub fn is_in_use(&self) -> bool {
+        self.errors <= self.sources.len()
+    }
 }
 
 /// From `--listFiles`

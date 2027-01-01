@@ -13,11 +13,10 @@ use crate::{
     },
     app_data::AppData,
     commands::tasks::{TaskId, start_task},
-    generate::{run_generate_cpu_profile, run_generate_trace, validate_types_and_trace_async},
-    mcp::{
-        bench::{leave_out_full_names, look_first},
-        projects::Project,
+    generate::{
+        run_generate_cpu_profile, run_generate_trace_in_time, validate_types_and_trace_async,
     },
+    mcp::{bench::look_first, projects::Project},
     process_controller::{CommandOutput, ProcessController},
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     validate::{types_json::TypesJsonSchema, utils::CPU_PROFILE_FILENAME},
@@ -55,9 +54,10 @@ pub async fn generate_trace(
     info!("[generate_trace] will write outputs under {}", outputs_dir);
     let mut tracing = app_data.clone_without_outputs();
     if first.has_many_types {
-        leave_out_full_names(&mut tracing);
+        tracing = tracing.without_full_names();
     }
-    let (command_output, normalized) = run_generate_trace(&tracing, &process_controller).await?;
+    let (command_output, normalized) =
+        run_generate_trace_in_time(&tracing, &process_controller, first.checking).await?;
     let CommandOutput {
         status,
         stdout,

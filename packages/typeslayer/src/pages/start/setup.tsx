@@ -22,7 +22,7 @@ import {
   metal,
   Molten,
 } from "@typeslayer/common";
-import { lowercaseSentences, prerequisites } from "@typeslayer/docs";
+import { lowercaseSentences, prerequisites, WithCode } from "@typeslayer/docs";
 import { type ReactNode, useEffect, useState } from "react";
 import { PACKAGE_JSON } from "../../components/constants";
 import { CustomizeFlagsDialog } from "../../components/customize-flags-dialog";
@@ -377,7 +377,7 @@ export const SetupPage = () => {
         {compilerNote && (
           <SetupRow label="compiler">
             <Typography sx={{ maxWidth: 720 }}>
-              {lowercaseSentences(compilerNote)}
+              <WithCode>{lowercaseSentences(compilerNote)}</WithCode>
             </Typography>
           </SetupRow>
         )}

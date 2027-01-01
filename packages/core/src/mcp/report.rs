@@ -10,6 +10,7 @@ use super::{
 use crate::source_files::{Place, SourceFiles};
 use crate::{
     analyze_trace::DepthLimitKind,
+    app_data::old_config::without_dots,
     load_bearing::Branch,
     validate::{trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME},
 };
@@ -18,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::Write,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
 };
 
@@ -100,20 +101,6 @@ impl Paths {
             line => format!("{}:{line}", self.show(&place.path)),
         }
     }
-}
-
-/// `/repo/app/../shared/a.ts` is `/repo/shared/a.ts`, which is how the compiler writes it
-pub fn without_dots(path: &Path) -> PathBuf {
-    let mut result = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::ParentDir => {
-                result.pop();
-            }
-            other => result.push(other),
-        }
-    }
-    result
 }
 
 /// With pnpm the real path of a package has its version, and everything that it was installed with. That can be longer than all

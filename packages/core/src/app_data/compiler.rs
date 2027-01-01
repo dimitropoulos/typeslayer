@@ -5,6 +5,8 @@ use crate::app_data::{
 use regex::Regex;
 use serde::Deserialize;
 use std::{
+    borrow::Cow,
+    collections::HashMap,
     fmt::Display,
     path::{Path, PathBuf},
     process::Stdio,
@@ -19,6 +21,8 @@ const PACKAGE: &str = "typescript";
 /// have 6 as `typescript`, and to install the new one with this name:
 /// https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/
 const PACKAGE_NEXT_TO_6: &str = "@typescript/native";
+/// What's really installed as `typescript` then. It only has the API, and a `tsc6`.
+const ONLY_6: &str = "@typescript/typescript6";
 
 /// Where TypeSlayer's own compiler is, for projects that have an older one. The npm packages depend on `typescript`, and they say
 /// with this where it ended up.
@@ -38,10 +42,10 @@ pub fn own_compiler_version() -> Option<String> {
 }
 
 /// Which compiler to use for a project
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Compiler {
     /// one that's installed in the project
-    Package(&'static str),
+    Package(Cow<'static, str>),
     /// the one that comes with TypeSlayer
     Own,
 }
@@ -120,43 +124,105 @@ struct PackageVersion {
     version: String,
 }
 
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct PackageJson {
+    name: String,
+    dependencies: HashMap<String, String>,
+    dev_dependencies: HashMap<String, String>,
+}
+
+fn read_package_json(path: &Path) -> Option<PackageJson> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
 /// Find the version of TypeScript the way that Node.js would, looking for it in the `node_modules` of every parent directory
 fn find_installed_version(project_root: &Path, package: &str) -> Option<TypeScriptVersion> {
-    // Node.js doesn't look at the symlinks that it took to get there
-    let project_root = std::fs::canonicalize(project_root).ok()?;
-    let package_json = project_root
-        .ancestors()
-        .map(|dir| dir.join("node_modules").join(package).join("package.json"))
-        .find_map(|path| std::fs::read(path).ok())?;
+    let package_json = std::fs::read(find_installed(project_root, package)?).ok()?;
     let PackageVersion { version } = serde_json::from_slice(&package_json).ok()?;
     TypeScriptVersion::parse(&version)
 }
 
+/// Its `package.json`
+fn find_installed(project_root: &Path, package: &str) -> Option<PathBuf> {
+    // Node.js doesn't look at the symlinks that it took to get there
+    let project_root = std::fs::canonicalize(project_root).ok()?;
+    project_root
+        .ancestors()
+        .map(|dir| dir.join("node_modules").join(package).join("package.json"))
+        .find(|path| path.is_file())
+}
+
+/// The names that the new compiler can have next to 6: the recommended one, and what a project itself has as an alias, like
+/// `"typescript-7": "npm:typescript@7.0.2"`
+fn packages_next_to_6(project_root: &Path) -> Vec<Cow<'static, str>> {
+    let project_root = std::fs::canonicalize(project_root).unwrap_or(project_root.to_path_buf());
+    let mut aliases: Vec<String> = project_root
+        .ancestors()
+        .filter_map(|dir| read_package_json(&dir.join("package.json")))
+        .flat_map(|package| {
+            package
+                .dependencies
+                .into_iter()
+                .chain(package.dev_dependencies)
+        })
+        .filter(|(name, version)| version.starts_with("npm:typescript@") && name != PACKAGE)
+        .map(|(name, _)| name)
+        // it ends up in the command for a shell
+        .filter(|name| {
+            name.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "@/._-".contains(c))
+        })
+        .collect();
+    aliases.sort();
+    [Cow::Borrowed(PACKAGE_NEXT_TO_6)]
+        .into_iter()
+        .chain(aliases.into_iter().map(Cow::Owned))
+        .collect()
+}
+
+/// The one with the `tsc` that the scripts of the project use, no matter how old that is
+fn own_package(project_root: &Path) -> Cow<'static, str> {
+    let is_only_6 = find_installed(project_root, PACKAGE)
+        .and_then(|path| read_package_json(&path))
+        .is_some_and(|package| package.name == ONLY_6);
+    packages_next_to_6(project_root)
+        .into_iter()
+        .filter(|_| is_only_6)
+        .find(|package| {
+            find_installed_version(project_root, package).is_some_and(|version| version.major >= 7)
+        })
+        .unwrap_or(Cow::Borrowed(PACKAGE))
+}
+
 /// Which package of the project has the compiler that TypeSlayer can use
-fn compiler_package(project_root: &Path) -> &'static str {
-    let is_new_enough = |package| {
+fn compiler_package(project_root: &Path) -> Cow<'static, str> {
+    let is_new_enough = |package: &str| {
         find_installed_version(project_root, package).is_some_and(|version| version.check().is_ok())
     };
-    let is_next_to_6 = if uses_yarn_pnp(project_root) {
+    let next_to_6 = if uses_yarn_pnp(project_root) {
         // there's no node_modules to look in
-        project_root.ancestors().any(|dir| {
-            std::fs::read_to_string(dir.join("package.json"))
-                .is_ok_and(|json| json.contains(&format!("\"{PACKAGE_NEXT_TO_6}\"")))
-        })
+        project_root
+            .ancestors()
+            .any(|dir| {
+                std::fs::read_to_string(dir.join("package.json"))
+                    .is_ok_and(|json| json.contains(&format!("\"{PACKAGE_NEXT_TO_6}\"")))
+            })
+            .then_some(Cow::Borrowed(PACKAGE_NEXT_TO_6))
+    } else if is_new_enough(PACKAGE) {
+        None
     } else {
-        !is_new_enough(PACKAGE) && is_new_enough(PACKAGE_NEXT_TO_6)
+        packages_next_to_6(project_root)
+            .into_iter()
+            .find(|package| is_new_enough(package))
     };
-    if is_next_to_6 {
-        PACKAGE_NEXT_TO_6
-    } else {
-        PACKAGE
-    }
+    next_to_6.unwrap_or(Cow::Borrowed(PACKAGE))
 }
 
 /// `own` is the compiler that comes with TypeSlayer
 pub fn find_compiler(project_root: &Path, own: Option<&Path>) -> Compiler {
     let package = compiler_package(project_root);
-    let is_usable = match find_installed_version(project_root, package) {
+    let is_usable = match find_installed_version(project_root, &package) {
         Some(version) => version.check().is_ok(),
         // Some projects only have another compiler. If nothing is installed at all, then the compiler couldn't find any of the
         // dependencies either, so it's better to say that.
@@ -188,7 +254,7 @@ pub fn uses_yarn_pnp(project_root: &Path) -> bool {
 impl AppData {
     pub fn compiler(&self) -> Compiler {
         match self.project_compiler {
-            true => Compiler::Package(PACKAGE),
+            true => Compiler::Package(own_package(&self.project_root)),
             false => find_compiler(&self.project_root, own_compiler().as_deref()),
         }
     }
@@ -204,8 +270,13 @@ impl AppData {
                 "This project doesn't have the `typescript` package, so this uses the {own} that comes with TypeSlayer, and nothing in the project changes. It can report other errors than the compiler that the project has."
             ));
         };
+        if self.is_in_go() {
+            return Some(format!(
+                "This project has TypeScript {version}, and the trace of that doesn't say enough. So this uses the {own} that comes with TypeSlayer, and nothing in the project changes."
+            ));
+        }
         Some(format!(
-            "This project has TypeScript {version}, and the trace of that doesn't say enough. So this uses the {own} that comes with TypeSlayer, and nothing in the project changes. That one is a lot faster, but what makes the types slow is mostly the same in both. It can report other errors, so check those with the project's own version."
+            "This project has TypeScript {version}, and the trace of that doesn't say enough. So this uses the {own} that comes with TypeSlayer, and nothing in the project changes. What makes the types slow is mostly the same in both. But 7 is often 5 to 9 times as fast, so upgrading can be the largest improvement that this project can get. It can report other errors, so check those with the project's own version."
         ))
     }
 
@@ -221,9 +292,9 @@ impl AppData {
             && uses_yarn_pnp(&self.project_root)
         {
             // there's no node_modules to look in, only Yarn knows
-            self.ask_for_version(package).await
+            self.ask_for_version(&package).await
         } else {
-            find_installed_version(&self.project_root, package)
+            find_installed_version(&self.project_root, &package)
         };
         debug!("[check_typescript_version] found {version:?} of {package}");
 
@@ -234,12 +305,26 @@ impl AppData {
     /// The one that the project has, like `7.1`. `None` if it isn't in a `node_modules`
     pub fn typescript_version(&self) -> Option<String> {
         let package = compiler_package(&self.project_root);
-        find_installed_version(&self.project_root, package).map(|version| version.to_string())
+        find_installed_version(&self.project_root, &package).map(|version| version.to_string())
     }
 
     /// The one that its own scripts use, no matter which one TypeSlayer uses
     pub fn typescript_version_of_project(&self) -> Option<String> {
-        find_installed_version(&self.project_root, PACKAGE).map(|version| version.to_string())
+        self.own_version().map(|version| version.to_string())
+    }
+
+    fn own_version(&self) -> Option<TypeScriptVersion> {
+        find_installed_version(&self.project_root, &own_package(&self.project_root))
+    }
+
+    /// If that's not known, then it's most likely not an old one
+    pub(super) fn is_for_before_6(&self) -> bool {
+        self.own_version().is_some_and(|version| version.major < 6)
+    }
+
+    /// If the version that the project itself uses isn't one that's written in JavaScript
+    pub(super) fn is_in_go(&self) -> bool {
+        self.own_version().is_some_and(|version| version.major >= 7)
     }
 
     async fn ask_for_version(&self, package: &str) -> Option<TypeScriptVersion> {
@@ -359,25 +444,73 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_compiler_under_another_name() {
+        let dir = TempDir::new();
+        install(dir.path(), PACKAGE, "6.0.2");
+        install(dir.path(), "typescript-7", "7.0.2");
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{ "devDependencies": { "typescript-7": "npm:typescript@7.0.2", "typescript": "npm:@typescript/typescript6@6.0.2" } }"#,
+        )
+        .unwrap();
+        // it only is the one of the project if the other one has no `tsc`
+        assert_eq!(own_package(dir.path()), PACKAGE);
+        let only_6 = format!(r#"{{ "name": "{ONLY_6}", "version": "6.0.2" }}"#);
+        let package_json = find_installed(dir.path(), PACKAGE).unwrap();
+        std::fs::write(package_json, only_6).unwrap();
+        assert_eq!(own_package(dir.path()), "typescript-7");
+
+        assert_eq!(compiler_package(dir.path()), PACKAGE);
+        install(dir.path(), "typescript-7", "7.1.2");
+        assert_eq!(compiler_package(dir.path()), "typescript-7");
+    }
+
+    #[test]
+    fn leaves_out_names_that_a_shell_would_run() {
+        let dir = TempDir::new();
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{ "dependencies": { "a$(touch b)": "npm:typescript@7.1.2", "a'b": "npm:typescript@7.1.2", "@a/ts-7": "npm:typescript@7.1.2" } }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            packages_next_to_6(dir.path()),
+            [PACKAGE_NEXT_TO_6, "@a/ts-7"]
+        );
+    }
+
+    #[test]
     fn brings_its_own_compiler_for_older_projects() {
         let dir = TempDir::new();
         let own = Some(Path::new("/own/typescript"));
         // nobody has installed anything yet, and that's what it has to say
-        assert_eq!(find_compiler(dir.path(), own), Compiler::Package(PACKAGE));
+        assert_eq!(
+            find_compiler(dir.path(), own),
+            Compiler::Package(PACKAGE.into())
+        );
         // it has dependencies, but another compiler
         install(dir.path(), "another-compiler", "1.0.0");
         assert_eq!(find_compiler(dir.path(), own), Compiler::Own);
-        assert_eq!(find_compiler(dir.path(), None), Compiler::Package(PACKAGE));
+        assert_eq!(
+            find_compiler(dir.path(), None),
+            Compiler::Package(PACKAGE.into())
+        );
         install(dir.path(), PACKAGE, "5.9.3");
         assert_eq!(find_compiler(dir.path(), own), Compiler::Own);
-        assert_eq!(find_compiler(dir.path(), None), Compiler::Package(PACKAGE));
+        assert_eq!(
+            find_compiler(dir.path(), None),
+            Compiler::Package(PACKAGE.into())
+        );
         install(dir.path(), PACKAGE_NEXT_TO_6, "7.1.2");
         assert_eq!(
             find_compiler(dir.path(), own),
-            Compiler::Package(PACKAGE_NEXT_TO_6)
+            Compiler::Package(PACKAGE_NEXT_TO_6.into())
         );
         install(dir.path(), PACKAGE, "7.1.2");
-        assert_eq!(find_compiler(dir.path(), own), Compiler::Package(PACKAGE));
+        assert_eq!(
+            find_compiler(dir.path(), own),
+            Compiler::Package(PACKAGE.into())
+        );
     }
 
     #[test]
@@ -453,7 +586,7 @@ mod tests {
 
     #[test]
     fn the_launch_script_is_safe_between_double_quotes() {
-        for compiler in [Compiler::Package(PACKAGE), Compiler::Own] {
+        for compiler in [Compiler::Package(PACKAGE.into()), Compiler::Own] {
             let script = launch_script(compiler);
             assert!(!script.contains(['"', '$', '`', '\\', '!', '%', '&', '|', '<', '>', '^']));
             // the frontend starts a new line for every flag
