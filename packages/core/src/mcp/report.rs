@@ -1,7 +1,7 @@
 //! Puts a benchmark into words, for an agent. Everything has a location, and says what it means and what to do about it.
 
 use super::{
-    bench::{Metrics, Run},
+    bench::{Metrics, OwnVersion, Run},
     files,
     insights::{Declaration, HotCode, Magnet, Origin, describe, place_of},
     setup,
@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::Write,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::{Mutex, OnceLock},
 };
 
@@ -38,6 +38,8 @@ pub struct Summary {
     pub metrics: Metrics,
     pub errors: Vec<String>,
     pub files: HashMap<String, f64>,
+    #[serde(default)]
+    pub own_version: Option<OwnVersion>,
 }
 
 impl From<&Run> for Summary {
@@ -46,6 +48,7 @@ impl From<&Run> for Summary {
             number: run.number,
             metrics: run.metrics.clone(),
             errors: run.errors.clone(),
+            own_version: run.own_version.clone(),
             files: run
                 .insights
                 .files
@@ -65,8 +68,30 @@ impl Paths {
         let path = shorter.as_deref().unwrap_or(path);
         match Path::new(path).strip_prefix(&self.0) {
             Ok(relative) => relative.to_string_lossy().replace('\\', "/"),
-            Err(_) => path.to_string(),
+            Err(_) => self.show_outside(path).unwrap_or(path.to_string()),
         }
+    }
+
+    /// The other packages of a monorepo are next to this one. Their full paths are mostly the same text, over and over.
+    fn show_outside(&self, path: &str) -> Option<String> {
+        const MAX_UP: usize = 3;
+        let (up, relative) = self
+            .0
+            .ancestors()
+            .enumerate()
+            // what's outside of the repository has nothing to do with it
+            .take_while(|(up, _)| *up == 0 || !self.is_repository(up - 1))
+            .skip(1)
+            .take(MAX_UP)
+            .find_map(|(up, dir)| Some((up, Path::new(path).strip_prefix(dir).ok()?)))?;
+        let relative = relative.to_string_lossy().replace('\\', "/");
+        let shorter = format!("{}{relative}", "../".repeat(up));
+        (shorter.len() < path.len()).then_some(shorter)
+    }
+
+    fn is_repository(&self, up: usize) -> bool {
+        let directory = self.0.ancestors().nth(up);
+        directory.is_some_and(|directory| directory.join(".git").exists())
     }
 
     pub fn place(&self, place: &Place) -> String {
@@ -75,6 +100,20 @@ impl Paths {
             line => format!("{}:{line}", self.show(&place.path)),
         }
     }
+}
+
+/// `/repo/app/../shared/a.ts` is `/repo/shared/a.ts`, which is how the compiler writes it
+pub fn without_dots(path: &Path) -> PathBuf {
+    let mut result = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::ParentDir => {
+                result.pop();
+            }
+            other => result.push(other),
+        }
+    }
+    result
 }
 
 /// With pnpm the real path of a package has its version, and everything that it was installed with. That can be longer than all
@@ -501,6 +540,23 @@ fn write_comparison(
         );
     }
 
+    // what the team itself is going to notice, until they upgrade
+    if let (Some(before), Some(now)) = (&baseline.own_version, &run.own_version) {
+        let (before, version, now) = (before.metrics.total, &now.version, now.metrics.total);
+        let middle = previous.map_or(String::new(), |p| {
+            let own = p.own_version.as_ref();
+            let total = own.map_or("-".to_string(), |own| seconds(own.metrics.total));
+            format!(" {total} |")
+        });
+        let _ = writeln!(
+            out,
+            "| total time with TypeScript {version} | {} |{middle} {} | {} |",
+            seconds(before),
+            seconds(now),
+            change(before, now)
+        );
+    }
+
     let work = |m: &Metrics| (m.types as f64, m.instantiations as f64);
     let ((types_before, inst_before), (types_now, inst_now)) = (work(before), work(now));
     let less_work = types_now < types_before * 0.98 || inst_now < inst_before * 0.98;
@@ -574,10 +630,15 @@ fn write_comparison(
     if !files.is_empty() {
         let _ = writeln!(out, "\nFiles that changed the most:");
         for (path, before, after) in files.iter().take(5) {
+            let name = Path::new(path).file_name();
             let _ = writeln!(
                 out,
                 "- {}: {} → {}",
-                paths.show(path),
+                match name {
+                    Some(name) if is_standard_library(path) =>
+                        format!("TypeScript's own `{}`", name.to_string_lossy()),
+                    _ => paths.show(path),
+                },
                 duration(*before),
                 duration(*after)
             );
@@ -961,7 +1022,7 @@ fn find_causes(run: &Run, paths: &Paths, sources: &mut SourceFiles) -> Vec<Cause
             "**Checking the declarations of `{package}` takes {} of the time.**",
             percent(*ms, total)
         );
-        let mut cause = "**Checking the declarations of dependencies takes a noticeable part of the time.** See if there's a newer version, or import something more specific.".to_string();
+        let mut cause = "**Checking the declarations of dependencies takes a noticeable part of the time.** That's about the declarations themselves, and not about how they're used. See if there's a newer version, or if what imports them can do without, or can import something more specific.".to_string();
         for (package, ms) in by_package.iter().take(5) {
             let _ = write!(
                 cause,
@@ -969,7 +1030,11 @@ fn find_causes(run: &Run, paths: &Paths, sources: &mut SourceFiles) -> Vec<Cause
                 percent(*ms, total),
                 duration(*ms)
             );
+            if let Some(way) = way_to_package(run, package, paths) {
+                let _ = write!(cause, ", because of {way}");
+            }
         }
+        cause += "\n   - The compiler option `skipLibCheck` leaves out exactly this part. What it costs: mistakes inside of `.d.ts` files aren't reported anymore, also in those of the project, and it doesn't help with types that are slow where they're used. So that's for the user to decide.";
         causes.push(Cause {
             weight,
             summary,
@@ -1045,6 +1110,33 @@ fn write_worth_knowing(out: &mut String, run: &Run, paths: &Paths, sources: &mut
     }
 }
 
+/// From the last file of the project to the package, like `src/a.ts:1 → sass → immutable`
+fn way_to_package(run: &Run, package: &str, paths: &Paths) -> Option<String> {
+    let graph = run.file_graph()?;
+    let slowest = run
+        .insights
+        .files
+        .iter()
+        .filter(|file| package_of(&file.path) == Some(package))
+        .max_by(|a, b| a.ms.total_cmp(&b.ms))?;
+    let way = graph.way_to(graph.find(&slowest.path)?, &mut SourceFiles::default());
+    let start = way
+        .iter()
+        .rposition(|step| package_of(&step.path).is_none())?;
+    let line = way.get(start + 1)?.line;
+    let mut steps = vec![match line {
+        Some(line) => format!("{}:{line}", paths.show(&way[start].path)),
+        None => paths.show(&way[start].path),
+    }];
+    for step in &way[start + 1..] {
+        let name = format!("`{}`", package_of(&step.path)?);
+        if steps.last() != Some(&name) {
+            steps.push(name);
+        }
+    }
+    Some(steps.join(" → "))
+}
+
 fn write_next_steps(out: &mut String, run: &Run, has_baseline: bool) {
     let _ = writeln!(
         out,
@@ -1114,9 +1206,8 @@ pub fn inspect(run: &Run, target: &str, paths: &Paths) -> Result<String, String>
             let file = candidates
                 .iter()
                 .find(|path| path.is_file())
-                .ok_or_else(|| format!("{} doesn't exist.", candidates[0].display()))?
-                .components()
-                .collect::<PathBuf>();
+                .ok_or_else(|| format!("{} doesn't exist.", candidates[0].display()))?;
+            let file = without_dots(file);
             match line {
                 Some(line) => inspect_line(run, &file, line, paths),
                 None => inspect_file(run, &file, paths),
@@ -1610,6 +1701,21 @@ fn write_branches(out: &mut String, run: &Run, branch: &Branch, depth: usize, pa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shows_short_paths() {
+        let paths = Paths(PathBuf::from("/home/me/repo/apps/server"));
+        for (path, shown) in [
+            ("/home/me/repo/apps/server/src/a.ts", "src/a.ts"),
+            ("/home/me/repo/apps/web/a.ts", "../web/a.ts"),
+            ("/home/me/repo/packages/x/a.ts", "../../packages/x/a.ts"),
+            ("/usr/lib/a.ts", "/usr/lib/a.ts"),
+        ] {
+            assert_eq!(paths.show(path), shown);
+            // what's shown can be given back
+            assert_eq!(without_dots(&paths.0.join(shown)), Path::new(path));
+        }
+    }
 
     #[test]
     fn understands_what_to_inspect() {

@@ -148,7 +148,7 @@
     "title": "See why files are there"
   },
   {
-    "description": "Lists the TypeScript projects (every tsconfig) in a directory. For monorepos: with `measure: true` it shows which of them are slow, to know which one to benchmark.",
+    "description": "Lists the TypeScript projects (every tsconfig) in a directory. For monorepos: with `measure: true` it shows which of them are slow, to know which one to benchmark, and which files are checked by more than one of them. That's work that's done twice.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {

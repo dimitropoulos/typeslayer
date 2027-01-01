@@ -44,6 +44,9 @@ pub fn for_command_line(text: &str) -> String {
             .map_or("", |m| m.as_str());
         format!("`guide {topic}`")
     });
+    // a table of `query` has a column with the name of a parameter
+    const COLUMN: &str = "compared), `type_id`";
+    let text = text.replace(COLUMN, "compared), `type\u{200b}_id`");
     let text = parameter.replace_all(&text, |captures: &Captures| {
         let name = captures[1].replace('_', "-");
         match captures.get(2).map(|value| value.as_str()) {
@@ -52,6 +55,7 @@ pub fn for_command_line(text: &str) -> String {
         }
     });
     let text = text
+        .replace('\u{200b}', "")
         .replace("`find_projects`", "`find-projects`")
         .replace("`open_in_app`", "`open`")
         .replace("`bug_report`", "`bug-report`");

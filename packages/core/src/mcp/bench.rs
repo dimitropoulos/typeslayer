@@ -22,7 +22,7 @@ use crate::{
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashSet},
     path::{Path, PathBuf},
     sync::OnceLock,
     time::{Duration, Instant, SystemTime},
@@ -334,6 +334,11 @@ async fn time(
     app: &AppData,
     controller: &ProcessController,
 ) -> Result<(Metrics, Vec<String>), String> {
+    let (stdout, metrics) = run(app, controller).await?;
+    Ok((metrics, parse_errors(&stdout)))
+}
+
+async fn run(app: &AppData, controller: &ProcessController) -> Result<(String, Metrics), String> {
     let output = app
         .call_typescript(controller, String::new())
         .await
@@ -346,7 +351,7 @@ async fn time(
             &app.project_root,
         )
     })?;
-    Ok((metrics, parse_errors(&output.stdout)))
+    Ok((output.stdout, metrics))
 }
 
 /// In full they can take twice as much time and memory
@@ -513,11 +518,46 @@ pub async fn trace_once(
 }
 
 /// How long only checking takes, to compare projects with each other
-pub async fn measure(base: &AppData, project: &Project) -> Result<(Metrics, usize), String> {
-    let app = project.app_data(base, std::env::temp_dir()).await;
+pub async fn measure(base: &AppData, project: &Project) -> Result<Measured, String> {
+    let mut app = project.app_data(base, std::env::temp_dir()).await;
+    app.settings.extra_tsc_flags += " --listFiles";
     let controller = ProcessController::that_kills_descendants();
-    let (metrics, errors) = time(&app, &controller).await?;
-    Ok((metrics, errors.len()))
+    let (stdout, metrics) = run(&app, &controller).await?;
+    Ok(Measured {
+        metrics,
+        errors: parse_errors(&stdout).len(),
+        sources: parse_sources(&stdout),
+    })
+}
+
+/// A project in comparison with others
+pub struct Measured {
+    pub metrics: Metrics,
+    pub errors: usize,
+    /// The files that were checked. So without declarations, because those are only read.
+    pub sources: HashSet<PathBuf>,
+}
+
+/// From `--listFiles`
+fn parse_sources(stdout: &str) -> HashSet<PathBuf> {
+    const SOURCES: [&str; 8] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
+    stdout
+        .lines()
+        .map(Path::new)
+        .filter(|path| {
+            path.is_absolute()
+                && path
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(|extension| SOURCES.contains(&extension))
+                // `a.d.ts`, and also `a.d.css.ts`
+                && !path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().contains(".d."))
+                && !path.components().any(|part| part.as_os_str() == "node_modules")
+        })
+        .map(Path::to_path_buf)
+        .collect()
 }
 
 const CONFIG_ADVICE: &str = "The compiler didn't accept the configuration, so it didn't check anything. Fix this in the tsconfig first.";
@@ -621,6 +661,16 @@ fn is_diagnostic(line: &str) -> bool {
 mod tests {
     use super::*;
     use crate::utils::tests::TempDir;
+
+    #[test]
+    #[cfg(unix)]
+    fn only_counts_files_that_were_checked() {
+        let output = "/r/a.ts\n/r/b.d.ts\n/r/c.d.css.ts\n/r/node_modules/x/index.ts\n/r/data.json\n/r/d.tsx\na.ts(1,14): error TS2322: Type\nFiles:  6\n";
+        assert_eq!(
+            parse_sources(output),
+            HashSet::from([PathBuf::from("/r/a.ts"), PathBuf::from("/r/d.tsx")])
+        );
+    }
 
     #[test]
     fn notices_changed_files() {

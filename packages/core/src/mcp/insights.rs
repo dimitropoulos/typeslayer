@@ -745,8 +745,7 @@ fn find_mentions(
         for (index, line) in text.lines().enumerate() {
             let trimmed = line.trim_start();
             if trimmed.starts_with("import ")
-                || trimmed.starts_with("//")
-                || trimmed.starts_with('*')
+                || ["//", "/*", "*"].iter().any(|c| trimmed.starts_with(c))
                 || !mention.is_match(line)
             {
                 continue;

@@ -1,7 +1,7 @@
 //! Finds out which `tsconfig.json` someone means
 
 use super::{
-    bench,
+    bench::{self, Measured},
     report::{Paths, count},
 };
 use crate::{
@@ -9,10 +9,15 @@ use crate::{
     process_controller::ProcessController,
     utils::{TSCONFIG_FILENAME, default_extra_tsc_flags},
 };
-use serde::{Deserialize, Serialize};
+use regex::Regex;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::{Map, Value};
 use std::{
+    cmp::Reverse,
+    collections::{BTreeSet, HashMap, HashSet},
     fmt::Write,
     path::{Path, PathBuf},
+    sync::LazyLock,
     time::Instant,
 };
 
@@ -72,6 +77,55 @@ pub fn find_tsconfigs(directory: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     visit(directory, 0, &mut 0, &mut found);
     found
+}
+
+/// What a tsconfig extends, if that's a file and not a package
+fn extended_files(tsconfig: &Path, json: &str) -> Vec<PathBuf> {
+    static EXTENDS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#""extends"\s*:\s*("[^"]*"|\[[^\]]*\])"#).unwrap());
+    static STRING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""([^"]*)""#).unwrap());
+    let Some((value, directory)) = EXTENDS.captures(json).zip(tsconfig.parent()) else {
+        return Vec::new();
+    };
+    STRING
+        .captures_iter(&value[1])
+        .map(|name| name[1].to_string())
+        .filter(|name| name.starts_with('.') || Path::new(name).is_absolute())
+        .filter_map(|name| {
+            let file = directory.join(&name);
+            file.canonicalize()
+                .or_else(|_| directory.join(format!("{name}.json")).canonicalize())
+                .ok()
+        })
+        .filter(|file| file.is_file())
+        .collect()
+}
+
+/// The ones that are only there to be extended, like a `tsconfig.base.json`. If one of those doesn't say which files it's about,
+/// then the compiler takes every file below it. That's the whole repository, as a single project, and nobody ever checks that.
+fn only_to_extend(tsconfigs: &[PathBuf]) -> HashSet<PathBuf> {
+    static SELECTS_FILES: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#""(files|include|references)"\s*:"#).unwrap());
+    let contents: Vec<(&PathBuf, String)> = tsconfigs
+        .iter()
+        .filter_map(|tsconfig| Some((tsconfig, std::fs::read_to_string(tsconfig).ok()?)))
+        .collect();
+    let extended: HashSet<PathBuf> = contents
+        .iter()
+        .flat_map(|(tsconfig, json)| extended_files(tsconfig, json))
+        .collect();
+    contents
+        .iter()
+        .filter(|(tsconfig, json)| {
+            // the compiler uses this name by itself, so it's a project also if there's another that extends it
+            !tsconfig.ends_with(TSCONFIG_FILENAME)
+                && !SELECTS_FILES.is_match(json)
+                && tsconfig
+                    .canonicalize()
+                    .is_ok_and(|tsconfig| extended.contains(&tsconfig))
+        })
+        .map(|(tsconfig, _)| (*tsconfig).clone())
+        .collect()
 }
 
 fn tsconfigs_in(directory: &Path) -> Vec<PathBuf> {
@@ -144,7 +198,12 @@ pub async fn measure(
     let mut empty = Vec::new();
     let mut failed = Vec::new();
     let mut skipped = Vec::new();
+    let only_to_extend = only_to_extend(&tsconfigs);
     for tsconfig in tsconfigs {
+        if only_to_extend.contains(&tsconfig) {
+            empty.push(tsconfig);
+            continue;
+        }
         let Some(root) = tsconfig.parent().map(Path::to_path_buf) else {
             continue;
         };
@@ -156,23 +215,29 @@ pub async fn measure(
             None => Ok(measuring.await),
         };
         match result {
-            Ok(Ok((metrics, _))) if metrics.files == 0 => empty.push(project.tsconfig),
-            Ok(Ok((metrics, errors))) => measured.push((project.tsconfig, metrics, errors)),
+            Ok(Ok(result)) if result.metrics.files == 0 => empty.push(project.tsconfig),
+            Ok(Ok(result)) => measured.push((project, result)),
             Ok(Err(reason)) => failed.push((project.tsconfig, reason)),
             Err(_) => skipped.push(project.tsconfig),
         }
     }
-    measured.sort_by(|a, b| b.1.check.total_cmp(&a.1.check));
+    measured.sort_by(|a, b| b.1.metrics.check.total_cmp(&a.1.metrics.check));
 
     let mut out = String::new();
     if !measured.is_empty() {
         out += "| project | check time | total time | types | instantiations | files | type errors |\n|---|---|---|---|---|---|---|\n";
     }
-    for (tsconfig, metrics, errors) in &measured {
+    for (
+        project,
+        Measured {
+            metrics, errors, ..
+        },
+    ) in &measured
+    {
         let _ = writeln!(
             out,
             "| {} | {:.2}s | {:.2}s | {} | {} | {} | {errors} |",
-            show(tsconfig),
+            show(&project.tsconfig),
             metrics.check,
             metrics.total,
             count(metrics.types),
@@ -180,6 +245,7 @@ pub async fn measure(
             count(metrics.files),
         );
     }
+    write_repeated_work(&mut out, base, &measured, paths).await;
     for (title, tsconfigs) in [
         (
             "No files of their own (these only refer to other projects, or are meant to be extended)",
@@ -199,17 +265,168 @@ pub async fn measure(
     }
     if !failed.is_empty() {
         let _ = writeln!(out, "\nCouldn't be checked:");
+        // it's often the same for all of them
+        let mut by_reason: Vec<(String, Vec<String>)> = Vec::new();
         for (tsconfig, reason) in failed {
-            let _ = writeln!(
-                out,
-                "- {}: {}",
-                show(&tsconfig),
-                reason.lines().next().unwrap_or_default()
-            );
+            let reason = reason.lines().next().unwrap_or_default();
+            match by_reason.iter_mut().find(|(other, _)| other == reason) {
+                Some((_, tsconfigs)) => tsconfigs.push(show(&tsconfig).to_string()),
+                None => by_reason.push((reason.to_string(), vec![show(&tsconfig).to_string()])),
+            }
+        }
+        for (reason, tsconfigs) in by_reason {
+            let _ = writeln!(out, "- {}: {reason}", tsconfigs.join(", "));
         }
     }
     out += "\nCall `benchmark` with the slowest one as `project` to find out why.";
     Ok(out)
+}
+
+/// Another project that checks (nearly) all the files of this one too. Both are indexes, and the first is this one.
+fn repeated(projects: &[&HashSet<PathBuf>]) -> Vec<(usize, usize, usize)> {
+    /// An entry point of its own doesn't make it another project
+    const NEARLY_ALL: f64 = 0.9;
+    let mut found = Vec::new();
+    for (index, sources) in projects.iter().enumerate() {
+        let most = projects
+            .iter()
+            .enumerate()
+            // of two with the same files, only one is too much
+            .filter(|(other, others)| {
+                *other != index && (others.len(), index) > (sources.len(), *other)
+            })
+            .map(|(other, others)| (sources.intersection(others).count(), other))
+            .max_by_key(|(shared, other)| (*shared, usize::MAX - other));
+        if let Some((shared, other)) = most
+            && shared > 0
+            && shared as f64 >= sources.len() as f64 * NEARLY_ALL
+        {
+            found.push((index, other, shared));
+        }
+    }
+    found
+}
+
+/// Directories with a project, whose files are checked again by projects from elsewhere: how many files, and by how many
+/// projects. That's what happens in a monorepo if a package is imported as source code.
+fn checked_by_others(projects: &[(&Path, &HashSet<PathBuf>)]) -> Vec<(PathBuf, usize, usize)> {
+    let directories: HashSet<&Path> = projects.iter().map(|(root, _)| *root).collect();
+    let mut found: HashMap<&Path, (HashSet<&Path>, HashSet<&PathBuf>)> = HashMap::new();
+    for (root, sources) in projects {
+        for source in *sources {
+            let owner = source.ancestors().skip(1).find(|a| directories.contains(a));
+            if let Some(owner) = owner
+                && !root.starts_with(owner)
+                && !owner.starts_with(root)
+            {
+                let (by, files) = found.entry(owner).or_default();
+                by.insert(root);
+                files.insert(source);
+            }
+        }
+    }
+    let mut found: Vec<(PathBuf, usize, usize)> = found
+        .into_iter()
+        .map(|(owner, (by, files))| (owner.to_path_buf(), files.len(), by.len()))
+        .filter(|(_, _, projects)| *projects > 1)
+        .collect();
+    found.sort_by_key(|(owner, files, projects)| (Reverse(files * projects), owner.clone()));
+    found
+}
+
+async fn write_repeated_work(
+    out: &mut String,
+    base: &AppData,
+    measured: &[(Project, Measured)],
+    paths: &Paths,
+) {
+    const MAX: usize = 8;
+    /// Nobody waits for the others
+    const SLOW: f64 = 1.0;
+    let show = |path: &Path| paths.show(&path.to_string_lossy()).to_string();
+    let slow: Vec<&(Project, Measured)> = measured
+        .iter()
+        .filter(|(_, result)| result.metrics.total >= SLOW)
+        .collect();
+
+    let sources: Vec<&HashSet<PathBuf>> = slow.iter().map(|(_, result)| &result.sources).collect();
+    let repeated = repeated(&sources);
+    if !repeated.is_empty() {
+        *out += "\n## Checked twice\n\nThese projects have the same files as another one. If both run, for example in CI, then see if one of them is enough, or if the second one can do without most of the files.\n";
+    }
+    for &(index, other, shared) in repeated.iter().take(MAX) {
+        let ((project, result), (other, _)) = (slow[index], slow[other]);
+        let total = result.sources.len();
+        let _ = write!(
+            out,
+            "- {} ({:.2}s): {} files are in {} too.",
+            show(&project.tsconfig),
+            result.metrics.total,
+            if shared == total {
+                format!("all {}", count(total as u64))
+            } else {
+                format!("{} of {}", count(shared as u64), count(total as u64))
+            },
+            show(&other.tsconfig),
+        );
+        let (own, others) = (
+            project.compiler_options(base).await,
+            other.compiler_options(base).await,
+        );
+        if let (Some(own), Some(others)) = (own, others) {
+            let different = different_keys(&own, &others);
+            *out += &match different.as_slice() {
+                [] => " The same compiler options, too.".to_string(),
+                keys if keys.len() > MAX => {
+                    format!(" {} of their compiler options are different.", keys.len())
+                }
+                keys => format!(" Different options: `{}`.", keys.join("`, `")),
+            };
+        }
+        *out += "\n";
+    }
+
+    let roots: Vec<(&Path, &HashSet<PathBuf>)> = measured
+        .iter()
+        .map(|(project, result)| (project.root.as_path(), &result.sources))
+        .collect();
+    let by_others = checked_by_others(&roots);
+    // in a small one it doesn't matter
+    let is_much = |(_, files, projects): &&(PathBuf, usize, usize)| files * projects >= 200;
+    let by_others: Vec<_> = by_others.iter().filter(is_much).take(MAX).collect();
+    if !by_others.is_empty() {
+        *out += "\n## Checked again by the projects that use them\n\nThe source code of these is imported, and not declarations (`.d.ts`), so every project that uses it checks it again. With project references, or with `types` in the package.json that points to built declarations, it's only checked once.\n";
+        for (directory, files, projects) in by_others {
+            let _ = writeln!(
+                out,
+                "- {}: {} files, by {projects} other projects",
+                show(directory),
+                count(*files as u64),
+            );
+        }
+    }
+}
+
+/// The compiler options that aren't the same, without those that are only about what's written
+fn different_keys(a: &Map<String, Value>, b: &Map<String, Value>) -> Vec<String> {
+    const OUTPUT: [&str; 11] = [
+        "declaration",
+        "declarationMap",
+        "emitDeclarationOnly",
+        "incremental",
+        "inlineSources",
+        "noEmit",
+        "outDir",
+        "plugins",
+        "removeComments",
+        "sourceMap",
+        "tsBuildInfoFile",
+    ];
+    let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+    keys.into_iter()
+        .filter(|key| !OUTPUT.contains(&key.as_str()) && a.get(*key) != b.get(*key))
+        .cloned()
+        .collect()
 }
 
 /// `path` can be a directory, a tsconfig, a package.json, or a source file. Without one it's the directory that the server
@@ -273,7 +490,9 @@ pub fn resolve(path: Option<&str>, working_directory: &Path) -> Result<Project, 
         }
     }
 
-    let below = find_tsconfigs(&directory);
+    let mut below = find_tsconfigs(&directory);
+    let only_to_extend = only_to_extend(&below);
+    below.retain(|tsconfig| !only_to_extend.contains(tsconfig));
     match below.as_slice() {
         [] => Err(format!(
             "There's no {TSCONFIG_FILENAME} in or around {}. Pass the path of the project (or of its tsconfig) as `project`.",
@@ -330,6 +549,29 @@ impl Project {
         PackageManager::NPM
     }
 
+    /// What the compiler makes of the tsconfig and everything that it extends
+    async fn config<Config: DeserializeOwned>(&self, base: &AppData) -> Option<Config> {
+        let mut app = self.app_data(base, PathBuf::new()).await;
+        app.settings.extra_tsc_flags = String::new();
+        let command = app.get_tsc_call("--showConfig").into_process(&self.root);
+        let controller = ProcessController::that_kills_descendants();
+        let output = controller.run_command(command).await.ok()??;
+        // a package manager can say things of its own first
+        let json = &output.stdout[output.stdout.find('{')?..];
+        let mut configs = serde_json::Deserializer::from_str(json).into_iter::<Config>();
+        configs.next()?.ok()
+    }
+
+    async fn compiler_options(&self, base: &AppData) -> Option<Map<String, Value>> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Config {
+            #[serde(default)]
+            compiler_options: Map<String, Value>,
+        }
+        Some(self.config::<Config>(base).await?.compiler_options)
+    }
+
     /// The projects that this one refers to
     pub async fn references(&self, base: &AppData) -> Vec<Project> {
         #[derive(Deserialize)]
@@ -342,17 +584,7 @@ impl Project {
             references: Vec<Reference>,
         }
 
-        let mut app = self.app_data(base, PathBuf::new()).await;
-        app.settings.extra_tsc_flags = String::new();
-        let command = app.get_tsc_call("--showConfig").into_process(&self.root);
-        let controller = ProcessController::that_kills_descendants();
-        let Ok(Some(output)) = controller.run_command(command).await else {
-            return Vec::new();
-        };
-        // a package manager can say things of its own first
-        let json = output.stdout.find('{').map_or("", |i| &output.stdout[i..]);
-        let mut configs = serde_json::Deserializer::from_str(json).into_iter::<Config>();
-        let Some(Ok(config)) = configs.next() else {
+        let Some(config) = self.config::<Config>(base).await else {
             return Vec::new();
         };
         config
@@ -389,6 +621,46 @@ mod tests {
     use super::*;
     use crate::utils::tests::TempDir;
 
+    fn files(names: &[&str]) -> HashSet<PathBuf> {
+        names.iter().map(PathBuf::from).collect()
+    }
+
+    #[test]
+    fn finds_projects_with_the_same_files() {
+        let all = files(&["/a/1.ts", "/a/2.ts", "/a/3.ts"]);
+        let again = all.clone();
+        let part = files(&["/a/1.ts", "/a/2.ts"]);
+        let other = files(&["/a/1.ts", "/b/2.ts", "/b/3.ts"]);
+        // of the first two it's only one that's too much
+        assert_eq!(
+            repeated(&[&all, &again, &part, &other]),
+            [(1, 0, 3), (2, 0, 2)]
+        );
+        assert_eq!(repeated(&[&part, &all]), [(0, 1, 2)]);
+        assert!(repeated(&[&all, &files(&[])]).is_empty());
+    }
+
+    #[test]
+    fn finds_packages_that_are_checked_by_others() {
+        let ui = files(&["/r/ui/a.ts", "/r/ui/b.ts"]);
+        let web = files(&["/r/web/a.ts", "/r/ui/a.ts", "/r/ui/b.ts"]);
+        let docs = files(&["/r/docs/a.ts", "/r/ui/a.ts"]);
+        let root = files(&["/r/scripts.ts", "/r/ui/a.ts"]);
+        let projects = [
+            (Path::new("/r/ui"), &ui),
+            (Path::new("/r/web"), &web),
+            (Path::new("/r/docs"), &docs),
+            // it has everything in it, so it isn't someone who uses the package
+            (Path::new("/r"), &root),
+        ];
+        assert_eq!(
+            checked_by_others(&projects),
+            [(PathBuf::from("/r/ui"), 2, 2)]
+        );
+        // one other project is normal
+        assert!(checked_by_others(&projects[..2]).is_empty());
+    }
+
     #[tokio::test]
     async fn only_uses_the_package_manager_when_it_has_to() {
         let monorepo = TempDir::new();
@@ -412,6 +684,40 @@ mod tests {
         // there's no node_modules, so only Yarn can find anything
         std::fs::write(monorepo.path().join(".pnp.cjs"), "").unwrap();
         assert!(matches!(with("yarn@4.6.0").await, PackageManager::Yarn));
+    }
+
+    #[test]
+    fn knows_what_is_only_there_to_be_extended() {
+        let dir = TempDir::new();
+        for (file, json) in [
+            // without `include`, these are about every file below them
+            (
+                "tsconfig.base.json",
+                r#"{ "extends": "./tsconfig.lint.json" }"#,
+            ),
+            ("tsconfig.lint.json", r#"{ "compilerOptions": {} }"#),
+            ("tsconfig.json", r#"{ "compilerOptions": {} }"#),
+            ("tsconfig.build.json", r#"{ "extends": "./tsconfig.json" }"#),
+            ("tsconfig.src.json", r#"{ "include": ["src"] }"#),
+            (
+                "packages/app/tsconfig.json",
+                "{\n  // both\n  \"extends\": [\"../../tsconfig.base\", \"../../tsconfig.src.json\", \"@tsconfig/node26\"]\n}",
+            ),
+        ] {
+            write(dir.path(), &[file]);
+            std::fs::write(dir.path().join(file), json).unwrap();
+        }
+        let mut found: Vec<PathBuf> = only_to_extend(&find_tsconfigs(dir.path()))
+            .into_iter()
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                dir.path().join("tsconfig.base.json"),
+                dir.path().join("tsconfig.lint.json")
+            ]
+        );
     }
 
     fn write(root: &Path, files: &[&str]) {

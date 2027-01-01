@@ -207,6 +207,10 @@ impl Session {
         checkers::measure(app, &directory, &controller, on_stage).await
     }
 
+    pub fn has_benchmark(&self) -> bool {
+        self.state.latest.is_some()
+    }
+
     /// The last benchmark that worked
     pub async fn latest(&self) -> Result<Run, String> {
         let saved = self.state.latest.clone().ok_or(NOTHING_YET)?;

@@ -97,7 +97,7 @@ enum Command {
     /// List the TypeScript projects in a directory
     FindProjects {
         directory: Option<String>,
-        /// Check all of them, and show the slowest ones first
+        /// Check all of them, and show the slowest ones first, and which files are checked more than once
         #[arg(long)]
         measure: bool,
     },
@@ -430,7 +430,13 @@ async fn run(command: Command) -> Result<Done, String> {
         }
         Command::Checkers { project, json } => {
             let session = open_session().await?;
-            let project = projects::resolve(project.as_deref(), &session.working_directory)?;
+            let project = match projects::resolve(project.as_deref(), &session.working_directory) {
+                // with several of them it's most likely about the one that was just benchmarked
+                Err(_) if project.is_none() && session.has_benchmark() => {
+                    session.latest().await?.project
+                }
+                project => project?,
+            };
             let measured = session.measure_checkers(&project, &on_stage).await?;
             if json {
                 print_json(&measured)?;

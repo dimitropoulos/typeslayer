@@ -156,13 +156,25 @@ fn compiler_package(project_root: &Path) -> &'static str {
 /// `own` is the compiler that comes with TypeSlayer
 pub fn find_compiler(project_root: &Path, own: Option<&Path>) -> Compiler {
     let package = compiler_package(project_root);
-    let is_too_old = find_installed_version(project_root, package)
-        .is_some_and(|version| version.check().is_err());
-    if is_too_old && own.is_some() {
+    let is_usable = match find_installed_version(project_root, package) {
+        Some(version) => version.check().is_ok(),
+        // Some projects only have another compiler. If nothing is installed at all, then the compiler couldn't find any of the
+        // dependencies either, so it's better to say that.
+        None => uses_yarn_pnp(project_root) || !has_dependencies(project_root),
+    };
+    if !is_usable && own.is_some() {
         Compiler::Own
     } else {
         Compiler::Package(package)
     }
+}
+
+fn has_dependencies(project_root: &Path) -> bool {
+    std::fs::canonicalize(project_root).is_ok_and(|project_root| {
+        project_root
+            .ancestors()
+            .any(|dir| dir.join("node_modules").is_dir())
+    })
 }
 
 pub fn uses_yarn_pnp(project_root: &Path) -> bool {
@@ -181,13 +193,17 @@ impl AppData {
         }
     }
 
-    /// What to know about it if TypeSlayer uses its own compiler, because the one of the project is too old
+    /// What to know about it if TypeSlayer uses its own compiler, because the one of the project is too old or isn't there
     pub fn compiler_note(&self) -> Option<String> {
         if self.compiler() != Compiler::Own {
             return None;
         }
-        let version = self.typescript_version_of_project()?;
         let own = own_compiler_version()?;
+        let Some(version) = self.typescript_version_of_project() else {
+            return Some(format!(
+                "This project doesn't have the `typescript` package, so this uses the {own} that comes with TypeSlayer, and nothing in the project changes. It can report other errors than the compiler that the project has."
+            ));
+        };
         Some(format!(
             "This project has TypeScript {version}, and the trace of that doesn't say enough. So this uses the {own} that comes with TypeSlayer, and nothing in the project changes. That one is a lot faster, but what makes the types slow is mostly the same in both. It can report other errors, so check those with the project's own version."
         ))
@@ -348,6 +364,10 @@ mod tests {
         let own = Some(Path::new("/own/typescript"));
         // nobody has installed anything yet, and that's what it has to say
         assert_eq!(find_compiler(dir.path(), own), Compiler::Package(PACKAGE));
+        // it has dependencies, but another compiler
+        install(dir.path(), "another-compiler", "1.0.0");
+        assert_eq!(find_compiler(dir.path(), own), Compiler::Own);
+        assert_eq!(find_compiler(dir.path(), None), Compiler::Package(PACKAGE));
         install(dir.path(), PACKAGE, "5.9.3");
         assert_eq!(find_compiler(dir.path(), own), Compiler::Own);
         assert_eq!(find_compiler(dir.path(), None), Compiler::Package(PACKAGE));

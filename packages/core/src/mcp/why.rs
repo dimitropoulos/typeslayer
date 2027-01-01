@@ -69,7 +69,9 @@ pub fn share_of(
         Some(package) => types_from(package, origins) as f64 / type_count.max(1) as f64,
         None => magnet.ms / total_ms.max(1.0),
     };
-    (share >= 0.05 || !is_cheap(magnet.ms * 2.0, total_ms)).then_some(share)
+    // Only the comparisons that took a while are in a trace. If even those are nothing, then it's just a type that's used a lot.
+    let matters = !is_cheap(magnet.ms * 2.0, total_ms);
+    matters.then_some(share)
 }
 
 pub fn types_from(package: &str, origins: &[(Origin, usize)]) -> usize {

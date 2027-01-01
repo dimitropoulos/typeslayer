@@ -424,7 +424,7 @@ impl TypeSlayerMcpServer {
 
     #[tool(
         title = "Find projects",
-        description = "Lists the TypeScript projects (every tsconfig) in a directory. For monorepos: with `measure: true` it shows which of them are slow, to know which one to benchmark.",
+        description = "Lists the TypeScript projects (every tsconfig) in a directory. For monorepos: with `measure: true` it shows which of them are slow, to know which one to benchmark, and which files are checked by more than one of them. That's work that's done twice.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn find_projects(
