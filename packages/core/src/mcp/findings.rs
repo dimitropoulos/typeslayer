@@ -889,7 +889,7 @@ fn show(category: &Category, entry: &Entry, run: &Run, paths: &Paths) -> String 
     let value = count(entry.value as u64);
     match &entry.what {
         What::Type(id) => {
-            let described = describe_with_place(run, *id, paths);
+            let described = describe_with_place(&run.types, &run.insights.names, *id, paths);
             match category.ranked_by {
                 RankedBy::LargestText => format!("{}: {described}", size(entry.value)),
                 // the name of an alias isn't always known, and then it's only the `T` of it
@@ -917,7 +917,12 @@ fn show(category: &Category, entry: &Entry, run: &Run, paths: &Paths) -> String 
                 parts.push(format!("{name} {}", count((*number).max(0) as u64)));
             }
             for id in types {
-                parts.push(describe_with_place(run, *id, paths));
+                parts.push(describe_with_place(
+                    &run.types,
+                    &run.insights.names,
+                    *id,
+                    paths,
+                ));
             }
             parts.join(", ")
         }
@@ -956,7 +961,7 @@ fn describe_hot_spot(hot_spot: &HotSpot, run: &Run, paths: &Paths) -> String {
         (None, Some(types)) => {
             let types: Vec<String> = types
                 .iter()
-                .map(|id| describe_with_place(run, *id as usize, paths))
+                .map(|id| describe_with_place(&run.types, &run.insights.names, *id as usize, paths))
                 .collect();
             let what = match types.len() {
                 1 => "Variance of",

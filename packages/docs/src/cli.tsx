@@ -120,9 +120,9 @@ export const cli: Doc = {
       </Typography>
       <Code value="npx @typeslayer/cli benchmark" disableSyntaxHighlighting />
       <Typography>
-        that type checks the project in this directory and says where the time
-        goes, which types are the likely cause, and what to do about it. run it
-        again after a change, and it compares the two.
+        that type checks the project in this directory. it starts with what
+        costs the most and how much that is, and then says why, and what to do
+        about it. run it again after a change, and it compares the two.
       </Typography>
       <Typography>
         to have it in a project, run{" "}

@@ -340,6 +340,21 @@ const answers = {
   get_checkers: (): Checkers | null => null,
   measure_checkers: () => null,
   get_why: () => ({
+    isWorthALook: true,
+    largest: [
+      {
+        kind: "data",
+        cost: { of: "time", share: 0.12, ms: 1_200 },
+        what: "data that's checked like code, a literal of 1,300 lines",
+        place: { path: weapons, line: 3 },
+      },
+      {
+        kind: "calls",
+        cost: { of: "time", share: 0.04, ms: 400 },
+        what: "calls of `api.summon`, in at least 48 places",
+        place: { path: weapons, line: 8 },
+      },
+    ],
     origins: [
       { kind: "package", name: "zod", types: 600 },
       { kind: "nowhere", name: null, types: 300 },

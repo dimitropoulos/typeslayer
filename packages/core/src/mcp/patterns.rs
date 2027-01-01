@@ -233,13 +233,18 @@ pub fn find_slow_calls(
     files: &[FileCost],
     sources: &mut SourceFiles,
 ) -> Vec<SlowCalls> {
-    struct Calls {
-        ms: f64,
-        places: HashSet<(String, usize)>,
-        slowest: (f64, String, usize),
-    }
+    /// how long it took, and where it is
+    type Call<'a> = (f64, &'a str, usize);
     let total: f64 = files.iter().map(|file| file.ms).sum();
-    let mut by_name: HashMap<String, Calls> = HashMap::new();
+    let took =
+        |calls: &[Call]| -> f64 { calls.iter().map(|(ms, ..)| ms.max(SAMPLED_EVERY_MS)).sum() };
+    let places = |calls: &[Call]| {
+        let places: HashSet<_> = calls.iter().map(|(_, path, start)| (path, start)).collect();
+        places.len()
+    };
+    let adds_up =
+        |calls: &[Call]| places(calls) >= MANY_PLACES && took(calls) >= total * SLOW_TOGETHER;
+    let mut by_name: HashMap<String, Vec<Call>> = HashMap::new();
     let mut names: HashMap<(&str, usize, usize), Option<String>> = HashMap::new();
     let mut outer: Option<&Span> = None;
     for span in spans {
@@ -260,36 +265,57 @@ pub fn find_slow_calls(
         };
         // everything inside of it counts for this one
         outer = Some(span);
-        let calls = by_name.entry(name.clone()).or_insert_with(|| Calls {
-            ms: 0.0,
-            places: HashSet::new(),
-            slowest: (0.0, String::new(), 0),
-        });
-        calls.ms += span.ms().max(SAMPLED_EVERY_MS);
-        calls.places.insert((path.to_string(), start));
-        if span.ms() > calls.slowest.0 {
-            calls.slowest = (span.ms(), path.to_string(), start);
-        }
+        by_name
+            .entry(name.clone())
+            .or_default()
+            .push((span.ms(), path, start));
     }
-    let mut slow: Vec<SlowCalls> = by_name
-        .into_iter()
-        .filter(|(_, calls)| calls.places.len() >= MANY_PLACES && calls.ms >= total * SLOW_TOGETHER)
-        .map(|(name, calls)| {
-            let (_, path, start) = calls.slowest;
-            SlowCalls {
+    let mut slow: Vec<SlowCalls> = Vec::new();
+    for (name, calls) in by_name.into_iter().filter(|(_, calls)| adds_up(calls)) {
+        // a project can have a lot of functions with the same name, like `setup`
+        let mut by_origin: HashMap<String, Vec<Call>> = HashMap::new();
+        let mut origins: HashMap<&str, String> = HashMap::new();
+        for call in calls {
+            let origin = origins.entry(call.1).or_insert_with(|| {
+                sources
+                    .get(call.1)
+                    .and_then(|text| origin_of(&name, call.1, text))
+                    .unwrap_or_default()
+            });
+            by_origin.entry(origin.clone()).or_default().push(call);
+        }
+        // where it isn't imported, it's the global one, like `expect`. That's the same as the one that others import.
+        if !name.contains('.')
+            && let Some(global) = by_origin.remove("")
+        {
+            let largest = by_origin
+                .values_mut()
+                .max_by(|a, b| took(a).total_cmp(&took(b)));
+            match largest {
+                Some(largest) => largest.extend(global),
+                None => {
+                    by_origin.insert(String::new(), global);
+                }
+            }
+        }
+        for calls in by_origin.into_values().filter(|calls| adds_up(calls)) {
+            let Some((_, path, start)) = calls.iter().max_by(|a, b| a.0.total_cmp(&b.0)) else {
+                continue;
+            };
+            slow.push(SlowCalls {
                 example: Place {
-                    line: sources.line_at(&path, start).unwrap_or(0),
-                    path,
+                    line: sources.line_at(path, *start).unwrap_or(0),
+                    path: path.to_string(),
                 },
-                share: calls.ms / total.max(1.0),
-                ms: calls.ms,
-                places: calls.places.len(),
+                share: took(&calls) / total.max(1.0),
+                ms: took(&calls),
+                places: places(&calls),
                 declared: None,
                 advice: None,
-                name,
-            }
-        })
-        .collect();
+                name: name.clone(),
+            });
+        }
+    }
     slow.sort_by(|a, b| b.ms.total_cmp(&a.ms).then(a.name.cmp(&b.name)));
     slow.truncate(5);
     for calls in &mut slow {
@@ -319,7 +345,7 @@ fn find_declaration(
 ) -> Option<Place> {
     // a method could belong to anything, so that's only for calls like `api.get()`
     let method = if name.contains('.') {
-        r"|^\s+(?:(?:public|private|protected|static|async|override)\s+)*{0}\s*(?:<[^;\n]*)?\([^;]*\{\s*$"
+        r"|^\s+(?:(?:public|private|protected|static|async|override)\s+)*{0}\s*(?:<[^;\n]*)?\([^;]*\{\s*$|^\s+(?:(?:public|private|protected|static|readonly)\s+)*{0}\s*(?::[^=\n]*)?=\s*(?:async\s*)?(?:<|\(|function\b)"
     } else {
         ""
     };
@@ -350,6 +376,17 @@ fn find_declaration(
             found.push((&file.path, first.start() + indent));
         }
     }
+    // one that's only called the same, while this one is from a package
+    if let Some(imported) = imported_from(name, sources.get(used_in)?)
+        && !imported.starts_with('.')
+        && files.iter().any(|file| {
+            package_of(&file.path).is_some_and(|package| {
+                imported == package || imported.starts_with(&format!("{package}/"))
+            })
+        })
+    {
+        return None;
+    }
     if found.len() > 1 {
         let imported = imported_from(name, sources.get(used_in)?);
         found.retain(|(path, _)| match &imported {
@@ -363,6 +400,29 @@ fn find_declaration(
     let path = path.to_string();
     let line = sources.line_of(&path, position)?;
     Some(Place { path, line })
+}
+
+/// The file or package that a name is from, only by its last part: the same file is imported in different ways. `None` if it's
+/// global, or if it's in a variable.
+fn origin_of(name: &str, path: &str, text: &str) -> Option<String> {
+    let (root, is_method) = match name.split_once('.') {
+        Some((root, _)) => (root, true),
+        None => (name, false),
+    };
+    let last = |path: &str| {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        name.split('.').next().unwrap_or(name).to_string()
+    };
+    if let Some(import) = imported_from(root, text) {
+        return Some(last(&import));
+    }
+    let is_declared_here = !is_method
+        && Regex::new(&format!(
+            r"\b(?:function\s*\*?|const|let)\s+{}\b",
+            regex::escape(root)
+        ))
+        .is_ok_and(|declares| declares.is_match(text));
+    is_declared_here.then(|| last(path))
 }
 
 /// What's in the quotes of the import that has this name
@@ -607,7 +667,7 @@ mod tests {
     #[test]
     fn finds_where_a_function_is_declared() {
         let dir = TempDir::new();
-        let text = "const local = () => {\n  get();\n};\nexport const get = guard(client.GET);\nclass Api {\n  get<T>(\n    path: string) {\n  }\n  async send(a: T) {\n  }\n}\n";
+        let text = "const local = () => {\n  get();\n};\nexport const get = guard(client.GET);\nclass Api {\n  get<T>(\n    path: string) {\n  }\n  async send(a: T) {\n  }\n  static make = <T>(\n    a: T) => a;\n}\n";
         let path = write(&dir, "a.ts", text);
         let files = [FileCost {
             path: path.clone(),
@@ -618,6 +678,7 @@ mod tests {
             ("get", Some(4)),
             ("local", Some(1)),
             ("api.send", Some(9)),
+            ("Api.make", Some(11)),
             ("send", None),
             ("expect", None),
         ] {
@@ -638,6 +699,37 @@ mod tests {
         });
         let place = find_declaration("get", &user, &files, &mut sources);
         assert_eq!(place.map(|place| place.path), Some(other));
+    }
+
+    #[test]
+    fn keeps_functions_with_the_same_name_apart() {
+        let imported = "import { setup, types } from '../lib/machine.ts';\nsetup();\n";
+        let other = "import { setup } from 'xstate';\nsetup();\n";
+        let own = "async function setup() {}\nsetup();\n";
+        for (name, path, text, origin) in [
+            ("setup", "/p/a/b.ts", imported, Some("machine")),
+            ("setup", "/p/lib/machine.ts", own, Some("machine")),
+            ("setup", "/p/a.test.ts", own, Some("a")),
+            ("setup", "/p/c.ts", other, Some("xstate")),
+            ("types.a", "/p/a/b.ts", imported, Some("machine")),
+            ("expect", "/p/c.ts", other, None),
+            ("app.get", "/p/d.ts", "const app = create();", None),
+        ] {
+            let found = origin_of(name, path, text);
+            assert_eq!(found.as_deref(), origin, "{name} in {path}");
+        }
+
+        // the only one in the project isn't the one that's called
+        let dir = TempDir::new();
+        let helper = write(&dir, "helper.ts", "export function setup() {}\n");
+        let user = write(&dir, "user.ts", other);
+        let library = write(&dir, "node_modules/xstate/index.d.ts", "");
+        let files = [&helper, &user, &library].map(|path| FileCost {
+            path: path.clone(),
+            ms: 1.0,
+        });
+        let place = find_declaration("setup", &user, &files, &mut SourceFiles::default());
+        assert!(place.is_none(), "{place:?}");
     }
 
     trait IntoEvent {

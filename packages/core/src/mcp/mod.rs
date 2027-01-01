@@ -5,6 +5,7 @@
 
 pub mod app;
 pub mod bench;
+pub mod causes;
 pub mod checkers;
 pub mod feedback;
 pub mod files;
@@ -85,12 +86,12 @@ const INSTRUCTIONS: &str = "\
 TypeSlayer finds out why TypeScript type checking is slow (in `tsc`, CI, or the editor), and measures whether a change made it better. Use it whenever someone wants to benchmark, profile, diagnose or fix slow types or a slow type check.
 
 How to fix a slow project:
-1. Call `benchmark`. It runs the project's own TypeScript, or the version 7 that comes with TypeSlayer if the project has an older one, and turns on tracing by itself. If something about the project is in the way, the result says what it is and how to fix it: do that, and call it again. The first one is the baseline. The report says where the time goes and what the likely causes are.
+1. Call `benchmark`. It runs the project's own TypeScript, or the version 7 that comes with TypeSlayer if the project has an older one, and turns on tracing by itself. If something about the project is in the way, the result says what it is and how to fix it: do that, and call it again. The first one is the baseline. The report starts with the causes that cost the most, and what each of them costs. Start with the first one.
 2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `findings` has the largest and most used types of every kind, `treemap` has the time of every directory and file, `files` says why a file or a package is there and what it brings along, `checkers` shows why more checkers at once do or don't make it faster, and `query` answers anything else about the trace and the types in SQL. Read `guide` with the topic `fixes` before you change types (it's also the skill `type-performance`): it has what was measured to help, and well-known advice that doesn't anymore. When the user wants to see something themselves, `open_in_app` opens the app at the right page, like the type graph.
 3. Make one change at a time, and call `benchmark` again. It compares with the baseline: time, the number of types and instantiations, and new type errors. Undo what doesn't help. Never change files while a benchmark is going on, because that makes it useless.
-4. Stop when it's fast enough or when what's left is evenly spread out. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
+4. Go on with the next cause, also if it's only a few percent: most of what was worth fixing in real projects was that small, and a few of them add up. Stop when it's fast enough, or when the report says that the types are most likely in good shape. Then see if something about the setup is for nothing: `find_projects` with `measure: true` says which files are checked twice. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
 
-Use the same tools when someone only wants to know what's in their types, or what's unusual about them: call `benchmark`, then `findings`. Tell the user about what stands out, also if it isn't slow.
+Use the same tools when someone only wants to know what's in their types, or what's unusual about them: call `benchmark`, then `findings`. Tell the user about what's unusual, also if it isn't slow.
 
 Don't trade correctness for speed: no `any`, `@ts-ignore`, `skipLibCheck`, or leaving out files, unless the user agrees to it.
 

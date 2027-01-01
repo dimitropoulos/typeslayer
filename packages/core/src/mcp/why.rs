@@ -1,22 +1,25 @@
 //! Why a project is slow, for the app. It's the same as what the report for agents starts with.
 
 use super::{
-    insights::{
-        LargeType, Magnet, Origin, file_costs, find_code, find_costs, find_declarations,
-        find_hot_code, find_large_types, find_magnets, find_origins, find_slow_comparisons,
-    },
-    patterns::{Data, RemadeUnions, SlowCalls, find_data, find_remade_unions, find_slow_calls},
-    report::{lighter_version, package_of},
+    causes::{Cause, find_causes, is_cheap, largest, lighter_version, share_of},
+    insights::{Insights, Origin},
+    patterns::{Data, RemadeUnions, SlowCalls},
+    report::{Paths, package_of},
 };
 use crate::{
     source_files::{Place, SourceFiles},
     validate::{trace_json::TraceEvent, types_json::TypesJsonSchema},
 };
 use serde::Serialize;
+use std::path::PathBuf;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Why {
+    /// What to start with, the largest first
+    pub largest: Vec<Cause>,
+    /// whether one of them is large, and not only hard to change. If not, then the types are most likely in good shape.
+    pub is_worth_a_look: bool,
     pub origins: Vec<OriginOfTypes>,
     pub magnets: Vec<MagnetOfTypes>,
     /// The large unions and intersections that take a noticeable part of the time, by id. Most of them don't.
@@ -59,48 +62,18 @@ pub struct Mention {
     pub code: Option<String>,
 }
 
-/// From here on it's worth saying first
-pub const MATTERS: f64 = 0.1;
-
-/// How much of the work it's responsible for, as far as anyone can tell. `None` if it's too little to talk about
-pub fn share_of(
-    magnet: &Magnet,
-    origins: &[(Origin, usize)],
-    type_count: usize,
-    total_ms: f64,
-) -> Option<f64> {
-    let share = match package_of(&magnet.place.path) {
-        Some(package) => types_from(package, origins) as f64 / type_count.max(1) as f64,
-        None => magnet.ms / total_ms.max(1.0),
-    };
-    // Only the comparisons that took a while are in a trace. If even those are nothing, then it's just a type that's used a lot.
-    let matters = !is_cheap(magnet.ms * 2.0, total_ms);
-    matters.then_some(share)
-}
-
-pub fn types_from(package: &str, origins: &[(Origin, usize)]) -> usize {
-    origins
-        .iter()
-        .find(|(origin, _)| matches!(origin, Origin::Package(name) if name == package))
-        .map_or(0, |(_, types)| *types)
-}
-
-/// What comparing with it costs, for a large type. It's rarely as much as the size makes you expect.
-pub fn is_cheap(ms: f64, total: f64) -> bool {
-    ms < total * 0.01
-}
-
 pub fn why(trace: &[TraceEvent], types: &TypesJsonSchema) -> Result<Why, String> {
-    let files = file_costs(trace)?;
-    let total_ms: f64 = files.iter().map(|file| file.ms).sum();
-    let spans = find_slow_comparisons(trace);
-    let origins = find_origins(types);
-    let (declarations, _) = find_declarations(types);
+    let insights = Insights::new(trace, types)?;
+    let total_ms: f64 = insights.files.iter().map(|file| file.ms).sum();
     let mut sources = SourceFiles::default();
-    let magnets = find_magnets(&spans, types, &declarations, &files, &mut sources)
+    // the app shows the places next to the text, and has a page for each of them with everything else
+    let paths = Paths(PathBuf::new());
+    let causes = find_causes(&insights, types, &|| None, &paths, &mut sources);
+    let magnets = insights
+        .magnets
         .into_iter()
         .filter_map(|magnet| {
-            let share = share_of(&magnet, &origins, types.len(), total_ms)?;
+            let share = share_of(&magnet, &insights.origins, insights.type_count, total_ms)?;
             Some(MagnetOfTypes {
                 id: magnet.id,
                 package: package_of(&magnet.place.path).map(str::to_string),
@@ -121,16 +94,22 @@ pub fn why(trace: &[TraceEvent], types: &TypesJsonSchema) -> Result<Why, String>
             })
         })
         .collect();
-    let (mut unions, mut intersections) = find_large_types(types);
-    find_costs(&mut unions, &spans);
-    find_costs(&mut intersections, &spans);
-    let is_costly = |large: &LargeType| !is_cheap(large.ms, total_ms);
-    let code = find_hot_code(trace, &mut sources);
     Ok(Why {
-        remade: find_remade_unions(types, &files, &mut sources),
-        slow_calls: find_slow_calls(&find_code(trace), &files, &mut sources),
-        data: find_data(&code, &files, &mut sources),
-        origins: origins
+        is_worth_a_look: causes.iter().any(Cause::is_worth_a_look),
+        largest: largest(&causes).into_iter().cloned().collect(),
+        magnets,
+        costly: insights
+            .unions
+            .iter()
+            .chain(&insights.intersections)
+            .filter(|large| !is_cheap(large.ms, total_ms))
+            .map(|large| large.id)
+            .collect(),
+        remade: insights.remade,
+        slow_calls: insights.slow_calls,
+        data: insights.data,
+        origins: insights
+            .origins
             .into_iter()
             .map(|(origin, types)| {
                 let (kind, name) = match origin {
@@ -141,13 +120,6 @@ pub fn why(trace: &[TraceEvent], types: &TypesJsonSchema) -> Result<Why, String>
                 };
                 OriginOfTypes { kind, name, types }
             })
-            .collect(),
-        magnets,
-        costly: unions
-            .iter()
-            .chain(&intersections)
-            .filter(|large| is_costly(large))
-            .map(|large| large.id)
             .collect(),
     })
 }

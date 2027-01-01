@@ -1103,7 +1103,38 @@ export interface LiteralData extends CodePlace {
   share: number;
 }
 
+export type CauseKind =
+  | "magnet"
+  | "remade"
+  | "data"
+  | "calls"
+  | "code"
+  | "limit"
+  | "declarations"
+  | "union"
+  | "intersection"
+  | "dependencies"
+  | "duplicates";
+
+/** Something that makes checking slower */
+export interface Cause {
+  kind: CauseKind;
+  /** the shares are from 0 to 1 */
+  cost:
+    | { of: "time"; share: number; ms: number }
+    | { of: "types"; share: number; types: number }
+    | { of: "unknown"; times: number };
+  /** in a few words, with code in backticks */
+  what: string;
+  /** where to start, if there's one place for that */
+  place: CodePlace | null;
+}
+
 export interface Why {
+  /** What to start with, the largest first */
+  largest: Cause[];
+  /** whether one of them is large enough. If not, then the types are most likely in good shape. */
+  isWorthALook: boolean;
   origins: OriginOfTypes[];
   magnets: Magnet[];
   /** the large unions and intersections that take a noticeable part of the time */

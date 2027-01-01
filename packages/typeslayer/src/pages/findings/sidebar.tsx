@@ -18,7 +18,7 @@ import {
   useWhy,
 } from "../../hooks/tauri-hooks";
 import type { LinkKind, NodeStatKind } from "../../types/type-graph";
-import { addsUp, NORMAL_LIMIT, useFindings } from "./use-findings";
+import { addsUp, isMinorLimit, useFindings } from "./use-findings";
 import { type CategoryId, categories } from "./categories";
 import { useCategory } from "./use-category";
 
@@ -191,7 +191,7 @@ export const Sidebar = () => {
 
   const isProblem = (categoryId: CategoryId) =>
     isLimit(categoryId)
-      ? categoryId !== NORMAL_LIMIT && (getValue(categoryId) ?? 0) > 0
+      ? !isMinorLimit(categoryId) && (getValue(categoryId) ?? 0) > 0
       : problems.has(`/findings/${categories[categoryId].route}`);
 
   return (

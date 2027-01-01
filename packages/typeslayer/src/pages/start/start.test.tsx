@@ -1,6 +1,6 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { withoutOutputs } from "../../test/backend";
+import { analyzeTrace, withoutOutputs } from "../../test/backend";
 import { openApp } from "../../test/app";
 
 test("asks for a project at the first start", async () => {
@@ -78,4 +78,52 @@ test("says what the compiler said", async () => {
   screen.getByText("src/demons.ts(6,66)");
   await screen.findByText(/install the packages first/);
   expect(backend.mistakes).toEqual([]);
+});
+
+test("starts with what costs the most, also if it isn't much", async () => {
+  const { backend } = await openApp("/start");
+  const list = await screen.findByRole("region", {
+    name: "what costs the most",
+  });
+  const rows = within(list).getAllByRole("listitem");
+  expect(rows.length).toBe(2);
+  expect(rows[0].textContent).toContain("12%of the time, 1,200ms");
+  expect(rows[1].textContent).toContain("calls of api.summon");
+  screen.getByRole("heading", { name: /start with the two largest causes/ });
+  expect(backend.mistakes).toEqual([]);
+});
+
+test("says when the types are fine, and what still costs the most", async () => {
+  await openApp("/start", {
+    get_treemap_data: () => [],
+    get_why: () => ({
+      isWorthALook: false,
+      largest: [
+        {
+          kind: "code",
+          cost: { of: "time", share: 0.012, ms: 230 },
+          what: "one line of code",
+          place: { path: "/doom/src/demons.ts", line: 5 },
+        },
+      ],
+      origins: [],
+      magnets: [],
+      costly: [],
+      remade: [],
+      slowCalls: [],
+      data: [],
+    }),
+    get_analyze_trace: () => ({
+      ...analyzeTrace,
+      hotSpots: [],
+      depthLimits: Object.fromEntries(
+        Object.keys(analyzeTrace.depthLimits).map(name => [name, []]),
+      ),
+    }),
+  });
+  await screen.findByRole("heading", {
+    name: "done. the types look good",
+  });
+  screen.getByText(/none of these takes 2% or more/);
+  screen.getByText("one line of code");
 });

@@ -2,18 +2,20 @@
 
 use super::{
     bench::{Metrics, OwnVersion, Run},
+    causes::{self, Cause, Cost, WORTH_A_LOOK, find_causes},
     files,
-    insights::{Declaration, HotCode, Magnet, Origin, describe, place_of},
-    patterns::TIME_OF_REMADE,
+    insights::{HotCode, Names, Origin, describe, place_of},
     setup,
-    why::{MATTERS, is_cheap, share_of, types_from},
 };
 use crate::source_files::{Place, SourceFiles};
 use crate::{
     analyze_trace::DepthLimitKind,
     app_data::old_config::without_dots,
     load_bearing::Branch,
-    validate::{trace_json::TRACE_JSON_FILENAME, types_json::TYPES_JSON_FILENAME},
+    validate::{
+        trace_json::TRACE_JSON_FILENAME,
+        types_json::{TYPES_JSON_FILENAME, TypesJsonSchema},
+    },
 };
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -26,6 +28,8 @@ use std::{
 
 /// Differences in time that are smaller than this could be anything
 const NOISE: f64 = 0.1;
+/// In seconds. Below this, nobody has to wait for it.
+const QUICK: f64 = 2.0;
 const MAX_FILES: usize = 8;
 /// per file
 const MAX_CODE: usize = 3;
@@ -313,14 +317,14 @@ pub fn report(
             let _ = writeln!(out, "\n{missing}");
         }
         write_errors(&mut out, &run.errors);
-        if metrics.total < 2.0 {
+        if metrics.total < QUICK {
             let _ = writeln!(
                 out,
                 "\nThat's quick already. If this project is slow in an editor or in CI, then make sure that this is the right tsconfig, and that it's the type checking that's slow."
             );
         }
     }
-    if metrics.total >= 2.0 && metrics.check < metrics.total * 0.5 {
+    if metrics.total >= QUICK && metrics.check < metrics.total * 0.5 {
         let _ = writeln!(
             out,
             "\nMost of the time isn't spent on checking types: parsing takes {:.2}s and binding {:.2}s. The project loads a lot of code, so look for files that don't have to be included (generated code, a large dependency that's imported for one type, a `types` option that's missing).",
@@ -328,8 +332,14 @@ pub fn report(
         );
     }
 
-    let causes = find_causes(run, paths, &mut sources);
-    write_conclusion(&mut out, run, &causes);
+    let causes = find_causes(
+        insights,
+        &run.types,
+        &|| run.file_graph(),
+        paths,
+        &mut sources,
+    );
+    write_conclusion(&mut out, metrics, &causes, paths);
 
     let total: f64 = insights.files.iter().map(|file| file.ms).sum();
     let _ = writeln!(
@@ -634,16 +644,17 @@ fn write_comparison(
     }
 }
 
-pub fn describe_with_place(run: &Run, id: usize, paths: &Paths) -> String {
-    let place = run
-        .types
+pub fn describe_with_place(
+    types: &TypesJsonSchema,
+    names: &Names,
+    id: usize,
+    paths: &Paths,
+) -> String {
+    let place = types
         .get(id)
         .and_then(place_of)
         .map_or(String::new(), |place| format!(" ({})", paths.place(&place)));
-    format!(
-        "`{}`{place} [id {id}]",
-        describe(&run.types, &run.insights.names, id)
-    )
+    format!("`{}`{place} [id {id}]", describe(types, names, id))
 }
 
 fn write_comparisons(out: &mut String, run: &Run, paths: &Paths) {
@@ -679,8 +690,8 @@ fn write_comparisons(out: &mut String, run: &Run, paths: &Paths) {
                 1 => String::new(),
                 count => format!(" ({count} times)"),
             },
-            describe_with_place(run, comparison.source, paths),
-            describe_with_place(run, comparison.target, paths)
+            describe_with_place(&run.types, &run.insights.names, comparison.source, paths),
+            describe_with_place(&run.types, &run.insights.names, comparison.target, paths)
         );
     }
 }
@@ -719,452 +730,98 @@ fn write_origins(out: &mut String, run: &Run) {
     }
 }
 
-/// For a few libraries it's known what to ask for instead
-pub fn lighter_version(magnet: &Magnet) -> Option<&'static str> {
-    let package = package_of(&magnet.place.path)?;
-    match (package, magnet.name.as_str()) {
-        ("zod", "ZodType" | "_ZodType" | "ZodObject" | "ZodTypeAny")
-            if magnet.place.path.contains("/v4/") =>
-        {
-            Some(
-                "Zod has a small base type that's made for this: accept `z.core.$ZodType` where it says `ZodType` now, and get the result with `z.output<T>` (or `z.input<T>`) and not with `T extends ZodType<infer Output>`. A `$ZodType` has no methods, so parse with `z.parse(schema, value)`. Everybody who passes a schema can keep doing what they do. In a project with 1.7 million types, two lines of this removed 44% of them.",
-            )
-        }
-        _ => None,
+fn show_cost(cost: &Cost, check: f64) -> String {
+    match cost {
+        Cost::Time { share, .. } => format!(
+            "**{} of the time**, about {:.2}s of {check:.2}s",
+            percent(*share, 1.0),
+            share * check
+        ),
+        Cost::Types { share, types } => format!(
+            "**{} of all types**, {}",
+            percent(*share, 1.0),
+            count(*types as u64)
+        ),
+        Cost::Unknown { times } => format!(
+            "**The compiler gave up on a type {}**",
+            match times {
+                1 => "once".to_string(),
+                times => format!("{} times", count(*times as u64)),
+            }
+        ),
     }
 }
 
-struct Cause {
-    /// how much of the work it's responsible for, as far as anyone can tell. From 0 to 1
-    weight: f64,
-    /// one sentence, without the evidence
-    summary: String,
-    text: String,
-}
-
-fn write_conclusion(out: &mut String, run: &Run, causes: &[Cause]) {
-    if run.metrics.total < 2.0 {
-        return;
-    }
+/// What to do first. That's always the largest causes and what they cost, and never whether that's "a lot": a few that take
+/// 3% to 9% each are easy to dismiss, and they were what made real projects faster.
+fn write_conclusion(out: &mut String, metrics: &Metrics, causes: &[Cause], paths: &Paths) {
     let _ = writeln!(out, "\n## In short\n");
-    let mut matter = causes
-        .iter()
-        .filter(|cause| cause.weight >= MATTERS)
-        .peekable();
-    if matter.peek().is_none() {
+    let largest = causes::largest(causes);
+    let are_small = !largest.iter().any(|cause| cause.is_worth_a_look());
+    if are_small {
         let _ = writeln!(
             out,
-            "No single cause stands out. The work is spread over the project, so a small change won't make a big difference. What's below is the best there is."
+            "**The types are most likely in good shape**: nothing that TypeSlayer looks for takes {} of the time or more{}. That's no proof, because a type that's used everywhere costs a little in a lot of places. In a real app with this result, changing how a few of those are declared made the check 7% faster.",
+            percent(WORTH_A_LOOK, 1.0),
+            if largest.iter().any(|cause| cause.is_hard_to_change()) {
+                ", apart from calls that are rarely easy to change"
+            } else {
+                ""
+            }
+        );
+    }
+    let intro = match (largest.len(), are_small) {
+        (0, _) => None,
+        (1, true) => Some("\nThis costs the most:\n"),
+        (_, true) => Some("\nThese cost the most, the largest first:\n"),
+        (1, false) => Some("This costs the most.\n"),
+        (_, false) => Some(
+            "These cost the most, the largest first. They can overlap, so don't add them up.\n",
+        ),
+    };
+    if let Some(intro) = intro {
+        let _ = writeln!(out, "{intro}");
+    }
+    for (i, cause) in largest.iter().enumerate() {
+        let _ = writeln!(
+            out,
+            "{}. {}: {}.{}",
+            i + 1,
+            show_cost(&cause.cost, metrics.check),
+            cause.what,
+            cause.place.as_ref().map_or(String::new(), |place| format!(
+                " Start at {}",
+                paths.place(place)
+            ))
+        );
+    }
+    let has_types = largest
+        .iter()
+        .any(|cause| matches!(cause.cost, Cost::Types { .. }));
+    if has_types {
+        let _ = writeln!(
+            out,
+            "\nThe compiler doesn't say how long it takes to make types. Most often that's less of the time than their share of all types."
+        );
+    }
+    if are_small {
+        let _ = writeln!(
+            out,
+            "\nIf the type check is too slow, then also look at how it's set up. That's often worth more than any type: files that two projects check, a build that checks everything again only to write declarations, or code that doesn't have to be there. `find_projects` with `measure: true` and `files` find those, and `guide` with the topic `fixes` says what to do about them."
         );
         return;
     }
-    for cause in matter.take(3) {
-        let _ = writeln!(out, "- {}", cause.summary);
-    }
-}
-
-fn find_causes(run: &Run, paths: &Paths, sources: &mut SourceFiles) -> Vec<Cause> {
-    let insights = &run.insights;
-    let type_count = insights.type_count.max(1) as f64;
-    let total_ms: f64 = insights.files.iter().map(|file| file.ms).sum();
-    let mut causes: Vec<Cause> = Vec::new();
-
-    for magnet in &insights.magnets {
-        let package = package_of(&magnet.place.path);
-        let Some(share) = share_of(magnet, &insights.origins, insights.type_count, total_ms) else {
-            continue;
-        };
-        let from_there = package.map_or(0, |package| types_from(package, &insights.origins));
-        let mut text = format!(
-            "**At least {} different types are compared with `{}`** ({}), and that took {}. The compiler works out every property and method of both sides, again for each of them{}. Most often that's because of one constraint, parameter or union that asks for all of `{}` and only needs a part of it. To fix it: ask for something smaller, like an `interface` with only what's used, or a base type.",
-            count(magnet.sources as u64),
-            magnet.name,
-            paths.place(&magnet.place),
-            duration(magnet.ms),
-            package.map_or(String::new(), |package| format!(
-                ". {} of all types are from `{package}`",
-                percent(from_there as f64, type_count)
-            )),
-            magnet.name,
+    let is_below_a_tenth = |cause: &&Cause| match cause.cost {
+        Cost::Time { share, .. } | Cost::Types { share, .. } => share < 0.1,
+        Cost::Unknown { .. } => false,
+    };
+    // for a project that's quick already, a few percent are nothing
+    if metrics.total >= QUICK && largest.iter().all(is_below_a_tenth) {
+        let _ = writeln!(
+            out,
+            "\nNone of them is large, and that's normal. They're still worth it: in real projects, fixing a few that are this small made the whole check up to about 10% faster."
         );
-        if let Some(advice) = lighter_version(magnet) {
-            let _ = write!(text, " {advice}");
-        }
-        if magnet.mentions.is_empty() {
-            let _ = write!(
-                text,
-                "\n   - No line of the project mentions it, so it's asked for by a dependency. Look at what's passed to that."
-            );
-        } else {
-            text += "\n   These lines ask for it, and the first ones are the most likely:";
-            for mention in &magnet.mentions {
-                let _ = write!(
-                    text,
-                    "\n   - {}{}",
-                    paths.place(mention),
-                    source_line(sources, mention)
-                );
-            }
-        }
-        let summary = match (package, magnet.mentions.first()) {
-            (Some(package), Some(mention)) => format!(
-                "**{} of all types are from `{package}`, and a lot of different types are compared with its `{}`.** Start at {}, which asks for it.",
-                percent(from_there as f64, type_count),
-                magnet.name,
-                paths.place(mention)
-            ),
-            (Some(package), None) => format!(
-                "**{} of all types are from `{package}`, and a lot of different types are compared with its `{}`.**",
-                percent(from_there as f64, type_count),
-                magnet.name
-            ),
-            (None, _) => format!(
-                "**Comparing with `{}` takes {} of the time.** It's declared at {}.",
-                magnet.name,
-                percent(magnet.ms, total_ms),
-                paths.place(&magnet.place)
-            ),
-        };
-        causes.push(Cause {
-            weight: share,
-            summary,
-            text,
-        });
     }
-
-    for remade in &insights.remade {
-        let whose = match &remade.package {
-            Some(package) => format!("`{package}`"),
-            None => paths.show(&remade.path),
-        };
-        let share = percent(remade.types as f64, type_count);
-        let mut cause = format!(
-            "**{share} of all types are unions that existed already.** {} different unions with types of {whose} are made again and again, {} times each. That's what happens when an object is spread whose type has a lot of optional properties: `{{ ...a, ...b }}` makes a new union for every property that `b` could have, and not only for those that are in it. To fix it: let `b` keep the small type of what's really in it. That's `const b = {{ … }} satisfies Css` instead of `const b: Css = {{ … }}`, and the same in what a function returns instead of writing down its return type. These unions are small, so that saves a lot of types and memory, and less time than you'd expect from their number.",
-            count(remade.different as u64),
-            count((remade.types / remade.different.max(1)) as u64),
-        );
-        if !remade.spreads.is_empty() {
-            cause += "\n   These have a type that's written down, and are spread the most. It's found by name, so see if it's the right one:";
-            for spread in &remade.spreads {
-                let _ = write!(
-                    cause,
-                    "\n   - {} `{}: {}` at {}",
-                    match spread.times {
-                        1 => "once".to_string(),
-                        times => format!("{} times", count(times as u64)),
-                    },
-                    spread.name,
-                    spread.type_name,
-                    paths.place(&spread.place)
-                );
-            }
-        }
-        causes.push(Cause {
-            weight: remade.share * TIME_OF_REMADE,
-            summary: match remade.spreads.first() {
-                Some(spread) => format!(
-                    "**{share} of all types are unions of {whose} that existed already, because objects with a large type are spread.** Start with `{}` at {}.",
-                    spread.name,
-                    paths.place(&spread.place)
-                ),
-                None => format!(
-                    "**{share} of all types are unions of {whose} that existed already, because objects with a large type are spread.**"
-                ),
-            },
-            text: cause,
-        });
-    }
-
-    for data in &insights.data {
-        let share = percent(data.ms, total_ms);
-        let place = paths.place(&data.place);
-        causes.push(Cause {
-            weight: data.share,
-            summary: format!(
-                "**Checking the data at {place} takes {share} of the time.** It's a literal of {} lines.",
-                count(data.lines as u64)
-            ),
-            text: format!(
-                "**Data that's checked like code.** {place} is a literal of {} lines, and takes {} ({share}). The compiler makes a type for everything in it, and most likely nobody needs those. To fix it: keep the data in a `.js` or `.json` file, and put a declaration next to it that only says what kind of data it is. For `users.js` that's `users.d.ts`, and for `users.json` it's `users.d.json.ts` with the compiler option `allowArbitraryExtensions`. An annotation alone doesn't help much, because then every line is compared with it.",
-                count(data.lines as u64),
-                duration(data.ms)
-            ),
-        });
-    }
-
-    if let Some(slowest) = insights.slow_calls.first() {
-        let mut cause = "**Calls of the same function that are slow together.** Each of them is too short to be noticed in the slowest code. The trace only has a part of those, so this is an estimate. To fix it: make the signature cheaper, because every call pays for it.".to_string();
-        for calls in &insights.slow_calls {
-            let _ = write!(
-                cause,
-                "\n   - {} ({}) for `{}(…)` in at least {} places, like {}",
-                duration(calls.ms),
-                percent(calls.ms, total_ms),
-                calls.name,
-                count(calls.places as u64),
-                paths.place(&calls.example)
-            );
-            if let Some(place) = &calls.declared {
-                let _ = write!(
-                    cause,
-                    ". Declared at {}{}",
-                    paths.place(place),
-                    source_line(sources, place)
-                );
-            } else {
-                cause += ". It isn't declared in the project, so there's rarely something to do about it";
-            }
-            if let Some(advice) = calls.advice {
-                let _ = write!(cause, ". {advice}");
-            }
-        }
-        // for a function of a dependency there's rarely something to do about it
-        let in_project = insights
-            .slow_calls
-            .iter()
-            .filter(|calls| calls.declared.is_some())
-            .map(|calls| calls.share)
-            .fold(0.0, f64::max);
-        causes.push(Cause {
-            weight: in_project.max((slowest.share * 0.25).min(MATTERS * 0.9)),
-            summary: match insights
-                .slow_calls
-                .iter()
-                .find(|calls| calls.declared.is_some())
-            {
-                Some(calls) => format!(
-                    "**Calls of `{}` take {} of the time**, in at least {} places. It's declared at {}.",
-                    calls.name,
-                    percent(calls.ms, total_ms),
-                    count(calls.places as u64),
-                    calls
-                        .declared
-                        .as_ref()
-                        .map_or(String::new(), |place| paths.place(place))
-                ),
-                None => String::new(),
-            },
-            text: cause,
-        });
-    }
-
-    for limit in &insights.depth_limits {
-        // every project with recursive types has these
-        if limit.kind.is_normal() {
-            continue;
-        }
-        // that's not something that anyone can fix, and it happens in healthy projects too
-        let is_standard = !limit.type_ids.is_empty()
-            && limit.type_ids.iter().all(|id| {
-                run.types
-                    .get(*id)
-                    .and_then(place_of)
-                    .is_some_and(|place| is_standard_library(&place.path))
-            });
-        if is_standard {
-            continue;
-        }
-        let (what, fix) = explain_limit(limit.kind);
-        let mut cause = format!(
-            "**A limit of the compiler was hit {}**: {what}. {fix}",
-            match limit.count {
-                1 => "once".to_string(),
-                count => format!("{} times", self::count(count as u64)),
-            }
-        );
-        for id in &limit.type_ids {
-            let _ = write!(cause, "\n   - {}", describe_with_place(run, *id, paths));
-        }
-        // with these it only takes another way, so they rarely matter
-        let is_minor = matches!(
-            limit.kind,
-            DepthLimitKind::TypeRelatedToDiscriminatedType | DepthLimitKind::RemoveSubtypes
-        );
-        causes.push(Cause {
-            weight: if is_minor { MATTERS / 2.0 } else { MATTERS },
-            summary: format!(
-                "**The compiler gave up {}**: {what}.",
-                match limit.count {
-                    1 => "on a type once".to_string(),
-                    count => format!("on a type {} times", self::count(count as u64)),
-                }
-            ),
-            text: cause,
-        });
-    }
-
-    let minimum = 300.max(insights.type_count / 50);
-    let prolific: Vec<&Declaration> = insights
-        .declarations
-        .iter()
-        .filter(|declaration| {
-            declaration.types >= minimum && !is_standard_library(&declaration.place.path)
-        })
-        .take(6)
-        .collect();
-    if !prolific.is_empty() {
-        let first = prolific[0];
-        let weight = first.types as f64 / type_count;
-        let summary = format!(
-            "**`{}` makes {} of all types.** It's declared at {}.",
-            first.name,
-            percent(first.types as f64, type_count),
-            paths.place(&first.place)
-        );
-        let mut cause = "**These declarations make the most types.** Every different set of type arguments makes new ones, and recursive or mapped types make them for every level and every property. To fix it: use them with smaller or fewer different types, stop the recursion earlier, or write the result down as an `interface`, so that it's made once.".to_string();
-        for declaration in prolific {
-            let _ = write!(
-                cause,
-                "\n   - {} types ({}): `{}` {}{}",
-                count(declaration.types as u64),
-                percent(declaration.types as f64, insights.type_count as f64),
-                declaration.name,
-                paths.place(&declaration.place),
-                source_line(sources, &declaration.place)
-            );
-            if let Some(package) = package_of(&declaration.place.path) {
-                let _ = write!(
-                    cause,
-                    " (from the dependency `{package}`, so change how it's used, or look for a newer version)"
-                );
-            }
-        }
-        causes.push(Cause {
-            weight,
-            summary,
-            text: cause,
-        });
-    }
-
-    let unions: Vec<_> = insights
-        .unions
-        .iter()
-        .filter(|union| {
-            !is_cheap(union.ms, total_ms)
-                && !union
-                    .place
-                    .as_ref()
-                    .is_some_and(|place| is_standard_library(&place.path))
-        })
-        .collect();
-    // the standard library has one of about 900 members, that comes back in variations without a name
-    if let Some(largest) = unions.iter().find(|union| union.members >= 1_000) {
-        let weight = largest.ms / total_ms.max(1.0);
-        let summary = format!(
-            "**Comparing with a union of {} members takes {} of the time.**",
-            count(largest.members as u64),
-            percent(largest.ms, total_ms)
-        );
-        let mut cause = "**Large unions.** Comparing with a union can take a comparison with every member, and combining unions multiplies them. Most often they come from template literal types or from `keyof` something big. To fix it: don't spell out every combination (check the parts separately, or accept `string` and check the format in one place), and keep large unions out of props and parameters that are used a lot.".to_string();
-        for union in unions.iter().take(4) {
-            let place = union.place.as_ref();
-            let _ = write!(
-                cause,
-                "\n   - {} members, {} to compare: `{}` {}[id {}]{}",
-                count(union.members as u64),
-                duration(union.ms),
-                describe(&run.types, &run.insights.names, union.id),
-                place.map_or(String::new(), |place| format!("{} ", paths.place(place))),
-                union.id,
-                place.map_or(String::new(), |place| source_line(sources, place))
-            );
-        }
-        causes.push(Cause {
-            weight,
-            summary,
-            text: cause,
-        });
-    }
-
-    let intersections: Vec<_> = insights
-        .intersections
-        .iter()
-        .filter(|intersection| intersection.place.is_some() && !is_cheap(intersection.ms, total_ms))
-        .take(4)
-        .collect();
-    if let Some(slowest) = intersections.first() {
-        let weight = slowest.ms / total_ms.max(1.0);
-        let summary = format!(
-            "**Comparing with an intersection of {} types takes {} of the time.**",
-            slowest.members,
-            percent(slowest.ms, total_ms)
-        );
-        let mut cause = "**Intersections of many types.** Those are checked member by member, every time again. An `interface` that `extends` the same types is checked once and compared by name, so prefer that where possible.".to_string();
-        for intersection in intersections {
-            let _ = write!(
-                cause,
-                "\n   - {} members: {}",
-                intersection.members,
-                describe_with_place(run, intersection.id, paths)
-            );
-        }
-        causes.push(Cause {
-            weight,
-            summary,
-            text: cause,
-        });
-    }
-
-    let mut by_package: BTreeMap<&str, f64> = BTreeMap::new();
-    let mut total = 0.0;
-    for file in &insights.files {
-        total += file.ms;
-        if let Some(package) = package_of(&file.path)
-            && !is_standard_library(&file.path)
-        {
-            *by_package.entry(package).or_default() += file.ms;
-        }
-    }
-    let mut by_package: Vec<_> = by_package
-        .into_iter()
-        .filter(|(_, ms)| *ms >= total * 0.05)
-        .collect();
-    by_package.sort_by(|a, b| b.1.total_cmp(&a.1));
-    if let Some((package, ms)) = by_package.first() {
-        let weight = ms / total;
-        let summary = format!(
-            "**Checking the declarations of `{package}` takes {} of the time.**",
-            percent(*ms, total)
-        );
-        let mut cause = "**Checking the declarations of dependencies takes a noticeable part of the time.** That's about the declarations themselves, and not about how they're used. See if there's a newer version, or if what imports them can do without, or can import something more specific.".to_string();
-        for (package, ms) in by_package.iter().take(5) {
-            let _ = write!(
-                cause,
-                "\n   - {} ({}) `{package}`",
-                percent(*ms, total),
-                duration(*ms)
-            );
-            if let Some(way) = way_to_package(run, package, paths) {
-                let _ = write!(cause, ", because of {way}");
-            }
-        }
-        cause += "\n   - The compiler option `skipLibCheck` leaves out exactly this part. What it costs: mistakes inside of `.d.ts` files aren't reported anymore, also in those of the project, and it doesn't help with types that are slow where they're used. So that's for the user to decide.";
-        causes.push(Cause {
-            weight,
-            summary,
-            text: cause,
-        });
-    }
-
-    if !insights.duplicate_packages.is_empty() {
-        let mut cause = "**There's more than one copy of some packages.** Their types are loaded and compared as if they have nothing to do with each other. Deduplicate them if they're large.".to_string();
-        for package in insights.duplicate_packages.iter().take(8) {
-            let versions: Vec<&str> = package
-                .instances
-                .iter()
-                .map(|i| i.version.as_str())
-                .collect();
-            let _ = write!(cause, "\n   - `{}`: {}", package.name, versions.join(", "));
-        }
-        // it's always there in a monorepo, and it rarely costs much
-        causes.push(Cause {
-            weight: 0.0,
-            summary: String::new(),
-            text: cause,
-        });
-    }
-    causes.sort_by(|a, b| b.weight.total_cmp(&a.weight));
-    causes
 }
 
 fn write_causes(out: &mut String, causes: &[Cause]) {
@@ -1172,7 +829,7 @@ fn write_causes(out: &mut String, causes: &[Cause]) {
     if causes.is_empty() {
         let _ = writeln!(
             out,
-            "Nothing stands out: no declaration makes an unusual number of types, and there are no very large unions. Work from the slowest code above, and see `findings` for the largest and most used types. If that's evenly spread out too, then the project may just be this big, and that's worth telling the user."
+            "None that TypeSlayer knows of: no declaration makes an unusual number of types, and there are no very large unions. Work from the slowest code above, and see `findings` for the largest and most used types. If that's evenly spread out too, then the project may just be this big, and that's worth telling the user."
         );
     }
     for (i, cause) in causes.iter().enumerate() {
@@ -1212,33 +869,6 @@ fn write_worth_knowing(out: &mut String, run: &Run, paths: &Paths, sources: &mut
     if literals.len() > 5 {
         let _ = writeln!(out, "- … {} more", literals.len() - 5);
     }
-}
-
-/// From the last file of the project to the package, like `src/a.ts:1 → sass → immutable`
-fn way_to_package(run: &Run, package: &str, paths: &Paths) -> Option<String> {
-    let graph = run.file_graph()?;
-    let slowest = run
-        .insights
-        .files
-        .iter()
-        .filter(|file| package_of(&file.path) == Some(package))
-        .max_by(|a, b| a.ms.total_cmp(&b.ms))?;
-    let way = graph.way_to(graph.find(&slowest.path)?, &mut SourceFiles::default());
-    let start = way
-        .iter()
-        .rposition(|step| package_of(&step.path).is_none())?;
-    let line = way.get(start + 1)?.line;
-    let mut steps = vec![match line {
-        Some(line) => format!("{}:{line}", paths.show(&way[start].path)),
-        None => paths.show(&way[start].path),
-    }];
-    for step in &way[start + 1..] {
-        let name = format!("`{}`", package_of(&step.path)?);
-        if steps.last() != Some(&name) {
-            steps.push(name);
-        }
-    }
-    Some(steps.join(" → "))
 }
 
 fn write_next_steps(out: &mut String, run: &Run, has_baseline: bool) {
@@ -1340,8 +970,8 @@ fn write_slowest_comparison(out: &mut String, run: &Run, code: &HotCode, paths: 
             out,
             "  - {} of that to see if {} is assignable to {}",
             duration(ms),
-            describe_with_place(run, source, paths),
-            describe_with_place(run, target, paths)
+            describe_with_place(&run.types, &run.insights.names, source, paths),
+            describe_with_place(&run.types, &run.insights.names, target, paths)
         );
     }
 }
@@ -1570,7 +1200,11 @@ fn write_types(out: &mut String, run: &Run, ids: &[usize], name: Option<&str>, p
     let set: HashSet<usize> = ids.iter().copied().collect();
 
     if ids.len() == 1 {
-        let _ = writeln!(out, "# {}\n", describe_with_place(run, *first, paths));
+        let _ = writeln!(
+            out,
+            "# {}\n",
+            describe_with_place(&run.types, &run.insights.names, *first, paths)
+        );
     } else {
         let types_count = count(ids.len() as u64);
         // a line can be in the middle of something, and then its types are only called `T` or `K`
@@ -1671,7 +1305,11 @@ fn write_types(out: &mut String, run: &Run, ids: &[usize], name: Option<&str>, p
         for (kind, targets) in by_kind {
             let _ = writeln!(out, "- {kind} ({}):", count(targets.len() as u64));
             for target in targets.iter().take(6) {
-                let _ = writeln!(out, "  - {}", describe_with_place(run, *target, paths));
+                let _ = writeln!(
+                    out,
+                    "  - {}",
+                    describe_with_place(&run.types, &run.insights.names, *target, paths)
+                );
             }
         }
     }
@@ -1730,8 +1368,8 @@ fn write_types(out: &mut String, run: &Run, ids: &[usize], name: Option<&str>, p
                 out,
                 "- {} to see if {} is assignable to {}",
                 duration(comparison.ms),
-                describe_with_place(run, comparison.source, paths),
-                describe_with_place(run, comparison.target, paths)
+                describe_with_place(&run.types, &run.insights.names, comparison.source, paths),
+                describe_with_place(&run.types, &run.insights.names, comparison.target, paths)
             );
         }
     }
@@ -1783,7 +1421,11 @@ fn write_branches(out: &mut String, run: &Run, branch: &Branch, depth: usize, pa
                     child.id
                 )
             }
-            _ => write!(out, ": {}", describe_with_place(run, child.id, paths)),
+            _ => write!(
+                out,
+                ": {}",
+                describe_with_place(&run.types, &run.insights.names, child.id, paths)
+            ),
         };
         if child.own > 1 {
             let _ = write!(out, ", {} versions", count(child.own as u64));
@@ -1805,6 +1447,35 @@ fn write_branches(out: &mut String, run: &Run, branch: &Branch, depth: usize, pa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starts_with_what_costs_the_most() {
+        let paths = Paths(PathBuf::from("/p"));
+        let conclusion = |seconds: f64, causes: &[Cause]| {
+            let metrics = Metrics {
+                check: seconds,
+                total: seconds,
+                ..Metrics::default()
+            };
+            let mut out = String::new();
+            write_conclusion(&mut out, &metrics, causes, &paths);
+            out
+        };
+        let causes = causes::tests::project(&[6.0, 3.0], vec![]);
+        let text = conclusion(20.0, &causes);
+        let first = "1. **6% of the time**, about 1.20s of 20.00s: one line of code. Start at 0.ts";
+        assert!(text.contains(first), "{text}");
+        assert!(text.contains("2. **3% of the time**"), "{text}");
+        assert!(text.contains("They're still worth it"), "{text}");
+        // a few percent of nothing are nothing
+        assert!(!conclusion(1.0, &causes).contains("still worth it"));
+
+        let text = conclusion(20.0, &causes::tests::project(&[1.0], vec![]));
+        assert!(text.contains("most likely in good shape"), "{text}");
+        assert!(text.contains("1. **1% of the time**"), "{text}");
+        let text = conclusion(20.0, &[]);
+        assert!(!text.contains("cost the most"), "{text}");
+    }
 
     #[test]
     fn shows_short_paths() {

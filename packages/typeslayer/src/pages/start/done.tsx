@@ -16,8 +16,13 @@ import {
   stripPackageJson,
 } from "../../components/utils";
 import { useRun } from "../../contexts/run-context";
-import { useProjectRoot, useSelectedTsconfig } from "../../hooks/tauri-hooks";
+import {
+  useProjectRoot,
+  useSelectedTsconfig,
+  useWhy,
+} from "../../hooks/tauri-hooks";
 import { type Finding, useFindings, useTotals } from "../findings/use-findings";
+import { Largest } from "./largest";
 
 const Stat = ({
   value,
@@ -78,6 +83,8 @@ export const DonePage = () => {
   const { data: tsconfig } = useSelectedTsconfig();
   const findings = useFindings();
   const totals = useTotals();
+  const { data: why } = useWhy();
+  const causes = why?.largest ?? [];
   const problems = findings.filter(({ isProblem }) => isProblem).length;
 
   return (
@@ -88,8 +95,21 @@ export const DonePage = () => {
       >
         <Box sx={{ flex: "1 1 420px" }}>
           <Headline>
-            {problems === 0 ? (
-              "done. nothing stands out"
+            {why?.isWorthALook ? (
+              <>
+                done. start with{" "}
+                <Molten>
+                  {causes.length === 1
+                    ? "the largest cause"
+                    : `the ${numbers[causes.length]} largest causes`}
+                </Molten>
+              </>
+            ) : problems === 0 ? (
+              why ? (
+                "done. the types look good"
+              ) : (
+                "done"
+              )
             ) : (
               <>
                 done.{" "}
@@ -142,6 +162,10 @@ export const DonePage = () => {
         <Stat value={totals.relations} label="relations between them" />
         <Stat value={totals.files} label="files" />
       </Stack>
+
+      {causes.length > 0 && (
+        <Largest causes={causes} areSmall={!why?.isWorthALook} />
+      )}
 
       <Box>
         <Box

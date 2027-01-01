@@ -19,11 +19,12 @@ The place that's slow is where the work was _asked for_. The cause is most often
 
 ## How to work
 
-1. `benchmark` first. Its report starts with what matters most, if anything stands out. Then it has the time, the slow code, the declarations that make the most types, and the limits that were hit.
+1. `benchmark` first. Its report starts with the largest causes, and what each of them costs. Then it has the time, the slow code, the declarations that make the most types, and the limits that were hit.
 2. Read the declarations it points to, and say which of the three reasons it is. If you can't, use `inspect` on the line or the type, and then the other tools below.
 3. Change one thing. Then `benchmark` again, and compare.
 4. Believe the number of types and instantiations before the time. They're the same every run, and the time isn't. A time that's a few percent better can be luck.
-5. Keep what helps, undo what doesn't, and stop when what's left is spread out evenly. A project can also just be large: `files` shows which packages and imports make it that.
+5. Keep what helps, undo what doesn't, and go on with the next cause. Don't dismiss one because it's only 3% or 5%: in ten large projects, most of what was worth fixing in the types was that small, and a few of them together made a check up to about 10% faster. Stop when it's fast enough, or when the report says that the types are most likely in good shape. It still lists the largest causes then. That's no proof that there's nothing to find: a type that's used everywhere costs a little in a lot of places.
+6. Look at the setup too. In the same ten projects it was often worth more than the types: files that two projects check, or a build that checks everything again only to write declarations. `find_projects` with `measure: true` and [Fixes](references/fixes.md) help with that. A project can also just be large: `files` shows which packages and imports make it that.
 
 Never trade correctness for speed without asking: no `any`, no `@ts-ignore`, no leaving out files. If a fix makes a type wider (like a union that becomes `string`), say what isn't checked anymore, and let the user decide.
 

@@ -28,6 +28,16 @@ const SLOW_FILE = 100_000;
 /** Every project with recursive types has these */
 export const NORMAL_LIMIT = "recursiveTypeRelatedTo_DepthLimit";
 
+/** With these, the compiler only takes another way. Almost every large project has them, and they were never what's slow. */
+const MINOR_LIMITS = new Set([
+  NORMAL_LIMIT,
+  "traceUnionsOrIntersectionsTooLarge_DepthLimit",
+  "typeRelatedToDiscriminatedType_DepthLimit",
+  "removeSubtypes_DepthLimit",
+]);
+
+export const isMinorLimit = (name: string) => MINOR_LIMITS.has(name);
+
 export const isStandardLibrary = (path: string | undefined) =>
   path !== undefined &&
   /[\\/](typescript|@typescript[\\/][^\\/]+)[\\/]lib[\\/]lib\.[^\\/]*\.d\.ts$/.test(
@@ -47,9 +57,10 @@ export const countOutliers = (values: number[]) => {
 export const times = (count: number) =>
   count === 1 ? "once" : `${count.toLocaleString()} times`;
 
+/** Without the minor ones */
 export const countLimits = (depthLimits: AnalyzeTraceResult["depthLimits"]) =>
   Object.entries(depthLimits).reduce(
-    (total, [name, hits]) => total + (name === NORMAL_LIMIT ? 0 : hits.length),
+    (total, [name, hits]) => total + (isMinorLimit(name) ? 0 : hits.length),
     0,
   );
 
@@ -66,10 +77,13 @@ export const useLimitSummary = () => {
     return null;
   }
   const [worst] = Object.entries(analyzeTrace.depthLimits)
-    .filter(([name]) => name !== NORMAL_LIMIT)
+    .filter(([name]) => !isMinorLimit(name))
     .sort(([, a], [, b]) => b.length - a.length)[0];
   return {
     count: countLimits(analyzeTrace.depthLimits),
+    hasMinor: Object.entries(analyzeTrace.depthLimits).some(
+      ([name, hits]) => isMinorLimit(name) && hits.length > 0,
+    ),
     to: limitRoute(worst),
   };
 };
@@ -130,7 +144,9 @@ export const useFindings = (): Finding[] => {
       value: hits === 0 ? "none" : times(hits),
       meaning:
         hits === 0
-          ? "the compiler never gave up on a type"
+          ? limits.hasMinor
+            ? "only some that almost every large project has, and they're rarely slow"
+            : "the compiler never gave up on a type"
           : "the compiler gave up on a type. it doesn't always report an error for that",
       isProblem: hits > 0,
       to: hits > 0 ? limits.to : limitRoute("instantiateType_DepthLimit"),
@@ -239,8 +255,11 @@ export const useFindings = (): Finding[] => {
           : `${packages
               .slice(0, 3)
               .map(({ name }) => name)
-              .join(", ")}${packages.length > 3 ? ", …" : ""}`,
-      isProblem: packages.length > 0,
+              .join(
+                ", ",
+              )}${packages.length > 3 ? ", …" : ""}. that rarely takes a noticeable part of the time`,
+      // in ten large projects, it never did
+      isProblem: false,
       to: "/findings/duplicate-packages",
       link: packages.length === 0 ? "what it checks" : "look at the packages",
     });

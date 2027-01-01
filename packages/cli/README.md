@@ -18,7 +18,7 @@ Or add it to a project with `npm install --save-dev @typeslayer/cli`, and use it
 typeslayer-cli benchmark
 ```
 
-That type checks the project in this directory with its own compiler, and says where the time goes, which types are the likely cause, and what to do about it. Run it again after a change, and it compares the two.
+That type checks the project in this directory with its own compiler. It starts with what costs the most and how much that is, and then says why, and what to do about it. Run it again after a change, and it compares the two.
 
 After that, these are about the last benchmark:
 

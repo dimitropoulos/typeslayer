@@ -8,7 +8,7 @@ const pages: { title: string; path: string; what: string }[] = [
   {
     title: "Start",
     path: "/start",
-    what: "runs your compiler and makes everything that the other pages show. if your project needs special flags, this is where they go.",
+    what: "runs your compiler and makes everything that the other pages show. then it starts with what costs the most: how much of the time or of the types it is, and where it is. if your project needs special flags, this is where they go.",
   },
   {
     title: "Search Types",
