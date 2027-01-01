@@ -5,6 +5,7 @@ import {
   useTreemap,
   useTypeGraphLimitedNodeAndLinkStats,
   useWhy,
+  type Why,
 } from "../../hooks/tauri-hooks";
 import { fileName, formatMicroseconds } from "../../components/utils";
 import type { AnalyzeTraceResult } from "../../types/analyze-trace";
@@ -73,6 +74,12 @@ export const useLimitSummary = () => {
   };
 };
 
+/** What adds up to a lot. Calls of a dependency do that too, but there's rarely something to do about those. */
+export const addsUp = (why: Why | undefined) => ({
+  data: why?.data ?? [],
+  slowCalls: (why?.slowCalls ?? []).filter(({ declared }) => declared),
+});
+
 export const useFindings = (): Finding[] => {
   const { data: stats } = useTypeGraphLimitedNodeAndLinkStats();
   const { data: analyzeTrace } = useAnalyzeTrace();
@@ -87,7 +94,18 @@ export const useFindings = (): Finding[] => {
     const [magnet] = why.magnets;
     const share = (types: number) =>
       `${((types / appStats.typesCount) * 100).toFixed(0)}%`;
-    if (magnet || largest) {
+    const [remade] = why.remade;
+    if (!magnet && remade) {
+      findings.push({
+        title: "type origins",
+        value: `${(remade.share * 100).toFixed(0)}%`,
+        meaning:
+          "of all types are unions that existed already, because objects with a large type are spread",
+        isProblem: true,
+        to: "/findings/type-origins",
+        link: "see what's spread",
+      });
+    } else if (magnet || largest) {
       findings.push({
         title: "type origins",
         value: magnet?.package
@@ -120,17 +138,24 @@ export const useFindings = (): Finding[] => {
     });
 
     const { hotSpots } = analyzeTrace;
+    const { data: allData, slowCalls } = addsUp(why);
+    const [data] = allData;
+    const [calls] = slowCalls;
+    const count = hotSpots.length + allData.length + slowCalls.length;
     findings.push({
       title: "hot spots",
-      value: hotSpots.length === 0 ? "none" : hotSpots.length.toLocaleString(),
+      value: count === 0 ? "none" : count.toLocaleString(),
       meaning:
-        hotSpots.length === 0
-          ? "no file takes much longer than the others"
-          : `the slowest one takes ${formatMicroseconds(hotSpots[0].duration)}`,
-      isProblem: hotSpots.length > 0,
+        hotSpots.length > 0
+          ? `the slowest one takes ${formatMicroseconds(hotSpots[0].duration)}`
+          : data
+            ? `the data in ${fileName(data.path)} takes ${formatMicroseconds(data.ms * 1000)}`
+            : calls
+              ? `all calls of ${calls.name} together take about ${formatMicroseconds(calls.ms * 1000)}`
+              : "no file takes much longer than the others",
+      isProblem: count > 0,
       to: "/findings/hot-spots",
-      link:
-        hotSpots.length === 0 ? "how it's decided" : "look at the hot spots",
+      link: count === 0 ? "how it's decided" : "look at the hot spots",
     });
   }
 

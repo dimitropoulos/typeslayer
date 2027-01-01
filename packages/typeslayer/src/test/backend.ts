@@ -362,6 +362,36 @@ const answers = {
       },
     ],
     costly: [],
+    remade: [
+      {
+        path: "/doom/node_modules/csstype/index.d.ts",
+        package: "csstype",
+        types: 200,
+        share: 0.2,
+        different: 40,
+        spreads: [
+          {
+            name: "muted",
+            typeName: "Css",
+            path: demons,
+            line: 20,
+            times: 49,
+          },
+        ],
+      },
+    ],
+    slowCalls: [
+      {
+        name: "api.summon",
+        ms: 900,
+        share: 0.1,
+        places: 48,
+        example: { path: demons, line: 30 },
+        declared: { path: weapons, line: 8 },
+        advice: "It uses `Extract` or `Exclude`.",
+      },
+    ],
+    data: [{ path: weapons, line: 3, lines: 1_300, ms: 1_200, share: 0.12 }],
   }),
   get_load_bearing_types: () => ({
     types: [

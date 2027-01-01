@@ -1065,11 +1065,52 @@ export interface Magnet {
   mentions: { path: string; line: number; code: string | null }[];
 }
 
+interface CodePlace {
+  path: string;
+  line: number;
+}
+
+/** Unions that are made again and again, because objects with a large type are spread */
+export interface RemadeUnions {
+  /** where the types in them are declared */
+  path: string;
+  package: string | null;
+  types: number;
+  /** of all types. From 0 to 1 */
+  share: number;
+  different: number;
+  /** found by name, the ones that are spread most often first */
+  spreads: (CodePlace & { name: string; typeName: string; times: number })[];
+}
+
+/** A function whose calls are only slow together */
+export interface SlowCalls {
+  name: string;
+  ms: number;
+  /** of the time. From 0 to 1 */
+  share: number;
+  places: number;
+  example: CodePlace;
+  declared: CodePlace | null;
+  advice: string | null;
+}
+
+/** A large literal with nothing but data */
+export interface LiteralData extends CodePlace {
+  lines: number;
+  ms: number;
+  /** of the time. From 0 to 1 */
+  share: number;
+}
+
 export interface Why {
   origins: OriginOfTypes[];
   magnets: Magnet[];
   /** the large unions and intersections that take a noticeable part of the time */
   costly: TypeId[];
+  remade: RemadeUnions[];
+  slowCalls: SlowCalls[];
+  data: LiteralData[];
 }
 
 export const useWhy = () =>

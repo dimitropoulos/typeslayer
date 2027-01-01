@@ -11,6 +11,7 @@ pub mod files;
 pub mod findings;
 pub mod guides;
 pub mod insights;
+pub mod patterns;
 pub mod projects;
 pub mod query;
 pub mod report;

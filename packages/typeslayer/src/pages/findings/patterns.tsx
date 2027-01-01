@@ -1,0 +1,239 @@
+import { Box, Stack, Typography } from "@mui/material";
+import {
+  CellText,
+  codeStyles,
+  InlineCode,
+  plateStyles,
+} from "@typeslayer/common";
+import { lowercaseSentences, WithCode } from "@typeslayer/docs";
+import type { ReactNode } from "react";
+import { OpenablePath } from "../../components/openable-path";
+import { CopyPromptButton } from "../../components/page";
+import { tableStyles } from "../../components/table-styles";
+import { fileName, formatMicroseconds } from "../../components/utils";
+import type {
+  LiteralData,
+  RemadeUnions,
+  SlowCalls,
+} from "../../hooks/tauri-hooks";
+
+const percent = (share: number) => `${(share * 100).toFixed(0)}%`;
+
+const Panel = ({
+  title,
+  prompt,
+  children,
+}: {
+  title: string;
+  prompt: string;
+  children: ReactNode;
+}) => (
+  <Box component="section" sx={{ ...plateStyles, p: 2.5 }}>
+    <Stack
+      direction="row"
+      sx={{ gap: 3, alignItems: "flex-start", flexWrap: "wrap", mb: 1 }}
+    >
+      <Typography variant="h4" component="h2" sx={{ flex: "1 1 460px" }}>
+        {title}
+      </Typography>
+      <CopyPromptButton prompt={prompt} />
+    </Stack>
+    <Stack sx={{ gap: 1.5, maxWidth: 1000 }}>{children}</Stack>
+  </Box>
+);
+
+/** Where the cost comes from when objects with a large type are spread */
+export const RemadePanel = ({ remade }: { remade: RemadeUnions }) => {
+  const { types, share, different, spreads } = remade;
+  const whose = remade.package ?? fileName(remade.path);
+  return (
+    <Panel
+      title={`${percent(share)} of all types are unions that existed already`}
+      prompt={`TypeScript makes ${types.toLocaleString()} unions with types of ${whose} that existed already (${percent(share)} of all types). That happens when an object is spread whose type has a lot of optional properties. These have a type that's written down, and are spread the most:\n${spreads
+        .map(
+          ({ name, typeName, path, line, times }) =>
+            `- \`${name}: ${typeName}\` ${path}:${line}, ${times.toLocaleString()} times`,
+        )
+        .join(
+          "\n",
+        )}\n\nIt's found by name, so see if it's the right type first. Then use \`satisfies\` instead of the annotation or the return type, for these and all others like them, so that they keep the small type of what's in them. Don't change what the code does. Use the \`benchmark\` tool of TypeSlayer before and after, to see that there are no new errors, and how many types and how much time it saves.`}
+    >
+      <Typography>
+        {different.toLocaleString()} different unions with types of{" "}
+        <InlineCode>{whose}</InlineCode> are made again and again. that's what
+        happens when an object is spread whose type has a lot of optional
+        properties: <InlineCode>{"{ ...a, ...b }"}</InlineCode> makes a union
+        for every property that <InlineCode>b</InlineCode> could have, and not
+        only for those that are in it. they're small, so this is more about
+        memory than about time.
+      </Typography>
+      <Typography variant="h5" component="h3">
+        what to do
+      </Typography>
+      <Typography>
+        keep the small type of what's really in there:{" "}
+        <InlineCode>{"const b = { … } satisfies Css"}</InlineCode> instead of{" "}
+        <InlineCode>{"const b: Css = { … }"}</InlineCode>, and the same in what
+        a function returns.
+      </Typography>
+      {spreads.length > 0 && (
+        <Box sx={{ overflowX: "auto" }}>
+          <Box component="table" sx={tableStyles}>
+            <thead>
+              <tr>
+                <th>has a type that's written down</th>
+                <th>where</th>
+                <th className="number">spread</th>
+              </tr>
+            </thead>
+            <tbody>
+              {spreads.map(({ name, typeName, path, line, times }) => (
+                <tr key={name}>
+                  <Box component="td" sx={codeStyles}>
+                    <CellText>
+                      {name}: {typeName}
+                    </CellText>
+                  </Box>
+                  <td>
+                    <OpenablePath
+                      absolutePath={path}
+                      line={line}
+                      character={1}
+                    />
+                  </td>
+                  <td className="number">
+                    {times === 1 ? "once" : `${times.toLocaleString()} times`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Box>
+        </Box>
+      )}
+    </Panel>
+  );
+};
+
+/** Calls that are too short to be a hot spot, and aren't when they're added up */
+export const SlowCallsPanel = ({ calls }: { calls: SlowCalls[] }) => (
+  <Panel
+    title="calls that are slow together"
+    prompt={`Calls of these functions take long to type check when they're added up, although none of them does by itself:\n${calls
+      .map(
+        ({ name, ms, share, places, example, declared }) =>
+          `- \`${name}\`: about ${formatMicroseconds(ms * 1000)} (${percent(share)}) in at least ${places.toLocaleString()} places, like ${example.path}:${example.line}${declared ? `. declared at ${declared.path}:${declared.line}` : ""}`,
+      )
+      .join(
+        "\n",
+      )}\n\nFind out what makes the signature expensive, and make it cheaper without changing what the calls accept and return. The topic \`fixes\` of TypeSlayer's \`guide\` tool has what helps. Check with the \`benchmark\` and \`inspect\` tools.`}
+  >
+    <Typography>
+      none of these is slow by itself, so they aren't in the list of hot spots.
+      every call pays for what the signature asks for, so that's what to make
+      cheaper. short calls are only in the trace now and then, so the times are
+      an estimate.
+    </Typography>
+    <Box sx={{ overflowX: "auto" }}>
+      <Box component="table" sx={tableStyles}>
+        <thead>
+          <tr>
+            <th>calls of</th>
+            <th>declared at</th>
+            <th>one of the slowest</th>
+            <th className="number">places</th>
+            <th className="number">time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {calls.map(({ name, ms, share, places, example, declared }) => (
+            <tr key={name}>
+              <Box component="td" sx={codeStyles}>
+                <CellText>{name}</CellText>
+              </Box>
+              <td>
+                {declared ? (
+                  <OpenablePath
+                    absolutePath={declared.path}
+                    line={declared.line}
+                    character={1}
+                  />
+                ) : (
+                  <Typography variant="body2" color="textSecondary">
+                    not in the project, so there's rarely something to do
+                  </Typography>
+                )}
+              </td>
+              <td>
+                <OpenablePath
+                  absolutePath={example.path}
+                  line={example.line}
+                  character={1}
+                />
+              </td>
+              <td className="number">{places.toLocaleString()}</td>
+              <td className="number">
+                {formatMicroseconds(ms * 1000)} ({percent(share)})
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Box>
+    </Box>
+    {calls.map(
+      ({ name, advice }) =>
+        advice && (
+          <Typography key={name} component="div">
+            <InlineCode>{name}</InlineCode>:{" "}
+            <WithCode>{lowercaseSentences(advice)}</WithCode>
+          </Typography>
+        ),
+    )}
+  </Panel>
+);
+
+/** Large literals, where nobody needs a type for every line */
+export const DataPanel = ({ data }: { data: LiteralData[] }) => (
+  <Panel
+    title="data that's checked like code"
+    prompt={`These literals are only data, and type checking them takes a noticeable part of the time:\n${data
+      .map(
+        ({ path, line, lines, ms, share }) =>
+          `- ${path}:${line}, ${lines.toLocaleString()} lines, ${formatMicroseconds(ms * 1000)} (${percent(share)})`,
+      )
+      .join(
+        "\n",
+      )}\n\nKeep the data in a \`.js\` or \`.json\` file, and put a declaration next to it that only says what kind of data it is (\`users.d.ts\` for \`users.js\`, and \`users.d.json.ts\` with the compiler option \`allowArbitraryExtensions\` for \`users.json\`). Make sure that it's still loaded the same way at runtime. Check with the \`benchmark\` tool of TypeSlayer.`}
+  >
+    <Typography>
+      the compiler makes a type for everything in there, and most likely nobody
+      needs those.
+    </Typography>
+    <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
+      {data.map(({ path, line, lines, ms, share }) => (
+        <Box
+          component="li"
+          key={`${path}:${line}`}
+          sx={{ py: 1, borderTop: 1, borderColor: "divider" }}
+        >
+          <OpenablePath absolutePath={path} line={line} character={1} />
+          <Typography variant="body2" color="textSecondary">
+            {lines.toLocaleString()} lines, {formatMicroseconds(ms * 1000)} (
+            {percent(share)})
+          </Typography>
+        </Box>
+      ))}
+    </Box>
+    <Typography variant="h5" component="h3">
+      what to do
+    </Typography>
+    <Typography>
+      keep the data in a <InlineCode>.js</InlineCode> or{" "}
+      <InlineCode>.json</InlineCode> file, and put a declaration next to it that
+      only says what kind of data it is. for <InlineCode>users.js</InlineCode>{" "}
+      that's <InlineCode>users.d.ts</InlineCode>, and for{" "}
+      <InlineCode>users.json</InlineCode> it's{" "}
+      <InlineCode>users.d.json.ts</InlineCode> with the compiler option{" "}
+      <InlineCode>allowArbitraryExtensions</InlineCode>.
+    </Typography>
+  </Panel>
+);

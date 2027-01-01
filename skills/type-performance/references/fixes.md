@@ -131,9 +131,63 @@ export const items = [ … ];
 export const items: Item[] = [ … ];
 ```
 
-If the exact type is what you need, `satisfies` checks it but doesn't make it cheaper (0.30 s). Generated files are better off with a declared type, or as data that's loaded.
+If the exact type is what you need, `satisfies` checks it but doesn't make it cheaper (0.30 s). It's the other way around for small objects that are spread, see "Keep the small type of what's spread". Generated files are better off with a declared type, or as data that's loaded.
 
 Also write down the return type of exported functions that return something large. Then the files that use it don't depend on working it out.
+
+## Keep the small type of what's spread
+
+`{ ...a, ...b }` makes a union for every optional property that `b` could have, because it's either the one from `b` or the one from `a`. It's the type of `b` that counts, and not what's really in it. So if `b` is annotated with something like all CSS properties, that's hundreds of unions, again for every place that spreads it. In the report this looks like "unions that existed already", and as a large share of types that aren't declared anywhere.
+
+```ts
+// slow: every `{ ...muted }` goes over all CSS properties
+const muted: Css = { color: "gray" };
+function card(): Css {
+  return { padding: 8 };
+}
+
+// fast: it's checked just the same, and the type has one property
+const muted = { color: "gray" } satisfies Css;
+function card() {
+  return { padding: 8 } satisfies Css;
+}
+```
+
+In a real web app with 89 of those, that changed 1,424,816 types to 952,706, and the check with one checker from 11.1 to 10.5 s. Those unions are small, so it saves a lot of types and memory, and less time than you'd expect. The JavaScript stays the same.
+
+## Give data a declaration of its own
+
+If a large literal is only data (test users, a list of countries, a snapshot), then nobody needs the types of everything in there. An annotation makes the type small, but every line is still compared with it. A declaration next to the file says what's in it, and then the compiler never reads the data.
+
+- `users.js` and `users.d.ts` with `export const users: User[];`
+- `users.json` and `users.d.json.ts` with `declare const users: User[]; export = users;`, and `"allowArbitraryExtensions": true` in the tsconfig
+
+For a real test project that imported one such file, that was 1.40 and 0.44 s. Nothing checks that the data matches the declaration anymore, so say that to the user.
+
+## Work out an answer once per key
+
+A generic function or hook whose signature says `ReturnType<typeof create<K>>`, or a conditional type about `K`, can't be worked out as long as `K` is a type parameter. Then the compiler compares the whole thing, everywhere it's used. With an object type that has an entry for every key, it's only a lookup:
+
+```ts
+// slow: has to be worked out again in everything that's generic
+declare function client<K extends Group>(
+  group: K,
+): ReturnType<typeof createClient<K>>;
+
+// fast
+type Clients = { [K in Group]: ReturnType<typeof createClient<K>> };
+declare function client<K extends Group>(group: K): Clients[K];
+```
+
+In a real app, a few of those made 35% fewer instantiations, and a check of 5.7 s took 5.1 s.
+
+## Say which element a component is for
+
+A component that takes `as: React.ElementType` (or `keyof JSX.IntrinsicElements`) as a type parameter and is used without it goes over the props of every HTML element. Write `<Content<"div"> />` where it's used, or only allow the few elements that make sense. For one component of an editor that was used in 4 places, that was about 0.5 of 12 s.
+
+## Don't narrow if nobody needs it
+
+A method with a type guard as its result (`state.matches("done")`, `isUser(value)`) makes a new type of the whole object every time it's called, also if the code only needs to know yes or no. If there's a plain property with the same answer, compare that: `state.value === "done"`. In the same web app, 15 of those were about 0.4 of 11.5 s.
 
 ## Make recursion end soon
 
@@ -144,7 +198,7 @@ Also write down the return type of exported functions that return something larg
 ## Check less
 
 - Only the packages that you use in `types` in the tsconfig. With `"*"` in it, everything in `node_modules/@types` is loaded. Without `types` it's nothing, since TypeScript 6.
-- Two versions of the same package have types that look the same and aren't. They're compared part by part. `findings` lists them. Get rid of one.
+- Two versions of the same package have types that look the same and aren't. They're compared part by part. `findings` lists them. It's rarely what's slow: we looked for it in ten large projects, and didn't find one where it took a noticeable part of the time.
 - `include` without build output, generated files and tests that belong to another project.
 - Project references help when you often check only a part. They don't make the slow part faster.
 - The same files in two projects are checked twice. `find_projects` with `measure: true` says which ones, and which compiler options are different. Often only one option is, and nobody remembers why both are there. In CI they also run at the same time, and then they take the memory twice too. In a large repository, leaving out one of two made that step 15% faster and took 28% less memory.
@@ -154,6 +208,12 @@ Also write down the return type of exported functions that return something larg
 - Sometimes it's the declarations of a dependency that take the time, also if nobody uses those types. The report says "Checking the declarations of", and what imports them. Ask the user about `skipLibCheck`: then the compiler doesn't look for mistakes inside of `.d.ts` files, also not in those of the project. For a few build scripts that import `sass`, which imports `immutable`, that was 7.9 and 1.8 s. It doesn't change anything about types that are slow where they're used.
 
 If the time is in a dependency, look for what _you_ ask from it: which type arguments, how large, how many times. If it's slow with small ones too, then the user can report it, or upgrade. Don't edit `node_modules`.
+
+## The first one to need a type pays for it
+
+The compiler works out most types once, and remembers them. So the slowest line can just be the first one that needed something. If you change it, the time moves to the next one, and the total stays the same. Before you put work into such a line, replace it with `any` for one benchmark. If that doesn't save anything in total, leave the line alone and look at the type instead. Don't keep the `any`.
+
+It also matters which version you measure with. TypeScript 6 and 7 remember different things, so something that was slow in one can be free in the other. Use the one that the project uses.
 
 ## What didn't make a difference
 

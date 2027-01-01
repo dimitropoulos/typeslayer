@@ -792,7 +792,9 @@ impl Findings {
             out += match category.ranked_by {
                 RankedBy::Limit(_) => "This limit wasn't hit. That's a good thing!",
                 RankedBy::DuplicatePackages => "There are none. That's a good thing!",
-                RankedBy::HotSpots => "There are none. `treemap` shows where the time goes.",
+                RankedBy::HotSpots => {
+                    "No file takes much longer than the others. A lot of small things can still add up: see the causes in the report of `benchmark`, and `treemap` for where the time goes."
+                }
                 _ if is_filtered && ranking.total > 0 => {
                     "There are none in the project's own code, only in dependencies, or without a location. Leave out `own_code_only` to see those."
                 }

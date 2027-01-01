@@ -28,11 +28,13 @@ import {
   useFriendlyPackageName,
   useOpenFile,
   useTypeDescriptions,
+  useWhy,
 } from "../../hooks/tauri-hooks";
 import type { AnalyzeTraceResult, HotSpot } from "../../types/analyze-trace";
-import { NORMAL_LIMIT } from "./use-findings";
+import { addsUp, NORMAL_LIMIT } from "./use-findings";
 import { CategoryHeader } from "./category-header";
 import { categories } from "./categories";
+import { DataPanel, SlowCallsPanel } from "./patterns";
 import { type LimitId, typeLevelLimits } from "./sidebar";
 
 const nameOf = ({ path, description }: HotSpot) =>
@@ -335,6 +337,7 @@ const HotSpotCard = ({
 
 export const HotSpots = () => {
   const { data: analyzeTrace, isLoading } = useAnalyzeTrace();
+  const { data: why } = useWhy();
   const friendlyPackageName = useFriendlyPackageName();
 
   if (isLoading) {
@@ -355,13 +358,33 @@ export const HotSpots = () => {
     </Alert>
   );
 
+  const data = why?.data ?? [];
+  const slowCalls = why?.slowCalls ?? [];
+  const patterns = (
+    <>
+      {data.length > 0 && <DataPanel data={data} />}
+      {slowCalls.length > 0 && <SlowCallsPanel calls={slowCalls} />}
+    </>
+  );
+
   if (hotSpots.length === 0) {
+    const problems = addsUp(why);
+    const isGood = problems.data.length + problems.slowCalls.length === 0;
     return (
-      <Page>
-        <CategoryHeader title="no hot spots found" color="success.main">
-          <strong>that's a good thing!</strong> {explanation}
+      <Page {...(isGood ? {} : { width: 1240 })}>
+        <CategoryHeader
+          title={isGood ? "no hot spots found" : "no single hot spot"}
+          {...(isGood ? { color: "success.main" } : {})}
+        >
+          {isGood ? (
+            <strong>that's a good thing!</strong>
+          ) : (
+            <strong>but there's something that adds up.</strong>
+          )}{" "}
+          {explanation}
         </CategoryHeader>
         {notes}
+        {patterns}
         <Box>
           <PageButton to="/treemap" variant="outlined">
             see how long every file took
@@ -387,6 +410,7 @@ export const HotSpots = () => {
         {explanation}
       </CategoryHeader>
       {notes}
+      {patterns}
       <Box component="table" sx={tableStyles}>
         <thead>
           <tr>

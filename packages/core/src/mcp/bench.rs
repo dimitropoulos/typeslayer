@@ -233,7 +233,8 @@ impl Benchmark<'_> {
         }
 
         (self.on_stage)(&describe_trace(&metrics));
-        if metrics.types >= MANY_TYPES {
+        let is_shortened = metrics.types >= MANY_TYPES;
+        if is_shortened {
             app = app.without_full_names();
         }
         let traced = trace(&app, &controller, Some(metrics.total_duration())).await?;
@@ -242,6 +243,12 @@ impl Benchmark<'_> {
             app.translation_note(),
             app.incremental_note().await,
             note,
+            is_shortened.then(|| {
+                format!(
+                    "This project has more than {} types, so the compiler shortened how it writes the long ones. They end with `...`.",
+                    count(MANY_TYPES)
+                )
+            }),
         ]
         .into_iter()
         .flatten()

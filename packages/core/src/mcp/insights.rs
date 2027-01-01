@@ -4,7 +4,10 @@
 //! Those are often not the same. A trace shows where the compiler was when it spent the time, which is where a type is
 //! used. What makes it slow is how the type is written, and that shows in the number of types that a declaration made.
 
-use super::report::{is_standard_library, package_of};
+use super::{
+    patterns::{Data, RemadeUnions, SlowCalls, find_data, find_remade_unions, find_slow_calls},
+    report::{is_standard_library, package_of},
+};
 use crate::{
     analyze_trace::{
         DepthLimitKind, DuplicatedPackage, duplicate_node_modules::get_duplicate_node_modules,
@@ -21,7 +24,7 @@ use crate::{
 use regex::Regex;
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, hash_map::Entry},
     path::Path,
 };
 
@@ -145,6 +148,9 @@ pub struct Insights {
     /// how many types are from there
     pub origins: Vec<(Origin, usize)>,
     pub magnets: Vec<Magnet>,
+    pub remade: Vec<RemadeUnions>,
+    pub slow_calls: Vec<SlowCalls>,
+    pub data: Vec<Data>,
     pub names: Names,
 }
 
@@ -161,12 +167,16 @@ impl Insights {
         find_costs(&mut unions, &spans);
         find_places(&mut unions, types, &files, &mut sources);
         find_costs(&mut intersections, &spans);
+        let code = find_hot_code(trace, &mut sources);
         Ok(Self {
+            remade: find_remade_unions(types, &files, &mut sources),
+            slow_calls: find_slow_calls(&find_code(trace), &files, &mut sources),
+            data: find_data(&code, &files, &mut sources),
             huge_literals: find_huge_literals(types, &files, &mut sources),
             magnets: find_magnets(&spans, types, &declarations, &files, &mut sources),
             origins: find_origins(types),
             files,
-            code: find_hot_code(trace, &mut sources),
+            code,
             comparisons: find_comparisons(trace, types),
             declarations,
             names,
@@ -205,6 +215,13 @@ pub fn find_slow_comparisons(trace: &[TraceEvent]) -> Vec<Span<'_>> {
     spans
 }
 
+/// The code that took long enough to be in the trace
+pub fn find_code(trace: &[TraceEvent]) -> Vec<Span<'_>> {
+    let mut spans = complete_spans(trace);
+    spans.retain(|span| span.code().is_some());
+    spans
+}
+
 pub struct Span<'a> {
     event: &'a TraceEvent,
     thread: (u64, u64),
@@ -213,16 +230,16 @@ pub struct Span<'a> {
 }
 
 impl Span<'_> {
-    fn ms(&self) -> f64 {
+    pub fn ms(&self) -> f64 {
         (self.end - self.start) / 1000.0
     }
 
-    fn contains(&self, other: &Span) -> bool {
+    pub fn contains(&self, other: &Span) -> bool {
         self.thread == other.thread && self.start <= other.start && self.end >= other.end
     }
 
     /// The file, and where it starts and ends in there
-    fn code(&self) -> Option<(&str, usize, usize)> {
+    pub fn code(&self) -> Option<(&str, usize, usize)> {
         match self.event {
             TraceEvent::CheckExpression { args, .. }
             | TraceEvent::CheckVariableDeclaration { args, .. }
@@ -269,7 +286,7 @@ fn complete_spans(trace: &[TraceEvent]) -> Vec<Span<'_>> {
     spans
 }
 
-fn find_hot_code(trace: &[TraceEvent], sources: &mut SourceFiles) -> Vec<HotCode> {
+pub fn find_hot_code(trace: &[TraceEvent], sources: &mut SourceFiles) -> Vec<HotCode> {
     let spans: Vec<Span> = complete_spans(trace)
         .into_iter()
         .filter(|span| span.code().is_some() || span.comparison().is_some())
@@ -386,6 +403,15 @@ fn has_own_name(t: &ResolvedType) -> bool {
             .is_some_and(|name| !name.starts_with("__"))
 }
 
+/// A whole file is a type too, for `import * as`, and its name is the path in quotes. That's the same as the place.
+fn without_path(name: &str) -> String {
+    let file = name.trim_matches('"').rsplit('/').next();
+    match file {
+        Some(file) if name.starts_with('"') => format!("everything in {file}"),
+        _ => name.to_string(),
+    }
+}
+
 /// The first and last line of a declaration, and its name
 type Owner<'a> = ((usize, usize), &'a str);
 
@@ -452,7 +478,7 @@ pub fn group_by_declaration(types: &TypesJsonSchema) -> Declared {
             .entry((&location.path, start, end))
             .or_insert_with(|| {
                 declarations.push(Declaration {
-                    name: name.to_string(),
+                    name: without_path(name),
                     place: Place {
                         path: location.path.clone(),
                         line: start,
@@ -787,7 +813,7 @@ fn find_huge_literals(
     literals.sort_by_key(|(id, text)| (Reverse(text.len()), *text, *id));
     literals.dedup_by_key(|(_, text)| *text);
 
-    literals
+    let mut found: Vec<HugeLiteral> = literals
         .into_iter()
         .map(|(id, text)| HugeLiteral {
             id,
@@ -811,7 +837,130 @@ fn find_huge_literals(
                     })
                 }),
         })
-        .collect()
+        .collect();
+    found.extend(find_shortened_literals(types, files, sources));
+    found.sort_by_key(|literal| (Reverse(literal.bytes), literal.id));
+    found
+}
+
+/// In large projects the compiler shortens what it writes about a type, so how long it is can only be seen in the code.
+fn find_shortened_literals(
+    types: &TypesJsonSchema,
+    files: &[FileCost],
+    sources: &mut SourceFiles,
+) -> Vec<HugeLiteral> {
+    /// it's shortened to 320
+    const SHORTENED: usize = 300;
+    const START: usize = 40;
+    /// That many are more than enough to say that there are too many
+    const MAX: usize = 2_000;
+
+    // without everything that can be written in another way in the code
+    let key = |text: &str| -> String {
+        text.chars()
+            .filter(|c| c.is_alphanumeric() && !"nrt".contains(*c))
+            .collect()
+    };
+    let mut ids: HashMap<String, usize> = HashMap::new();
+    let mut starts: Vec<String> = Vec::new();
+    for t in types {
+        let Some(text) = t.display.as_deref() else {
+            continue;
+        };
+        if !t.flags.contains(&Flag::StringLiteral)
+            || text.len() < SHORTENED
+            || text.len() >= HUGE_LITERAL
+            || !text.ends_with("...")
+            || ids.len() == MAX
+        {
+            continue;
+        }
+        let Some(start) = text.strip_prefix('"').map(how_it_starts::<START>) else {
+            continue;
+        };
+        if let Entry::Vacant(entry) = ids.entry(key(&start)) {
+            entry.insert(t.id);
+            starts.push(in_code(&start));
+        }
+    }
+    if starts.is_empty() {
+        return Vec::new();
+    }
+    let Ok(literal) = Regex::new(&format!("([\"'`])({})", starts.join("|"))) else {
+        return Vec::new();
+    };
+    let mut found: Vec<HugeLiteral> = Vec::new();
+    for file in files {
+        let literals: Vec<(usize, usize, usize)> = match sources.get(&file.path) {
+            Some(text) if text.len() >= HUGE_LITERAL => literal
+                .captures_iter(text)
+                .filter_map(|start| {
+                    let from = start.get(2)?;
+                    let bytes = length_of_literal(&text[from.start()..], &start[1]);
+                    let id = *ids.get(&key(from.as_str()))?;
+                    (bytes >= HUGE_LITERAL).then_some((id, from.start(), bytes))
+                })
+                .collect(),
+            _ => continue,
+        };
+        for (id, position, bytes) in literals {
+            if found.iter().any(|literal| literal.id == id) {
+                continue;
+            }
+            let line = sources.line_of(&file.path, position);
+            found.push(HugeLiteral {
+                id,
+                bytes,
+                place: line.map(|line| Place {
+                    path: file.path.clone(),
+                    line,
+                }),
+            });
+        }
+    }
+    found
+}
+
+fn how_it_starts<const LENGTH: usize>(text: &str) -> String {
+    let start: String = text.chars().take(LENGTH).collect();
+    // not in the middle of something like `\n`
+    let backslashes = start.len() - start.trim_end_matches('\\').len();
+    start[..start.len() - backslashes % 2].to_string()
+}
+
+/// A regex for how this can be written in code. The compiler writes everything with double quotes.
+fn in_code(start: &str) -> String {
+    let mut pattern = String::new();
+    let mut characters = start.chars();
+    while let Some(character) = characters.next() {
+        if character != '\\' {
+            pattern += &regex::escape(character.encode_utf8(&mut [0; 4]));
+            continue;
+        }
+        match characters.next() {
+            Some('n') => pattern += r"(?:\\n|\r?\n)",
+            Some('r') => pattern += r"(?:\\r)?",
+            Some('t') => pattern += r"(?:\\t|\t)",
+            Some('"') => pattern += r#"\\?""#,
+            Some('\\') => pattern += r"\\{1,2}",
+            // something rare, like `\u2028`
+            _ => pattern += ".{1,2}",
+        }
+    }
+    pattern
+}
+
+/// Up to the quote that it ends with
+fn length_of_literal(text: &str, quote: &str) -> usize {
+    let quote = quote.as_bytes()[0];
+    let mut is_escaped = false;
+    text.bytes()
+        .position(|byte| {
+            let ends = byte == quote && !is_escaped;
+            is_escaped = byte == b'\\' && !is_escaped;
+            ends
+        })
+        .unwrap_or(0)
 }
 
 fn find_depth_limits(trace: &[TraceEvent]) -> Vec<DepthLimit> {
@@ -1077,6 +1226,38 @@ mod tests {
                 ("<anonymous>".to_string(), 2, 1)
             ]
         );
+    }
+
+    #[test]
+    fn measures_literals_that_the_compiler_shortened() {
+        let dir = TempDir::new();
+        let path = dir.path().join("a.ts");
+        let long = "x".repeat(HUGE_LITERAL);
+        let source = format!(
+            "const a = 1;\nconst css = `\nbody {{ content: \"a\"; margin: 0 }} {long}\\`{long}`;\nconst short = 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz{}';\n",
+            "y".repeat(400)
+        );
+        std::fs::write(&path, source).unwrap();
+        let path = path.to_string_lossy();
+        let shortened = |text: &str| format!("\"{text}{}...", "x".repeat(300));
+        let types = types(json!([
+            { "id": 1, "flags": ["StringLiteral"], "display": shortened("\\nbody { content: \\\"a\\\"; margin: 0 } ") },
+            // the same with another type
+            { "id": 2, "flags": ["StringLiteral"], "display": shortened("\\nbody { content: \\\"a\\\"; margin: 0 } ") },
+            { "id": 3, "flags": ["StringLiteral"], "display": shortened("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz") },
+        ]));
+        let files = [FileCost {
+            path: path.to_string(),
+            ms: 1.0,
+        }];
+        let found = find_huge_literals(&types, &files, &mut SourceFiles::default());
+        let [literal] = &found[..] else {
+            panic!("{found:?}");
+        };
+        assert_eq!(literal.id, 1);
+        assert!(literal.bytes > 2 * HUGE_LITERAL, "{}", literal.bytes);
+        // it starts at the end of the second line
+        assert_eq!(literal.place.as_ref().unwrap().line, 2);
     }
 
     #[test]

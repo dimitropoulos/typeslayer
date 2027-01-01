@@ -52,6 +52,29 @@ test("says which line asks for the type that everything is compared with", async
   ]);
 });
 
+test("says what's spread when unions are made again and again", async () => {
+  const user = userEvent.setup();
+  const { backend } = await openApp("/findings/type-origins");
+  await screen.findByRole("heading", {
+    name: "20% of all types are unions that existed already",
+  });
+  screen.getByText("muted: Css");
+  screen.getByText("49 times");
+  await user.click(await screen.findByText(/demons\.ts:20/));
+  expect(backend.callsOf("open_file")).toEqual([
+    { path: expect.stringMatching(/demons\.ts:20:1$/) },
+  ]);
+});
+
+test("adds up what isn't a hot spot by itself", async () => {
+  await openApp("/findings/hot-spots");
+  await screen.findByRole("heading", { name: "calls that are slow together" });
+  screen.getByText("48");
+  screen.getByText(/it uses/);
+  await screen.findByRole("heading", { name: "data that's checked like code" });
+  screen.getByText(/1,300 lines/);
+});
+
 const metrics = {
   files: 3,
   types: 1_000,

@@ -18,7 +18,7 @@ import {
   useWhy,
 } from "../../hooks/tauri-hooks";
 import type { LinkKind, NodeStatKind } from "../../types/type-graph";
-import { NORMAL_LIMIT, useFindings } from "./use-findings";
+import { addsUp, NORMAL_LIMIT, useFindings } from "./use-findings";
 import { type CategoryId, categories } from "./categories";
 import { useCategory } from "./use-category";
 
@@ -120,9 +120,14 @@ const useValue = () => {
     }
     switch (categoryId) {
       case "types_origins":
-        return why?.magnets.length;
-      case "perf_hotSpots":
-        return analyzeTrace?.hotSpots.length;
+        return why && why.magnets.length + why.remade.length;
+      case "perf_hotSpots": {
+        const { data, slowCalls } = addsUp(why);
+        return (
+          analyzeTrace &&
+          analyzeTrace.hotSpots.length + data.length + slowCalls.length
+        );
+      }
       case "bundle_duplicatePackages":
         return analyzeTrace?.duplicatePackages.length;
       case "types_loadBearing":

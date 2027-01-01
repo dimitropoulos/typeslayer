@@ -2,9 +2,10 @@
 
 use super::{
     insights::{
-        LargeType, Magnet, Origin, file_costs, find_costs, find_declarations, find_large_types,
-        find_magnets, find_origins, find_slow_comparisons,
+        LargeType, Magnet, Origin, file_costs, find_code, find_costs, find_declarations,
+        find_hot_code, find_large_types, find_magnets, find_origins, find_slow_comparisons,
     },
+    patterns::{Data, RemadeUnions, SlowCalls, find_data, find_remade_unions, find_slow_calls},
     report::{lighter_version, package_of},
 };
 use crate::{
@@ -20,6 +21,9 @@ pub struct Why {
     pub magnets: Vec<MagnetOfTypes>,
     /// The large unions and intersections that take a noticeable part of the time, by id. Most of them don't.
     pub costly: Vec<usize>,
+    pub remade: Vec<RemadeUnions>,
+    pub slow_calls: Vec<SlowCalls>,
+    pub data: Vec<Data>,
 }
 
 #[derive(Serialize)]
@@ -121,7 +125,11 @@ pub fn why(trace: &[TraceEvent], types: &TypesJsonSchema) -> Result<Why, String>
     find_costs(&mut unions, &spans);
     find_costs(&mut intersections, &spans);
     let is_costly = |large: &LargeType| !is_cheap(large.ms, total_ms);
+    let code = find_hot_code(trace, &mut sources);
     Ok(Why {
+        remade: find_remade_unions(types, &files, &mut sources),
+        slow_calls: find_slow_calls(&find_code(trace), &files, &mut sources),
+        data: find_data(&code, &files, &mut sources),
         origins: origins
             .into_iter()
             .map(|(origin, types)| {

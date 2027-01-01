@@ -4,6 +4,7 @@ use super::{
     bench::{Metrics, OwnVersion, Run},
     files,
     insights::{Declaration, HotCode, Magnet, Origin, describe, place_of},
+    patterns::TIME_OF_REMADE,
     setup,
     why::{MATTERS, is_cheap, share_of, types_from},
 };
@@ -831,6 +832,122 @@ fn find_causes(run: &Run, paths: &Paths, sources: &mut SourceFiles) -> Vec<Cause
         });
     }
 
+    for remade in &insights.remade {
+        let whose = match &remade.package {
+            Some(package) => format!("`{package}`"),
+            None => paths.show(&remade.path),
+        };
+        let share = percent(remade.types as f64, type_count);
+        let mut cause = format!(
+            "**{share} of all types are unions that existed already.** {} different unions with types of {whose} are made again and again, {} times each. That's what happens when an object is spread whose type has a lot of optional properties: `{{ ...a, ...b }}` makes a new union for every property that `b` could have, and not only for those that are in it. To fix it: let `b` keep the small type of what's really in it. That's `const b = {{ … }} satisfies Css` instead of `const b: Css = {{ … }}`, and the same in what a function returns instead of writing down its return type. These unions are small, so that saves a lot of types and memory, and less time than you'd expect from their number.",
+            count(remade.different as u64),
+            count((remade.types / remade.different.max(1)) as u64),
+        );
+        if !remade.spreads.is_empty() {
+            cause += "\n   These have a type that's written down, and are spread the most. It's found by name, so see if it's the right one:";
+            for spread in &remade.spreads {
+                let _ = write!(
+                    cause,
+                    "\n   - {} `{}: {}` at {}",
+                    match spread.times {
+                        1 => "once".to_string(),
+                        times => format!("{} times", count(times as u64)),
+                    },
+                    spread.name,
+                    spread.type_name,
+                    paths.place(&spread.place)
+                );
+            }
+        }
+        causes.push(Cause {
+            weight: remade.share * TIME_OF_REMADE,
+            summary: match remade.spreads.first() {
+                Some(spread) => format!(
+                    "**{share} of all types are unions of {whose} that existed already, because objects with a large type are spread.** Start with `{}` at {}.",
+                    spread.name,
+                    paths.place(&spread.place)
+                ),
+                None => format!(
+                    "**{share} of all types are unions of {whose} that existed already, because objects with a large type are spread.**"
+                ),
+            },
+            text: cause,
+        });
+    }
+
+    for data in &insights.data {
+        let share = percent(data.ms, total_ms);
+        let place = paths.place(&data.place);
+        causes.push(Cause {
+            weight: data.share,
+            summary: format!(
+                "**Checking the data at {place} takes {share} of the time.** It's a literal of {} lines.",
+                count(data.lines as u64)
+            ),
+            text: format!(
+                "**Data that's checked like code.** {place} is a literal of {} lines, and takes {} ({share}). The compiler makes a type for everything in it, and most likely nobody needs those. To fix it: keep the data in a `.js` or `.json` file, and put a declaration next to it that only says what kind of data it is. For `users.js` that's `users.d.ts`, and for `users.json` it's `users.d.json.ts` with the compiler option `allowArbitraryExtensions`. An annotation alone doesn't help much, because then every line is compared with it.",
+                count(data.lines as u64),
+                duration(data.ms)
+            ),
+        });
+    }
+
+    if let Some(slowest) = insights.slow_calls.first() {
+        let mut cause = "**Calls of the same function that are slow together.** Each of them is too short to be noticed in the slowest code. The trace only has a part of those, so this is an estimate. To fix it: make the signature cheaper, because every call pays for it.".to_string();
+        for calls in &insights.slow_calls {
+            let _ = write!(
+                cause,
+                "\n   - {} ({}) for `{}(…)` in at least {} places, like {}",
+                duration(calls.ms),
+                percent(calls.ms, total_ms),
+                calls.name,
+                count(calls.places as u64),
+                paths.place(&calls.example)
+            );
+            if let Some(place) = &calls.declared {
+                let _ = write!(
+                    cause,
+                    ". Declared at {}{}",
+                    paths.place(place),
+                    source_line(sources, place)
+                );
+            } else {
+                cause += ". It isn't declared in the project, so there's rarely something to do about it";
+            }
+            if let Some(advice) = calls.advice {
+                let _ = write!(cause, ". {advice}");
+            }
+        }
+        // for a function of a dependency there's rarely something to do about it
+        let in_project = insights
+            .slow_calls
+            .iter()
+            .filter(|calls| calls.declared.is_some())
+            .map(|calls| calls.share)
+            .fold(0.0, f64::max);
+        causes.push(Cause {
+            weight: in_project.max((slowest.share * 0.25).min(MATTERS * 0.9)),
+            summary: match insights
+                .slow_calls
+                .iter()
+                .find(|calls| calls.declared.is_some())
+            {
+                Some(calls) => format!(
+                    "**Calls of `{}` take {} of the time**, in at least {} places. It's declared at {}.",
+                    calls.name,
+                    percent(calls.ms, total_ms),
+                    count(calls.places as u64),
+                    calls
+                        .declared
+                        .as_ref()
+                        .map_or(String::new(), |place| paths.place(place))
+                ),
+                None => String::new(),
+            },
+            text: cause,
+        });
+    }
+
     for limit in &insights.depth_limits {
         // every project with recursive types has these
         if limit.kind.is_normal() {
@@ -1071,7 +1188,7 @@ fn write_worth_knowing(out: &mut String, run: &Run, paths: &Paths, sources: &mut
     }
     let _ = writeln!(
         out,
-        "\n## Worth knowing\n\nThis may not be what's slow, but the user probably wants to hear about it.\n\n**String literal types with a very long text.** The compiler keeps all of it as a type. When something with that type is exported, then the text is also in its `.d.ts` file, or that can't be made at all (TS7056). To fix it: annotate it as `string` if nobody needs the exact text as a type, or load it from a file that isn't code."
+        "\n## Worth knowing\n\nThis may not be what's slow, but the user probably wants to hear about it.\n\n**String literal types with a very long text.** The compiler keeps all of it as a type. That's rarely slow: mostly it's the time to read it. But when something with that type is exported, then the text is also in its `.d.ts` file, or that can't be made at all (TS7056). To fix it: annotate it as `string` if nobody needs the exact text as a type, or load it from a file that isn't code."
     );
     for literal in literals.iter().take(5) {
         let _ = match &literal.place {
