@@ -7,6 +7,7 @@
 //! everything in `trace.json` that refers to them.
 
 use super::{
+    json_array::{Item, JsonArray},
     trace_json::{TRACE_JSON_FILENAME, TraceEvent, parse_trace_json},
     types_json::{TYPES_JSON_FILENAME, TypesJsonSchema, parse_types_json},
 };
@@ -15,7 +16,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::{
     collections::BTreeMap,
-    fs, io,
+    fs,
+    io::{self, BufReader, Read, Write},
     path::{Path, PathBuf},
     sync::OnceLock,
     thread,
@@ -133,12 +135,58 @@ pub fn remove_compiler_outputs(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether this is the end of the last thing that the compiler does with a project.
+///
+/// It writes the types after that, and to write them out it has to work some of them out for the first time. That ends up in
+/// the trace too, like limits that it only hits there, but it has nothing to do with checking the project.
+pub fn is_end_of_compile(event: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct Event<'a> {
+        name: &'a str,
+        ph: &'a str,
+        args: Option<Args>,
+    }
+    #[derive(Deserialize)]
+    struct Args {
+        path: Option<serde::de::IgnoredAny>,
+    }
+    // The one of a single file has a path. A name with something escaped in it isn't one of these.
+    serde_json::from_slice::<Event>(event).is_ok_and(|event| {
+        event.name == "emit" && event.ph == "E" && event.args.is_none_or(|args| args.path.is_none())
+    })
+}
+
+/// Where the trace should have stopped, if there's more in it
+fn find_end_of_compile(trace: impl Read) -> Result<Option<u64>, String> {
+    let mut events = JsonArray::new(trace);
+    let mut end = None;
+    loop {
+        let item = events
+            .next_item()
+            .map_err(|e| format!("{TRACE_JSON_FILENAME} {e}"))?;
+        match item {
+            Item::Object(..) if end.is_some() => return Ok(end),
+            Item::Object(start, event) if is_end_of_compile(event) => {
+                end = Some(start + event.len() as u64);
+            }
+            Item::Object(..) => {}
+            Item::End | Item::CutOff => return Ok(None),
+        }
+    }
+}
+
+const END_OF_TRACE: &[u8] = b"\n]\n";
+
 /// Read the outputs of the compiler as if they were written by a single checker. Doesn't change any files.
 pub fn read_compiler_outputs(dir: &Path) -> Result<Outputs, String> {
     let read = |path: &Path| fs::read(path).map_err(|e| format!("Failed to read {path:?}: {e}"));
 
     let types_files = find_types_files(dir)?;
-    let trace_json = read(&dir.join(TRACE_JSON_FILENAME))?;
+    let mut trace_json = read(&dir.join(TRACE_JSON_FILENAME))?;
+    if let Some(end) = find_end_of_compile(&trace_json[..])? {
+        trace_json.truncate(end as usize);
+        trace_json.extend(END_OF_TRACE);
+    }
 
     let mut paths = types_files.values();
     match (paths.next(), paths.next()) {
@@ -192,7 +240,19 @@ pub fn normalize_compiler_outputs(dir: &Path) -> Result<(), String> {
     match types_files.len() {
         0 => return Err(no_types_files(dir)),
         1 => {
-            // these files can get huge, so don't read them if there's nothing to change
+            // these files can get huge, so they're never in memory if there's nothing to merge
+            let trace_path = dir.join(TRACE_JSON_FILENAME);
+            let end = fs::File::open(&trace_path)
+                .map_err(|e| format!("Failed to read {trace_path:?}: {e}"))
+                .and_then(|file| find_end_of_compile(BufReader::new(file)))?;
+            if let Some(end) = end {
+                when_not_in_use(|| {
+                    let mut file = fs::OpenOptions::new().append(true).open(&trace_path)?;
+                    file.set_len(end)?;
+                    file.write_all(END_OF_TRACE)
+                })
+                .map_err(|e| format!("Failed to write {trace_path:?}: {e}"))?;
+            }
             for path in types_files.values() {
                 when_not_in_use(|| fs::rename(path, dir.join(TYPES_JSON_FILENAME)))
                     .map_err(|e| format!("Failed to rename {path:?}: {e}"))?;
@@ -430,6 +490,31 @@ mod tests {
             filenames(&dir),
             ["legend.json", "trace.json", "types_0.json", "types_2.json"]
         );
+    }
+
+    #[test]
+    fn leaves_out_what_happens_while_the_types_are_written() {
+        let emit = |ph: &str, args: Value| json!({ "name": "emit", "cat": "emit", "ph": ph, "pid": 1, "tid": 1, "ts": 5, "args": args });
+        let limit = json!({ "name": "instantiateType_DepthLimit", "cat": "checkTypes", "ph": "I", "s": "g", "pid": 1, "tid": 2, "ts": 9, "args": { "checkerId": 0, "typeId": 1, "instantiationDepth": 100, "instantiationCount": 5 } });
+        for checkers in [
+            json!([{ "checkerId": 0 }]),
+            json!([{ "checkerId": 0 }, { "checkerId": 2 }]),
+        ] {
+            let dir = two_checkers();
+            let mut trace = vec![
+                limit.clone(),
+                emit("B", Value::Null),
+                emit("B", json!({ "path": "/a.ts" })),
+                emit("E", json!({ "path": "/a.ts" })),
+                emit("E", Value::Null),
+            ];
+            let expected = json!(trace);
+            trace.extend([compare_types(0, 1, 2), limit.clone()]);
+            write(&dir, "trace.json", json!(trace));
+            write(&dir, "legend.json", checkers);
+            normalize_compiler_outputs(dir.path()).unwrap();
+            assert_eq!(read(&dir, "trace.json"), expected);
+        }
     }
 
     #[test]

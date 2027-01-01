@@ -377,7 +377,10 @@ pub async fn trace_once(
     project: &Project,
     outputs_dir: PathBuf,
 ) -> Result<(Metrics, Vec<String>), String> {
-    let app = project.app_data(base, outputs_dir).await;
+    let mut app = project.app_data(base, outputs_dir).await;
+    // Nobody reads the types that this writes, and in full they can take twice as much time and memory
+    let flags = &mut app.settings.extra_tsc_flags;
+    *flags = flags.replace("--noErrorTruncation", "");
     let controller = ProcessController::that_kills_descendants();
     let traced = trace(&app, &controller).await?;
     Ok((traced.metrics, traced.errors))
