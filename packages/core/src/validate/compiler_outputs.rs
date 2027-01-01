@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use std::{
     collections::BTreeMap,
     fs,
-    io::{self, BufReader, Read, Write},
+    io::{self, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::OnceLock,
     thread,
@@ -247,8 +247,10 @@ pub fn normalize_compiler_outputs(dir: &Path) -> Result<(), String> {
                 .and_then(|file| find_end_of_compile(BufReader::new(file)))?;
             if let Some(end) = end {
                 when_not_in_use(|| {
-                    let mut file = fs::OpenOptions::new().append(true).open(&trace_path)?;
+                    // not `append`: Windows doesn't shorten a file that's only open for that
+                    let mut file = fs::OpenOptions::new().write(true).open(&trace_path)?;
                     file.set_len(end)?;
+                    file.seek(SeekFrom::End(0))?;
                     file.write_all(END_OF_TRACE)
                 })
                 .map_err(|e| format!("Failed to write {trace_path:?}: {e}"))?;
