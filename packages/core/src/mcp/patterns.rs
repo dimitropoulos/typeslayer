@@ -536,7 +536,8 @@ mod tests {
         let path = dir.path().join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, text).unwrap();
-        path.to_string_lossy().into_owned()
+        // that's how the compiler writes them, also on Windows
+        path.to_string_lossy().replace('\\', "/")
     }
 
     fn insights(events: Vec<Value>, types: Vec<Value>) -> Insights {
