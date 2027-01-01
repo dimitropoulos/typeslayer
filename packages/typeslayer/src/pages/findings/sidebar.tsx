@@ -15,6 +15,7 @@ import {
   useLoadBearingTypes,
   useTypeGraphLimitedNodeAndLinkStats,
   useTypeKinds,
+  useWhy,
 } from "../../hooks/tauri-hooks";
 import type { LinkKind, NodeStatKind } from "../../types/type-graph";
 import { NORMAL_LIMIT, useFindings } from "./use-findings";
@@ -70,7 +71,12 @@ export const isLimit = (categoryId: CategoryId): categoryId is LimitId =>
 const groups: { title: string; categoryIds: CategoryId[] }[] = [
   {
     title: "problems",
-    categoryIds: ["perf_hotSpots", "bundle_duplicatePackages", "perf_checkers"],
+    categoryIds: [
+      "types_origins",
+      "perf_hotSpots",
+      "bundle_duplicatePackages",
+      "perf_checkers",
+    ],
   },
   { title: "type-level limits", categoryIds: [...typeLevelLimits] },
   { title: "largest types", categoryIds: typeMetrics },
@@ -97,6 +103,7 @@ const useValue = () => {
   const { data: sourceFiles } = useCompilationFiles();
   const { data: relations } = useLinkKindDataByKind();
   const { data: loadBearing } = useLoadBearingTypes();
+  const { data: why } = useWhy();
   const { data: largestDisplay } = useLargestDisplayValues();
 
   return (categoryId: CategoryId): number | undefined => {
@@ -112,6 +119,8 @@ const useValue = () => {
       return typeGraph && (typeGraph.linkStats[kind]?.byTarget.max ?? 0);
     }
     switch (categoryId) {
+      case "types_origins":
+        return why?.magnets.length;
       case "perf_hotSpots":
         return analyzeTrace?.hotSpots.length;
       case "bundle_duplicatePackages":

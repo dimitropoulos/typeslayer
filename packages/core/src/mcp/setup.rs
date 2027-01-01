@@ -8,7 +8,7 @@ use regex::Regex;
 use std::{collections::BTreeSet, path::Path, sync::OnceLock};
 
 pub const TOO_OLD: &str = "\
-The TypeScript of this project is too old. Tell the user this, and ask before you upgrade it for them. TypeScript 7 is a rewrite of the compiler that's about 10 times as fast, so upgrading may be all that's needed. If they agree:
+The TypeScript of this project is too old. TypeSlayer brings its own TypeScript 7 for that, but only if it was started with `npx -y typeslayer` or `npx @typeslayer/cli`. Without that, the project itself needs a newer one. Tell the user this, and ask before you upgrade it for them. TypeScript 7 is a rewrite of the compiler that's about 10 times as fast, so upgrading may be all that's needed. If they agree:
 1. See what has to change, without changing the project: run `npx -y -p typescript@latest tsc --noEmit -p <tsconfig>`. Fix the settings that it doesn't accept first, because it doesn't check anything before that.
 2. If tools in the project import `typescript` themselves (typescript-eslint, ts-jest, vue-tsc, Angular, …), keep version 6 for those, next to 7. That's what the TypeScript team recommends, and TypeSlayer finds it. In `devDependencies`: `\"typescript\": \"npm:@typescript/typescript6@^6.0.2\"` and `\"@typescript/native\": \"npm:typescript@^7.1.0\"`. If there are no such tools, upgrade `typescript` itself.
 3. In a monorepo, do that everywhere that has a version of `typescript` (every package.json, or the catalog). Then install, and run `benchmark` again.

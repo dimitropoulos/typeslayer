@@ -38,6 +38,15 @@ impl DepthLimitKind {
         Self::VARIANTS
     }
 
+    /// The first one is what the compiler does with every recursive type: it assumes that they're the same from some depth on.
+    /// A project that uses something like Zod has hundreds of those. For the other one it doesn't stop, it's only slow.
+    pub fn is_normal(self) -> bool {
+        matches!(
+            self,
+            Self::RecursiveTypeRelatedTo | Self::TraceUnionsOrIntersectionsTooLarge
+        )
+    }
+
     pub fn event_name(self) -> String {
         serde_plain::to_string(&self).unwrap_or_default()
     }

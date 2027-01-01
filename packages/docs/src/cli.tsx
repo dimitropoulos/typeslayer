@@ -120,17 +120,16 @@ export const cli: Doc = {
       </Typography>
       <Code value="npx @typeslayer/cli benchmark" disableSyntaxHighlighting />
       <Typography>
-        that type checks the project in this directory with its own compiler,
-        and says where the time goes, which types are the likely cause, and what
-        to do about it. run it again after a change, and it compares the two.
+        that type checks the project in this directory and says where the time
+        goes, which types are the likely cause, and what to do about it. run it
+        again after a change, and it compares the two.
       </Typography>
       <Typography>
         to have it in a project, run{" "}
         <InlineCode>npm install --save-dev @typeslayer/cli</InlineCode>. then
-        the command is <InlineCode>typeslayer-cli</InlineCode>. it needs
-        TypeScript 7.1 or later. it sends anonymous statistics about which
-        commands are used, and every command has{" "}
-        <InlineCode>--disable-analytics</InlineCode> to turn that off.{" "}
+        the command is <InlineCode>typeslayer-cli</InlineCode>. it sends
+        anonymous statistics about which commands are used, and every command
+        has <InlineCode>--disable-analytics</InlineCode> to turn that off.{" "}
         <DocLink id="data-tracking">here's what's in them</DocLink>.
       </Typography>
       <Section title="all of its commands" id="commands">

@@ -47,6 +47,9 @@
   "scripts": {
     "postinstall": "node scripts/postinstall.js"
   },
+  "dependencies": {
+    "typescript": "^7.1.2"
+  },
   "optionalDependencies": {
     "@typeslayer/linux-x64": "0.3.0",
     "@typeslayer/darwin-arm64": "0.3.0",

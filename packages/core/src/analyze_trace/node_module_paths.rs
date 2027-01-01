@@ -22,6 +22,10 @@ impl NodeModulePathsBuilder {
             let (Some(whole), Some(name)) = (captures.get(0), captures.get(1)) else {
                 continue;
             };
+            // the folder where pnpm keeps them all isn't a package
+            if name.as_str().starts_with('.') {
+                continue;
+            }
             let package_path = &path[..whole.end()];
             if let Some(paths) = self.0.get_mut(name.as_str()) {
                 // a package has a lot of files, so it's usually there already

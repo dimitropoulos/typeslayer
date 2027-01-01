@@ -22,7 +22,7 @@ import {
   metal,
   Molten,
 } from "@typeslayer/common";
-import { prerequisites } from "@typeslayer/docs";
+import { lowercaseSentences, prerequisites } from "@typeslayer/docs";
 import { type ReactNode, useEffect, useState } from "react";
 import { PACKAGE_JSON } from "../../components/constants";
 import { CustomizeFlagsDialog } from "../../components/customize-flags-dialog";
@@ -31,6 +31,7 @@ import { pickProject } from "../../components/project-picker";
 import { fileName, stripPackageJson } from "../../components/utils";
 import { useRun } from "../../contexts/run-context";
 import {
+  useCompilerNote,
   useExtraTscFlags,
   useProjectRoot,
   useSelectedTsconfig,
@@ -121,11 +122,11 @@ const ProjectField = () => {
 
 const needs: { title: ReactNode; text: ReactNode }[] = [
   {
-    title: "TypeScript 7.1 or later, and everything installed",
+    title: "everything installed",
     text: (
       <>
         so <InlineCode>npm install</InlineCode>, and build what has to be built
-        first
+        first. any version of TypeScript is fine
       </>
     ),
   },
@@ -174,7 +175,7 @@ const FirstRun = ({ onExplain }: { onExplain: () => void }) => (
         color="textSecondary"
         sx={{ mt: 1.5, fontSize: "1.1rem", maxWidth: 640 }}
       >
-        TypeSlayer runs the TypeScript compiler of your project and shows you
+        TypeSlayer runs the TypeScript compiler on your project and shows you
         which types make it slow. it doesn't change anything in there.
       </Typography>
     </Box>
@@ -292,6 +293,7 @@ export const SetupPage = () => {
   const { data: projectRoot } = useProjectRoot();
   const { data: flags } = useExtraTscFlags();
   const { hasOutputs } = useHasOutputs();
+  const { data: compilerNote } = useCompilerNote();
   const [isFlagsDialogOpen, setIsFlagsDialogOpen] = useState(false);
   const [isExplaining, setIsExplaining] = useState(false);
   // the field shouldn't go away while somebody is typing in it
@@ -344,8 +346,7 @@ export const SetupPage = () => {
           color="textSecondary"
           sx={{ mt: 1, fontSize: "1.1rem", maxWidth: 640 }}
         >
-          the project is checked once, from scratch, with its own compiler.
-          nothing in it changes.
+          the project is checked once, from scratch. nothing in it changes.
         </Typography>
       </Box>
       <Box sx={{ borderBottom: 1, borderColor: "divider" }}>
@@ -373,6 +374,13 @@ export const SetupPage = () => {
             </Button>
           </Stack>
         </SetupRow>
+        {compilerNote && (
+          <SetupRow label="compiler">
+            <Typography sx={{ maxWidth: 720 }}>
+              {lowercaseSentences(compilerNote)}
+            </Typography>
+          </SetupRow>
+        )}
       </Box>
       <Stack
         direction="row"

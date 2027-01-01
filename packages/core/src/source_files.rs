@@ -2,7 +2,7 @@ use regex::Regex;
 use serde::Serialize;
 use std::{collections::HashMap, path::Path};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Place {
     pub path: String,
     /// starts at 1

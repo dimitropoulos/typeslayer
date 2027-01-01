@@ -383,6 +383,7 @@ pub async fn prepare(
         .await
         .map_err(|e| e.to_string())??;
     }
+    app.claim_outputs()?;
     // this has the version in it too, and without that the app would clear the outputs
     app.update_typeslayer_config_toml().await;
     Ok(app)

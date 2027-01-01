@@ -18,7 +18,9 @@ run this next to your `package.json`:
 npx typeslayer
 ```
 
-there's nothing to configure, and nothing to install: `npx` gets you the newest version every time. your project needs TypeScript 7.1 or later.
+there's nothing to configure, and nothing to install: `npx` gets you the newest version every time. any version of TypeScript is fine: if your project isn't on 7.1 yet, TypeSlayer brings its own, and changes nothing in your project.
+
+does your project only allow pnpm? then run `pnpm dlx typeslayer`.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/dimitropoulos/typeslayer/main/packages/website/src/assets/hot-spots.webp" alt="the hot spots of a project: two files with how long each of them took to check, and the likely cause" width="800">

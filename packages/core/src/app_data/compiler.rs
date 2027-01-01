@@ -20,16 +20,47 @@ const PACKAGE: &str = "typescript";
 /// https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/
 const PACKAGE_NEXT_TO_6: &str = "@typescript/native";
 
+/// Where TypeSlayer's own compiler is, for projects that have an older one. The npm packages depend on `typescript`, and they say
+/// with this where it ended up.
+const OWN_COMPILER: &str = "TYPESLAYER_TYPESCRIPT";
+
+pub fn own_compiler() -> Option<PathBuf> {
+    std::env::var_os(OWN_COMPILER)
+        .map(PathBuf::from)
+        .filter(|package| package.join("package.json").is_file())
+}
+
+/// Like `TypeScript 7.1.2`
+pub fn own_compiler_version() -> Option<String> {
+    let package_json = std::fs::read(own_compiler()?.join("package.json")).ok()?;
+    let PackageVersion { version } = serde_json::from_slice(&package_json).ok()?;
+    Some(format!("TypeScript {version}"))
+}
+
+/// Which compiler to use for a project
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Compiler {
+    /// one that's installed in the project
+    Package(&'static str),
+    /// the one that comes with TypeSlayer
+    Own,
+}
+
 /// What to `--eval` with Node.js to run the compiler. This ends up between double quotes in a shell, which can be
 /// `cmd` too, so it only uses characters that aren't special in either.
 ///
 /// `package.json` is the only file that can be resolved, because the `exports` don't have the script that starts the
 /// compiler. It's also an ES module, which `require` doesn't work for in every version of Node.js.
-pub fn launch_script(project_root: &Path) -> String {
-    let package = compiler_package(project_root);
-    format!(
-        "import(new URL('lib/tsc.js',require('url').pathToFileURL(require.resolve('{package}/package.json'))))"
-    )
+pub fn launch_script(compiler: Compiler) -> String {
+    match compiler {
+        Compiler::Package(package) => format!(
+            "import(new URL('lib/tsc.js',require('url').pathToFileURL(require.resolve('{package}/package.json'))))"
+        ),
+        // the path isn't in here, because there can be anything in that
+        Compiler::Own => format!(
+            "import(require('url').pathToFileURL(process.env.{OWN_COMPILER}+'/lib/tsc.js'))"
+        ),
+    }
 }
 
 /// By default the files are divided over 4 checkers that each make their own version of any type that they come across.
@@ -38,6 +69,12 @@ pub fn launch_script(project_root: &Path) -> String {
 /// `composite` is off because it can't be combined with the `--incremental false` that's in the default extra flags. It
 /// doesn't affect the type checking.
 pub const DEFAULT_FLAGS: &[&str] = &["--checkers", "1", "--composite", "false"];
+
+/// The same for a version that's written in JavaScript. It never has more than one checker.
+pub const OLD_DEFAULT_FLAGS: &[&str] = &["--composite", "false"];
+
+/// What a version that's written in JavaScript can use, in MB. With the default of Node.js, large projects don't fit.
+pub const OLD_MEMORY: &str = "--max-old-space-size=12288";
 
 /// How long to wait for the package manager to tell the version of TypeScript
 const VERSION_TIMEOUT: Duration = Duration::from_secs(30);
@@ -78,13 +115,13 @@ impl Display for TypeScriptVersion {
     }
 }
 
+#[derive(Deserialize)]
+struct PackageVersion {
+    version: String,
+}
+
 /// Find the version of TypeScript the way that Node.js would, looking for it in the `node_modules` of every parent directory
 fn find_installed_version(project_root: &Path, package: &str) -> Option<TypeScriptVersion> {
-    #[derive(Deserialize)]
-    struct PackageVersion {
-        version: String,
-    }
-
     // Node.js doesn't look at the symlinks that it took to get there
     let project_root = std::fs::canonicalize(project_root).ok()?;
     let package_json = project_root
@@ -95,7 +132,7 @@ fn find_installed_version(project_root: &Path, package: &str) -> Option<TypeScri
     TypeScriptVersion::parse(&version)
 }
 
-/// Which package has the compiler that TypeSlayer can use
+/// Which package of the project has the compiler that TypeSlayer can use
 fn compiler_package(project_root: &Path) -> &'static str {
     let is_new_enough = |package| {
         find_installed_version(project_root, package).is_some_and(|version| version.check().is_ok())
@@ -116,6 +153,18 @@ fn compiler_package(project_root: &Path) -> &'static str {
     }
 }
 
+/// `own` is the compiler that comes with TypeSlayer
+pub fn find_compiler(project_root: &Path, own: Option<&Path>) -> Compiler {
+    let package = compiler_package(project_root);
+    let is_too_old = find_installed_version(project_root, package)
+        .is_some_and(|version| version.check().is_err());
+    if is_too_old && own.is_some() {
+        Compiler::Own
+    } else {
+        Compiler::Package(package)
+    }
+}
+
 pub fn uses_yarn_pnp(project_root: &Path) -> bool {
     let project_root: PathBuf =
         std::fs::canonicalize(project_root).unwrap_or(project_root.to_path_buf());
@@ -125,9 +174,33 @@ pub fn uses_yarn_pnp(project_root: &Path) -> bool {
 }
 
 impl AppData {
-    /// Fails if the project has a version of TypeScript that's too old
+    pub fn compiler(&self) -> Compiler {
+        match self.project_compiler {
+            true => Compiler::Package(PACKAGE),
+            false => find_compiler(&self.project_root, own_compiler().as_deref()),
+        }
+    }
+
+    /// What to know about it if TypeSlayer uses its own compiler, because the one of the project is too old
+    pub fn compiler_note(&self) -> Option<String> {
+        if self.compiler() != Compiler::Own {
+            return None;
+        }
+        let version = self.typescript_version_of_project()?;
+        let own = own_compiler_version()?;
+        Some(format!(
+            "This project has TypeScript {version}, and the trace of that doesn't say enough. So this uses the {own} that comes with TypeSlayer, and nothing in the project changes. That one is a lot faster, but what makes the types slow is mostly the same in both. It can report other errors, so check those with the project's own version."
+        ))
+    }
+
+    /// Fails if the project has a version of TypeScript that's too old, and there's no other
     pub async fn check_typescript_version(&self) -> Result<(), String> {
-        let package = compiler_package(&self.project_root);
+        let Compiler::Package(package) = self.compiler() else {
+            return Ok(());
+        };
+        if self.project_compiler {
+            return Ok(());
+        }
         let version = if matches!(self.package_manager, PackageManager::Yarn)
             && uses_yarn_pnp(&self.project_root)
         {
@@ -142,10 +215,15 @@ impl AppData {
         version.map_or(Ok(()), TypeScriptVersion::check)
     }
 
-    /// Like `7.1`. `None` if it isn't in a `node_modules`
+    /// The one that the project has, like `7.1`. `None` if it isn't in a `node_modules`
     pub fn typescript_version(&self) -> Option<String> {
         let package = compiler_package(&self.project_root);
         find_installed_version(&self.project_root, package).map(|version| version.to_string())
+    }
+
+    /// The one that its own scripts use, no matter which one TypeSlayer uses
+    pub fn typescript_version_of_project(&self) -> Option<String> {
+        find_installed_version(&self.project_root, PACKAGE).map(|version| version.to_string())
     }
 
     async fn ask_for_version(&self, package: &str) -> Option<TypeScriptVersion> {
@@ -265,6 +343,24 @@ mod tests {
     }
 
     #[test]
+    fn brings_its_own_compiler_for_older_projects() {
+        let dir = TempDir::new();
+        let own = Some(Path::new("/own/typescript"));
+        // nobody has installed anything yet, and that's what it has to say
+        assert_eq!(find_compiler(dir.path(), own), Compiler::Package(PACKAGE));
+        install(dir.path(), PACKAGE, "5.9.3");
+        assert_eq!(find_compiler(dir.path(), own), Compiler::Own);
+        assert_eq!(find_compiler(dir.path(), None), Compiler::Package(PACKAGE));
+        install(dir.path(), PACKAGE_NEXT_TO_6, "7.1.2");
+        assert_eq!(
+            find_compiler(dir.path(), own),
+            Compiler::Package(PACKAGE_NEXT_TO_6)
+        );
+        install(dir.path(), PACKAGE, "7.1.2");
+        assert_eq!(find_compiler(dir.path(), own), Compiler::Package(PACKAGE));
+    }
+
+    #[test]
     fn finds_the_new_compiler_next_to_the_old_one() {
         let dir = TempDir::new();
         assert_eq!(compiler_package(dir.path()), PACKAGE);
@@ -274,7 +370,8 @@ mod tests {
         assert_eq!(compiler_package(dir.path()), PACKAGE);
         install(dir.path(), PACKAGE_NEXT_TO_6, "7.1.2");
         assert_eq!(compiler_package(dir.path()), PACKAGE_NEXT_TO_6);
-        assert!(launch_script(dir.path()).contains("'@typescript/native/package.json'"));
+        let compiler = find_compiler(dir.path(), None);
+        assert!(launch_script(compiler).contains("'@typescript/native/package.json'"));
         install(dir.path(), PACKAGE, "7.1.2");
         assert_eq!(compiler_package(dir.path()), PACKAGE);
 
@@ -336,9 +433,11 @@ mod tests {
 
     #[test]
     fn the_launch_script_is_safe_between_double_quotes() {
-        let script = launch_script(Path::new("."));
-        assert!(!script.contains(['"', '$', '`', '\\', '!', '%', '&', '|', '<', '>', '^']));
-        // the frontend starts a new line for every flag
-        assert!(!script.contains(" --"));
+        for compiler in [Compiler::Package(PACKAGE), Compiler::Own] {
+            let script = launch_script(compiler);
+            assert!(!script.contains(['"', '$', '`', '\\', '!', '%', '&', '|', '<', '>', '^']));
+            // the frontend starts a new line for every flag
+            assert!(!script.contains(" --"));
+        }
     }
 }

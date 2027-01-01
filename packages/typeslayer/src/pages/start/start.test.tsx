@@ -22,6 +22,16 @@ test("asks for a project at the first start", async () => {
   expect(backend.mistakes).toEqual([]);
 });
 
+test("loads the results of the other project after a switch", async () => {
+  const { backend, user } = await openApp("/start/select-code");
+  const loaded = () => backend.callsOf("get_app_stats").length;
+  await waitFor(() => expect(loaded()).toBeGreaterThan(0));
+  const before = loaded();
+  await user.type(await screen.findByRole("textbox", { name: "package" }), "/");
+  await waitFor(() => expect(loaded()).toBeGreaterThan(before));
+  expect(backend.mistakes).toEqual([]);
+});
+
 test("shows how far a run is, and stops it", async () => {
   let stop: (reason: string) => void = () => undefined;
   const { backend, user } = await openApp("/start", {

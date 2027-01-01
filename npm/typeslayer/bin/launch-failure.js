@@ -145,11 +145,12 @@ export const howToFix = ({ output = "" }) => {
   Ubuntu, Debian  sudo apt install libwebkit2gtk-4.1-0
   Fedora          sudo dnf install webkit2gtk4.1
   Arch            sudo pacman -S webkit2gtk-4.1
-Or use the command line, which doesn't need it: npx @typeslayer/cli`;
+Or use the command line, which doesn't need it: npx @typeslayer/cli
+That has the MCP server too: npx -y @typeslayer/cli mcp`;
   }
   if (/version [`']GLIBC\S* not found/.test(output)) {
     return `The app needs glibc 2.39 or later (like Ubuntu 24.04 or Debian 13), and this system has an older one.
-The command line works here: npx @typeslayer/cli`;
+The command line works here, and it has the MCP server too: npx @typeslayer/cli`;
   }
   return undefined;
 };

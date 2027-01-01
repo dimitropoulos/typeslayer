@@ -5,21 +5,21 @@ description: How to find out why TypeScript type checking is slow (in tsc, CI or
 
 # Type performance with TypeSlayer
 
-TypeSlayer runs the TypeScript compiler (7.1 or later) with tracing on, and shows what it did. You use it through the tools of its MCP server. If you don't have those tools, tell the user how to add it: the command is `npx -y typeslayer mcp`.
+TypeSlayer runs the TypeScript compiler with tracing on, and shows what it did. You use it through the tools of its MCP server. If you don't have those tools, tell the user how to add it: the command is `npx -y typeslayer mcp`, or `pnpm dlx typeslayer mcp` if the project only allows pnpm.
 
 ## What the compiler spends its time on
 
 Checking gets slow for three reasons. Know which one you have before you change anything:
 
 1. **It makes too many types.** A small piece of code can stand for thousands of types: a template literal of unions, a mapped type over a mapped type, a recursive type with a long input. You see it in the number of types and instantiations, and as a declaration with many versions.
-2. **It compares types that are large.** Assigning, passing and returning are all the question "is this assignable to that?". For two objects or unions without names, the compiler looks at every part. You see it as `structuredTypeRelatedTo` in the slow code.
+2. **It compares types that are large.** Assigning, passing and returning are all the question "is this assignable to that?". For two objects or unions without names, the compiler looks at every part. You see it as `structuredTypeRelatedTo` in the slow code. If a lot of different types are compared with the same large one, the cause is the line that asks for that one.
 3. **It has to work out a type that nobody wrote down.** The type of a large literal, a long chain of calls, or a function without a return type. You see it as `checkExpression` or `checkVariableDeclaration` that takes long, without a comparison to blame.
 
 The place that's slow is where the work was _asked for_. The cause is most often where a type is _declared_. So follow the types from the slow line to their declarations, and change those.
 
 ## How to work
 
-1. `benchmark` first. Its report has the time, the slow code, the declarations that make the most types, and the limits that were hit.
+1. `benchmark` first. Its report starts with what matters most, if anything stands out. Then it has the time, the slow code, the declarations that make the most types, and the limits that were hit.
 2. Read the declarations it points to, and say which of the three reasons it is. If you can't, use `inspect` on the line or the type, and then the other tools below.
 3. Change one thing. Then `benchmark` again, and compare.
 4. Believe the number of types and instantiations before the time. They're the same every run, and the time isn't. A time that's a few percent better can be luck.

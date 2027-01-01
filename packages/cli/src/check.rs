@@ -159,15 +159,6 @@ fn limit_names() -> Vec<&'static str> {
     names.iter().map(String::as_str).collect()
 }
 
-/// The first one is what the compiler does with every recursive type: it assumes that they're the same from some depth on. A
-/// project that uses something like Zod has hundreds of those. For the other one it doesn't stop, it's only slow.
-fn is_normal(kind: DepthLimitKind) -> bool {
-    matches!(
-        kind,
-        DepthLimitKind::RecursiveTypeRelatedTo | DepthLimitKind::TraceUnionsOrIntersectionsTooLarge
-    )
-}
-
 impl Checked {
     fn new(
         result: AnalyzeTraceResult,
@@ -179,7 +170,7 @@ impl Checked {
         for (kind, hits) in result.depth_limits {
             let limit = name_of(kind);
             let allowed =
-                thresholds.allow.contains(&limit) || (is_normal(kind) && !thresholds.strict);
+                thresholds.allow.contains(&limit) || (kind.is_normal() && !thresholds.strict);
             for hit in hits {
                 let path = hit.path.as_deref().map(|path| paths.show(path));
                 // the worst one is the first one
@@ -375,8 +366,16 @@ async fn check_projects(
     }
 
     let mut checked = Vec::new();
+    let mut explained_compiler = false;
     while let Some(project) = waiting.pop() {
         on_stage(&format!("type checking {}", project.tsconfig.display()));
+        if !explained_compiler {
+            let app = project.app_data(&session.base, PathBuf::new()).await;
+            if let Some(note) = app.compiler_note() {
+                eprintln!("{note}");
+                explained_compiler = true;
+            }
+        }
         let outputs = session.temporary_directory();
         let (metrics, errors) =
             bench::trace_once(&session.base, &project, outputs.path().to_path_buf()).await?;

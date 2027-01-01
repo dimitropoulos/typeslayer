@@ -43,6 +43,16 @@ const findBinary = () => {
   }
 };
 
+// For projects with a version of TypeScript that's too old. It has to be one that's installed along with this, so that nothing
+// has to be downloaded while someone waits.
+const ownTypeScript = () => {
+  try {
+    return dirname(require.resolve("typescript/package.json"));
+  } catch {
+    return undefined;
+  }
+};
+
 const started = Date.now();
 const { version } = JSON.parse(
   readFileSync(join(packageDir, "package.json"), "utf8"),
@@ -78,6 +88,8 @@ const run = binary =>
       env: {
         ...withoutSnap(process.env),
         USER_CWD: userCwd,
+        TYPESLAYER_TYPESCRIPT:
+          process.env.TYPESLAYER_TYPESCRIPT ?? ownTypeScript(),
       },
     });
     proc.stderr.on("data", chunk => {

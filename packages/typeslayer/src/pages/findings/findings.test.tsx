@@ -39,6 +39,19 @@ test("shows what hangs on a type as a tree", async () => {
   expect(within(tree).getAllByRole("treeitem")).toHaveLength(2);
 });
 
+test("says which line asks for the type that everything is compared with", async () => {
+  const user = userEvent.setup();
+  const { backend } = await openApp("/findings/type-origins");
+  await screen.findByRole("heading", {
+    name: "131 different types are compared with ZodType",
+  });
+  screen.getByText("type Schema = string | ZodType;");
+  await user.click(screen.getByText(/demons\.ts:12/));
+  expect(backend.callsOf("open_file")).toEqual([
+    { path: expect.stringMatching(/demons\.ts:12:1$/) },
+  ]);
+});
+
 const metrics = {
   files: 3,
   types: 1_000,

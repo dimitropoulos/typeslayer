@@ -177,6 +177,7 @@ pub mod tests {
             tsconfig_paths: vec![],
             selected_tsconfig: Some(project_root.join("tsconfig.json")),
             package_manager: PackageManager::NPM,
+            project_compiler: false,
             settings: Settings::default(),
             verbose: false,
             cake: LayerCake::new(LayerCakeInitArgs {

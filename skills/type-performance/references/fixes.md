@@ -18,6 +18,31 @@ interface Admin extends User {
 
 They aren't the same if a property is in both: an intersection combines the two, and an interface reports an error. That error is often a mistake that the intersection was hiding.
 
+## Ask for the smallest type you need
+
+A constraint, a parameter or a union that says `SomeLibraryClass` makes the compiler compare everything that's passed to it with that whole class: every method, with every type parameter filled in, again for each different argument. If the code only uses one property of it, that's wasted. In the report this looks like "different types are compared with", and the package has a large share of all types. The fix is most often one or two lines, where your own code mentions that type.
+
+- Use the small base type if the library has one. Look in its types and docs for "core", "base", "any" or "for library authors".
+- Or declare an `interface` with only what you use, like `{ parse(value: unknown): unknown }`.
+- Don't get a type out with `T extends Library<infer Output>` if the library has a helper for it, or a property that holds it. An `infer` compares everything.
+
+For Zod 4 the base type is `z.core.$ZodType`. It has no methods, so call the functions instead:
+
+```ts
+// slow: every schema is compared with the class and all of its methods
+type Schema = z.ZodType | JsonSchema;
+type Output<T> = T extends z.ZodType<infer O> ? O : unknown;
+const parse = (schema: z.ZodType, value: unknown) => schema.parse(value);
+
+// fast: only the part that says what it is
+type Schema = z.core.$ZodType | JsonSchema;
+type Output<T> = T extends z.core.$ZodType ? z.output<T> : unknown;
+const parse = (schema: z.core.$ZodType, value: unknown) =>
+  z.parse(schema, value);
+```
+
+In a real project with a few hundred schemas, that changed 1,737,834 types to 972,540, and the check from 8.1 to 5.7 s (75.7 to 61.3 s with TypeScript 6). Whoever passes a schema doesn't have to change anything.
+
 ## Look things up by key instead of filtering a union
 
 `Extract`, `Exclude` and your own conditional types go over every member of a union, every time they're used with something new. An object type gets there right away.

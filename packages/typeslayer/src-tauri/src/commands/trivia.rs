@@ -60,6 +60,14 @@ pub async fn get_tsc_example_call(state: State<'_, &Mutex<AppData>>) -> Result<S
     Ok(app_data.get_example_tsc_call().await)
 }
 
+/// `null` if the project has a version of TypeScript that works
+#[tauri::command]
+pub async fn get_compiler_note(
+    state: State<'_, &Mutex<AppData>>,
+) -> Result<Option<String>, String> {
+    Ok(state.lock().await.compiler_note())
+}
+
 #[tauri::command]
 pub async fn get_output_file_sizes(
     state: State<'_, &Mutex<AppData>>,

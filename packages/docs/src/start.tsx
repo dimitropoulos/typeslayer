@@ -136,8 +136,13 @@ export const start: Doc = {
       <Code value="npx typeslayer" disableSyntaxHighlighting />
       <Typography>
         that opens the app. there's nothing to configure, and nothing to add to
-        your project. it needs TypeScript 7.1 or later in there, and it runs on
-        Linux (x64), macOS (Apple Silicon) and Windows (x64).
+        your project. any version of TypeScript is fine. it runs on Linux (x64),
+        macOS (Apple Silicon) and Windows (x64).
+      </Typography>
+      <Typography>
+        some projects only allow pnpm, and then <InlineCode>npx</InlineCode>{" "}
+        stops with an error like <InlineCode>EBADDEVENGINES</InlineCode>. use{" "}
+        <InlineCode>pnpm dlx typeslayer</InlineCode> there.
       </Typography>
       <Typography>
         there's nothing to install either: <InlineCode>npx</InlineCode> gets you

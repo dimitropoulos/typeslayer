@@ -4,6 +4,7 @@
 //! Those are often not the same. A trace shows where the compiler was when it spent the time, which is where a type is
 //! used. What makes it slow is how the type is written, and that shows in the number of types that a declaration made.
 
+use super::report::{is_standard_library, package_of};
 use crate::{
     analyze_trace::{
         DepthLimitKind, DuplicatedPackage, duplicate_node_modules::get_duplicate_node_modules,
@@ -17,7 +18,9 @@ use crate::{
         utils::Location,
     },
 };
+use regex::Regex;
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, HashMap, HashSet},
     path::Path,
 };
@@ -57,6 +60,35 @@ pub struct Declaration {
 pub struct LargeType {
     pub id: usize,
     pub members: usize,
+    /// what comparing it with others took
+    pub ms: f64,
+    /// Where it's written. `None` if that's not known.
+    pub place: Option<Place>,
+}
+
+/// Where types come from
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Origin {
+    Package(String),
+    /// the files that aren't from a package
+    Project,
+    /// the `lib.*.d.ts` files
+    TypeScript,
+    /// Nothing declares these. Most are unions, and parts of other types with something filled in.
+    Nowhere,
+}
+
+/// A type that a lot of different types are compared with. All of its members are worked out again for each of those.
+#[derive(Debug, Clone)]
+pub struct Magnet {
+    pub id: usize,
+    pub name: String,
+    pub place: Place,
+    /// how many different types were compared with it, as far as it took long enough to be in the trace
+    pub sources: usize,
+    pub ms: f64,
+    /// the lines of the project that ask for it
+    pub mentions: Vec<Place>,
 }
 
 /// A string literal type with a very long text
@@ -110,32 +142,36 @@ pub struct Insights {
     pub depth_limits: Vec<DepthLimit>,
     pub duplicate_packages: Vec<DuplicatedPackage>,
     pub type_count: usize,
+    /// how many types are from there
+    pub origins: Vec<(Origin, usize)>,
+    pub magnets: Vec<Magnet>,
     pub names: Names,
 }
 
 impl Insights {
     pub fn new(trace: &[TraceEvent], types: &TypesJsonSchema) -> Result<Self, String> {
-        let files: Vec<FileCost> = build_treemap_from_trace(trace)?
-            .into_iter()
-            .map(|node| FileCost {
-                path: node.path.unwrap_or(node.name),
-                ms: node.value / 1000.0,
-            })
-            .collect();
+        let files = file_costs(trace)?;
         let duplicate_packages = get_duplicate_node_modules(&get_node_module_paths(trace));
 
         let (declarations, names) = find_declarations(types);
 
         let mut sources = SourceFiles::default();
+        let spans = find_slow_comparisons(trace);
+        let (mut unions, mut intersections) = find_large_types(types);
+        find_costs(&mut unions, &spans);
+        find_places(&mut unions, types, &files, &mut sources);
+        find_costs(&mut intersections, &spans);
         Ok(Self {
             huge_literals: find_huge_literals(types, &files, &mut sources),
+            magnets: find_magnets(&spans, types, &declarations, &files, &mut sources),
+            origins: find_origins(types),
             files,
             code: find_hot_code(trace, &mut sources),
             comparisons: find_comparisons(trace, types),
             declarations,
             names,
-            unions: find_large(types, LARGE_UNION, |t| t.union_types.as_ref()),
-            intersections: find_large(types, LARGE_INTERSECTION, |t| t.intersection_types.as_ref()),
+            unions,
+            intersections,
             depth_limits: find_depth_limits(trace),
             duplicate_packages,
             // there's an empty one in front, because the ids start at 1
@@ -144,7 +180,32 @@ impl Insights {
     }
 }
 
-struct Span<'a> {
+pub fn file_costs(trace: &[TraceEvent]) -> Result<Vec<FileCost>, String> {
+    Ok(build_treemap_from_trace(trace)?
+        .into_iter()
+        .map(|node| FileCost {
+            path: node.path.unwrap_or(node.name),
+            ms: node.value / 1000.0,
+        })
+        .collect())
+}
+
+/// The large unions, and the large intersections
+pub fn find_large_types(types: &TypesJsonSchema) -> (Vec<LargeType>, Vec<LargeType>) {
+    (
+        find_large(types, LARGE_UNION, |t| t.union_types.as_ref()),
+        find_large(types, LARGE_INTERSECTION, |t| t.intersection_types.as_ref()),
+    )
+}
+
+/// The ones that took long enough to be in the trace
+pub fn find_slow_comparisons(trace: &[TraceEvent]) -> Vec<Span<'_>> {
+    let mut spans = complete_spans(trace);
+    spans.retain(|span| span.comparison().is_some());
+    spans
+}
+
+pub struct Span<'a> {
     event: &'a TraceEvent,
     thread: (u64, u64),
     start: f64,
@@ -349,7 +410,7 @@ pub fn group_by_declaration(types: &TypesJsonSchema) -> Declared {
         }
     }
     for names in named.values_mut() {
-        names.sort_by_key(|((from, to), name)| (*from, std::cmp::Reverse(*to), *name));
+        names.sort_by_key(|((from, to), name)| (*from, Reverse(*to), *name));
         names.dedup();
     }
 
@@ -378,6 +439,8 @@ pub fn group_by_declaration(types: &TypesJsonSchema) -> Declared {
             });
         if let Some((_, owner)) = owner
             && !has_own_name(t)
+            // a whole file, and then this is its path
+            && !owner.starts_with('"')
         {
             names
                 .0
@@ -409,7 +472,7 @@ pub fn group_by_declaration(types: &TypesJsonSchema) -> Declared {
 }
 
 /// The ones with the most types first
-fn find_declarations(types: &TypesJsonSchema) -> (Vec<Declaration>, Names) {
+pub fn find_declarations(types: &TypesJsonSchema) -> (Vec<Declaration>, Names) {
     let Declared {
         mut declarations,
         names,
@@ -439,7 +502,7 @@ fn find_large(
         .collect();
     // the ones with a name go first, those say the most
     let size = |t: &ResolvedType| members(t).map_or(0, Vec::len);
-    large.sort_by_key(|t| (place_of(t).is_none(), std::cmp::Reverse(size(t)), t.id));
+    large.sort_by_key(|t| (place_of(t).is_none(), Reverse(size(t)), t.id));
 
     // Every place that uses one can have a version of its own, with `undefined` added for example.
     let mut places: HashSet<(String, usize)> = HashSet::new();
@@ -460,8 +523,254 @@ fn find_large(
         .map(|t| LargeType {
             id: t.id,
             members: size(t),
+            ms: 0.0,
+            place: place_of(t),
         })
         .collect()
+}
+
+/// The time of everything that compares one of these
+pub fn find_costs(large: &mut [LargeType], spans: &[Span]) {
+    for one in large {
+        let mut outer: Option<&Span> = None;
+        for span in spans {
+            let is_about_it = span
+                .comparison()
+                .is_some_and(|(source, target)| source == one.id || target == one.id);
+            if is_about_it && !outer.is_some_and(|outer| outer.contains(span)) {
+                one.ms += span.ms();
+                outer = Some(span);
+            }
+        }
+    }
+}
+
+/// The compiler doesn't say where a union of strings is from, but those strings are in the code somewhere.
+fn find_places(
+    unions: &mut Vec<LargeType>,
+    types: &TypesJsonSchema,
+    files: &[FileCost],
+    sources: &mut SourceFiles,
+) {
+    let members = |union: &LargeType| {
+        types
+            .get(union.id)
+            .and_then(|t| t.union_types.as_deref())
+            .unwrap_or_default()
+    };
+    // The type parameters that the compiler makes up for a tuple. The union of its elements says the same, and can be read.
+    unions.retain(|union| {
+        !members(union).iter().take(3).all(|id| {
+            types
+                .get(*id)
+                .is_some_and(|t| is_type_parameter(t) && t.first_declaration.is_none())
+        })
+    });
+    for union in unions.iter_mut().filter(|union| union.place.is_none()) {
+        let texts: Vec<&str> = members(union)
+            .iter()
+            .filter_map(|id| types.get(*id)?.display.as_deref())
+            .filter(|text| text.starts_with('"') && (6..200).contains(&text.len()))
+            .take(2)
+            .map(|text| &text[1..text.len() - 1])
+            .collect();
+        let [first, second] = texts[..] else { continue };
+        union.place = files.iter().find_map(|file| {
+            sources.line_with(&file.path, second)?;
+            let line = sources.line_with(&file.path, first)?;
+            let path = file.path.clone();
+            Some(Place { path, line })
+        });
+    }
+}
+
+pub fn find_origins(types: &TypesJsonSchema) -> Vec<(Origin, usize)> {
+    let mut by_path: HashMap<Option<&str>, usize> = HashMap::new();
+    // there's an empty one in front
+    for t in types.iter().skip(1) {
+        let location = t.first_declaration.as_ref();
+        let location = location
+            .or(t.reference_location.as_ref())
+            .or(t.destructuring_pattern.as_ref());
+        *by_path
+            .entry(location.map(|l| l.path.as_str()))
+            .or_default() += 1;
+    }
+    let mut origins: BTreeMap<Origin, usize> = BTreeMap::new();
+    for (path, count) in by_path {
+        let origin = match path {
+            None => Origin::Nowhere,
+            Some(path) if is_standard_library(path) => Origin::TypeScript,
+            Some(path) => package_of(path).map_or(Origin::Project, |package| {
+                Origin::Package(package.to_string())
+            }),
+        };
+        *origins.entry(origin).or_default() += count;
+    }
+    let mut origins: Vec<_> = origins.into_iter().collect();
+    origins.sort_by_key(|(_, count)| Reverse(*count));
+    origins
+}
+
+/// A few of them is nothing special
+const MANY_SOURCES: usize = 15;
+const MAX_MENTIONS: usize = 12;
+
+pub fn find_magnets(
+    spans: &[Span],
+    types: &TypesJsonSchema,
+    declarations: &[Declaration],
+    files: &[FileCost],
+    sources: &mut SourceFiles,
+) -> Vec<Magnet> {
+    let made_by: HashMap<(&str, usize), usize> = declarations
+        .iter()
+        .map(|d| ((d.place.path.as_str(), d.place.line), d.types))
+        .collect();
+    let is_large = |t: &ResolvedType| {
+        let place = t.first_declaration.as_ref();
+        place.is_some_and(|location| {
+            !is_standard_library(&location.path)
+                && has_own_name(t)
+                && made_by
+                    .get(&(location.path.as_str(), location.start.line))
+                    .is_some_and(|types| *types >= MANY_SOURCES)
+        })
+    };
+    let mut magnets: HashMap<(&str, usize), (Magnet, HashSet<usize>)> = HashMap::new();
+    // the types of the project that it's a part of, like `type Input = Schema | string`
+    let mut asking: HashMap<(&str, usize), HashMap<(&str, usize), usize>> = HashMap::new();
+    let mut outer: Option<&Span> = None;
+    for span in spans {
+        let Some((source, target)) = span.comparison() else {
+            continue;
+        };
+        if outer.is_some_and(|outer| outer.contains(span)) {
+            continue;
+        }
+        outer = Some(span);
+        let Some(target) = types.get(target) else {
+            continue;
+        };
+        // for `undefined | Schema` it's about `Schema`
+        let candidates: Vec<&ResolvedType> = match &target.union_types {
+            Some(members) => members.iter().filter_map(|id| types.get(*id)).collect(),
+            None => vec![target],
+        };
+        let largest = candidates
+            .into_iter()
+            .filter(|t| is_large(t))
+            .max_by_key(|t| {
+                let location = t.first_declaration.as_ref();
+                location.and_then(|l| made_by.get(&(l.path.as_str(), l.start.line)))
+            });
+        let Some((t, location)) = largest.and_then(|t| Some((t, t.first_declaration.as_ref()?)))
+        else {
+            continue;
+        };
+        let key = (location.path.as_str(), location.start.line);
+        let (magnet, compared) = magnets.entry(key).or_insert_with(|| {
+            let magnet = Magnet {
+                id: t.id,
+                name: t.symbol_name.clone().unwrap_or_default(),
+                place: Place {
+                    path: location.path.clone(),
+                    line: location.start.line,
+                },
+                sources: 0,
+                ms: 0.0,
+                mentions: Vec::new(),
+            };
+            (magnet, HashSet::new())
+        });
+        magnet.ms += span.ms();
+        compared.insert(source);
+        if let Some(alias) = target.first_declaration.as_ref()
+            && target.union_types.is_some()
+            && package_of(&alias.path).is_none()
+        {
+            let alias = (alias.path.as_str(), alias.start.line);
+            *asking.entry(key).or_default().entry(alias).or_default() += 1;
+        }
+    }
+    let mut magnets: Vec<Magnet> = magnets
+        .into_values()
+        .map(|(magnet, compared)| Magnet {
+            sources: compared.len(),
+            ..magnet
+        })
+        .filter(|magnet| magnet.sources >= MANY_SOURCES)
+        .collect();
+    magnets.sort_by(|a, b| b.ms.total_cmp(&a.ms).then(a.name.cmp(&b.name)));
+    magnets.truncate(5);
+    for magnet in &mut magnets {
+        let key = (magnet.place.path.as_str(), magnet.place.line);
+        let asking = asking.remove(&key).unwrap_or_default();
+        magnet.mentions = find_mentions(&magnet.name, &asking, files, sources);
+    }
+    magnets
+}
+
+/// The lines that ask for a type: as a constraint, a parameter, or a part of another type. The ones that are most likely to
+/// matter are first, because one constraint can be the reason for thousands of comparisons.
+fn find_mentions(
+    name: &str,
+    asking: &HashMap<(&str, usize), usize>,
+    files: &[FileCost],
+    sources: &mut SourceFiles,
+) -> Vec<Place> {
+    let times_in_file = |path: &str| -> usize {
+        let in_file = asking.iter().filter(|((other, _), _)| *other == path);
+        in_file.map(|(_, times)| times).sum()
+    };
+    let escaped = regex::escape(name);
+    let Ok(mention) = Regex::new(&format!(r"(?:^|[^\w$.]|\.)({escaped})(?:[^\w$]|$)")) else {
+        return Vec::new();
+    };
+    let Ok(declares) = Regex::new(&format!(
+        r"(?:\bextends\s+(?:\w+\.)*{escaped}\b|[|&]\s*(?:\w+\.)*{escaped}\b|\b{escaped}\s*(?:<[^=]*>)?\s*[|&])"
+    )) else {
+        return Vec::new();
+    };
+    // how often something was compared with this very line, then with something else in the file
+    let mut mentions: Vec<((Reverse<usize>, Reverse<usize>, bool), Place)> = Vec::new();
+    for file in files.iter().filter(|file| package_of(&file.path).is_none()) {
+        let Some(text) = sources.get(&file.path) else {
+            continue;
+        };
+        if !text.contains(name) {
+            continue;
+        }
+        let in_file = times_in_file(&file.path);
+        for (index, line) in text.lines().enumerate() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("import ")
+                || trimmed.starts_with("//")
+                || trimmed.starts_with('*')
+                || !mention.is_match(line)
+            {
+                continue;
+            }
+            let place = Place {
+                path: file.path.clone(),
+                line: index + 1,
+            };
+            let here = asking.get(&(file.path.as_str(), index + 1)).copied();
+            let rank = (
+                Reverse(here.unwrap_or_default()),
+                Reverse(in_file),
+                !declares.is_match(line),
+            );
+            mentions.push((rank, place));
+        }
+    }
+    mentions.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.1.path.cmp(&b.1.path))
+            .then(a.1.line.cmp(&b.1.line))
+    });
+    mentions.truncate(MAX_MENTIONS);
+    mentions.into_iter().map(|(_, place)| place).collect()
 }
 
 fn find_huge_literals(
@@ -476,7 +785,7 @@ fn find_huge_literals(
         .filter(|(_, text)| text.len() >= HUGE_LITERAL)
         .collect();
     // the same text can have two types: one that widens to `string`, and one that doesn't
-    literals.sort_by_key(|(id, text)| (std::cmp::Reverse(text.len()), *text, *id));
+    literals.sort_by_key(|(id, text)| (Reverse(text.len()), *text, *id));
     literals.dedup_by_key(|(_, text)| *text);
 
     literals
@@ -557,7 +866,7 @@ fn find_depth_limits(trace: &[TraceEvent]) -> Vec<DepthLimit> {
             }
         }
     }
-    limits.sort_by_key(|limit| std::cmp::Reverse(limit.count));
+    limits.sort_by_key(|limit| Reverse(limit.count));
     limits
 }
 
@@ -788,6 +1097,65 @@ mod tests {
         );
         assert_eq!(comparisons.len(), 1);
         assert_eq!((comparisons[0].ms, comparisons[0].count), (40.0, 2));
+    }
+
+    #[test]
+    fn finds_the_line_that_asks_for_a_large_type() {
+        let dir = TempDir::new();
+        let write = |name: &str, text: &str| {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let library = write(
+            "node_modules/lib/index.d.ts",
+            "export interface Schema<T> {}\n",
+        );
+        let other = write(
+            "a.ts",
+            "import { Schema } from 'lib';\n// not this Schema\nexport function f<T extends Schema<T>>() {}\nconst mySchemas = 1;\n",
+        );
+        let alias = write(
+            "b.ts",
+            "import { Schema } from 'lib';\nconst x: Schema<1> = y;\nexport type Input = string | Schema<unknown>;\n",
+        );
+        let mut all = vec![
+            json!({ "id": 1, "symbolName": "Input", "flags": ["Union"], "unionTypes": [2, 3], "firstDeclaration": at(&alias, 3, 3) }),
+            json!({ "id": 2, "flags": ["String"], "intrinsicName": "string" }),
+        ];
+        let mut events = Vec::new();
+        for id in 3..40 {
+            all.push(json!({ "id": id, "symbolName": "Schema", "flags": ["Object"], "typeArguments": [2], "firstDeclaration": at(&library, 1, 1) }));
+            events.push(compare(id as f64 * 1_000.0, 900.0, id, 1));
+        }
+        for (path, ts) in [(&other, 100_000.0), (&alias, 200_000.0)] {
+            for (ph, ts) in [("B", ts), ("E", ts + 10_000.0)] {
+                events.push(json!({ "name": "checkSourceFile", "cat": "check", "ph": ph, "pid": 1, "tid": 2, "ts": ts, "args": { "checkerId": 0, "path": path } }));
+            }
+        }
+        let insights =
+            Insights::new(&trace(Value::Array(events)), &types(Value::Array(all))).unwrap();
+
+        assert_eq!(
+            insights.origins,
+            [
+                (Origin::Package("lib".to_string()), 37),
+                (Origin::Project, 1),
+                (Origin::Nowhere, 1),
+            ]
+        );
+        let [magnet] = &insights.magnets[..] else {
+            panic!("{:?}", insights.magnets);
+        };
+        assert_eq!((magnet.name.as_str(), magnet.sources), ("Schema", 37));
+        let mentions: Vec<_> = magnet
+            .mentions
+            .iter()
+            .map(|place| (place.path.clone(), place.line))
+            .collect();
+        // the line that everything is compared with, then the rest of that file
+        assert_eq!(mentions, [(alias.clone(), 3), (alias, 2), (other, 3)]);
     }
 
     #[test]

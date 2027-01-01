@@ -3,7 +3,7 @@
 use super::{
     History, MAX_AGE,
     app::{self, Page},
-    bench::{Benchmark, Metrics, Run},
+    bench::{Benchmark, BenchmarkOptions, Metrics, OwnVersion, Run},
     feedback::{BugReport, Draft, Evidence, Failure, describe_benchmark},
     insights::Insights,
     projects::Project,
@@ -38,6 +38,7 @@ struct SavedRun {
     note: Option<String>,
     metrics: Metrics,
     samples: usize,
+    own_version: Option<OwnVersion>,
     errors: Vec<String>,
     finished: SystemTime,
     changed_files: Vec<String>,
@@ -122,7 +123,7 @@ impl Session {
     pub async fn benchmark(
         &mut self,
         project: Project,
-        new_baseline: bool,
+        options: BenchmarkOptions,
         on_stage: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<BenchmarkResult, String> {
         self.state.benchmarks += 1;
@@ -138,6 +139,7 @@ impl Session {
             base: &self.base,
             project: project.clone(),
             number,
+            options,
             outputs_dir: outputs_dir.clone(),
             on_stage,
         }
@@ -164,7 +166,7 @@ impl Session {
 
         let paths = self.paths();
         let history = self.state.history.entry(requested).or_default();
-        if new_baseline {
+        if options.new_baseline {
             *history = History::default();
         }
         let baseline = history.baseline.clone();
@@ -180,6 +182,7 @@ impl Session {
             note: run.note.clone(),
             metrics: run.metrics.clone(),
             samples: run.samples,
+            own_version: run.own_version.clone(),
             errors: run.errors.clone(),
             finished: run.finished,
             changed_files: run.changed_files.clone(),
@@ -220,6 +223,7 @@ impl Session {
                 note: saved.note,
                 metrics: saved.metrics,
                 samples: saved.samples,
+                own_version: saved.own_version,
                 errors: saved.errors,
                 insights: Insights::new(&trace, &types)?,
                 types,

@@ -1,5 +1,6 @@
 import CopyAll from "@mui/icons-material/CopyAll";
 import FolderCopy from "@mui/icons-material/FolderCopy";
+import DonutSmall from "@mui/icons-material/DonutSmall";
 import Foundation from "@mui/icons-material/Foundation";
 import ViewStream from "@mui/icons-material/ViewStream";
 import Whatshot from "@mui/icons-material/Whatshot";
@@ -56,6 +57,12 @@ export const findingReasons: FindingReason[] = [
     icon: typeRelationInfo.typeArguments.icon,
     what: "the type with the most type arguments. for a tuple, those are its elements.",
     why: "a huge tuple is often a large array literal that nobody gave a type.",
+  },
+  {
+    title: "Type Origins",
+    icon: DonutSmall,
+    what: "which packages declare the types that the compiler makes. if a lot of different types are compared with the same large one, it says which lines of your project ask for that.",
+    why: "one line that asks for too much can be the reason for half of all types. it's often a small change.",
   },
   {
     title: "Load-Bearing Types",

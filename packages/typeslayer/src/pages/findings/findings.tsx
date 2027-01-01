@@ -5,6 +5,7 @@ import { DuplicatePackages } from "./duplicate-packages";
 import { HotSpots } from "./hot-spots";
 import { LimitFindings } from "./limits";
 import { LoadBearing } from "./load-bearing";
+import { Origins } from "./origins";
 import { isLimit, Sidebar } from "./sidebar";
 import { SourceFiles } from "./source-files/source-files";
 import { TypeKinds, TypeRelations } from "./trivia";
@@ -28,6 +29,8 @@ const Category = () => {
   switch (activeCategory) {
     case "perf_hotSpots":
       return <HotSpots />;
+    case "types_origins":
+      return <Origins />;
     case "perf_checkers":
       return <Checkers />;
     case "types_loadBearing":

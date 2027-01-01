@@ -239,6 +239,7 @@ const answers = {
   get_tsconfig_paths: (): string[] => [`${projectRoot}/tsconfig.build.json`],
   get_selected_tsconfig: (): string | null =>
     `${projectRoot}/tsconfig.build.json`,
+  get_compiler_note: () => null,
   get_tsc_example_call: (): string =>
     "npx tsc --noEmit --incremental false --generateTrace /data/outputs",
   get_extra_tsc_flags: (): string => "--noEmit --incremental false",
@@ -338,6 +339,30 @@ const answers = {
   }),
   get_checkers: (): Checkers | null => null,
   measure_checkers: () => null,
+  get_why: () => ({
+    origins: [
+      { kind: "package", name: "zod", types: 600 },
+      { kind: "nowhere", name: null, types: 300 },
+      { kind: "project", name: null, types: 100 },
+    ],
+    magnets: [
+      {
+        id: 4,
+        name: "ZodType",
+        package: "zod",
+        path: zod,
+        line: 7,
+        sources: 131,
+        ms: 700,
+        share: 0.6,
+        advice: "Zod has a small base type: accept `z.core.$ZodType`.",
+        mentions: [
+          { path: demons, line: 12, code: "type Schema = string | ZodType;" },
+        ],
+      },
+    ],
+    costly: [],
+  }),
   get_load_bearing_types: () => ({
     types: [
       {

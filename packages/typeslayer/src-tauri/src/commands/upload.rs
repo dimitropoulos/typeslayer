@@ -48,6 +48,8 @@ where
         .await
         .map_err(|e| format!("Failed to copy file: {e}"))?;
 
+    app_data.claim_outputs()?;
+
     // Update state
     state_updater(&mut app_data, parsed_data);
     app_data.update_typeslayer_config_toml().await;
@@ -144,6 +146,7 @@ async fn upload_compiler_outputs(
                 .map_err(|e| format!("Failed to write {filename}: {e}"))?;
         }
 
+        app_data.claim_outputs()?;
         app_data.types_json = types;
         app_data.trace_json = trace;
         app_data.analyze_trace = None;

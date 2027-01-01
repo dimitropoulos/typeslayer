@@ -189,19 +189,30 @@ export const questions: Doc[] = [
     title: "which versions of TypeScript does it work with?",
     name: "TypeScript versions",
     summary:
-      "TypeSlayer needs TypeScript 7.1 or later. here's why, and what to do if other tools of yours aren't ready for that.",
+      "TypeSlayer works with every version of TypeScript, because it brings its own 7 for projects that have an older one. here's what that means for you.",
     body: (
       <Stack
         sx={{
           gap: 1,
         }}
       >
-        <Typography>7.1 and later.</Typography>
+        <Typography>
+          7.1 and later. if your project has an older one, TypeSlayer uses the
+          version 7 that it brings along, and nothing in your project changes.
+          what makes types slow is mostly the same in both, so what you find
+          there helps your own version too.
+        </Typography>
+        <Typography>
+          to see what it's worth for the version that you have now, run{" "}
+          <InlineCode>
+            npx @typeslayer/cli benchmark --with-own-version
+          </InlineCode>
+          . that times your project with both.
+        </Typography>
         <Typography>
           if you have performance problems and you're not on TypeScript 7 yet,
           then upgrading is the best thing you can do, and you may not even need
-          TypeSlayer anymore after that. if you can't upgrade, use an older
-          version of TypeSlayer: <InlineCode>npx typeslayer@0.1.32</InlineCode>.
+          TypeSlayer anymore after that.
         </Typography>
         <Typography>a few things that are good to know:</Typography>
         <Typography>

@@ -163,6 +163,12 @@
         "values": []
       },
       {
+        "description": "Also time it with the TypeScript that the project has now, if that's an older version",
+        "isOption": true,
+        "name": "--with-own-version",
+        "values": []
+      },
+      {
         "description": "Only the numbers, for a script",
         "isOption": true,
         "name": "--json",
@@ -350,6 +356,12 @@
     "description": "Save everything about the last benchmark in a zip file, to share it. Nothing is sent",
     "name": "bug-report",
     "summary": "Save everything about the last benchmark in a zip file, to share it. Nothing is sent"
+  },
+  {
+    "arguments": [],
+    "description": "Be the MCP server, for an agent. It's the same one as `typeslayer mcp`, and it works on computers without a screen",
+    "name": "mcp",
+    "summary": "Be the MCP server, for an agent. It's the same one as `typeslayer mcp`, and it works on computers without a screen"
   },
   {
     "arguments": [

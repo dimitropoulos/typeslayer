@@ -215,9 +215,11 @@ const TooOldPage = ({ summary }: { summary: string }) => {
           may not even need TypeSlayer anymore after that.
         </Typography>
         <Typography>
-          if you can't upgrade (yet), use an older version of TypeSlayer:
+          if you can't upgrade (yet), start TypeSlayer with{" "}
+          <InlineCode>npx</InlineCode>. then it brings its own TypeScript 7, and
+          nothing in your project changes:
         </Typography>
-        <CommonCode lang="bash" value="npx typeslayer@0.1.32" />
+        <CommonCode lang="bash" value="npx typeslayer" />
       </Stack>
       <Stack direction="row" sx={{ gap: 2, alignItems: "center" }}>
         <Button variant="contained" startIcon={<Replay />} onClick={run}>

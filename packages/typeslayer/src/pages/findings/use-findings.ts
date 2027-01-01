@@ -4,6 +4,7 @@ import {
   useGetAppStats,
   useTreemap,
   useTypeGraphLimitedNodeAndLinkStats,
+  useWhy,
 } from "../../hooks/tauri-hooks";
 import { fileName, formatMicroseconds } from "../../components/utils";
 import type { AnalyzeTraceResult } from "../../types/analyze-trace";
@@ -19,11 +20,6 @@ export interface Finding {
   link: string;
 }
 
-/** These are the same as in `packages/core/src/mcp/insights.rs` and `report.rs`, so an agent hears the same as you */
-const LARGE_UNION = 500;
-const LARGE_INTERSECTION = 10;
-/** The DOM has unions of about this many members, and nobody can change those */
-const LARGE_UNION_OF_ANYONE = 1_000;
 /** A file that takes more of the time than this isn't just one of many */
 const LARGE_SHARE = 0.2;
 const SLOW_FILE = 100_000;
@@ -83,7 +79,31 @@ export const useFindings = (): Finding[] => {
   const limits = useLimitSummary();
   const { data: files } = useTreemap();
   const { data: appStats } = useGetAppStats();
+  const { data: why } = useWhy();
   const findings: Finding[] = [];
+
+  if (why && appStats && appStats.typesCount > 0) {
+    const [largest] = why.origins.filter(({ kind }) => kind === "package");
+    const [magnet] = why.magnets;
+    const share = (types: number) =>
+      `${((types / appStats.typesCount) * 100).toFixed(0)}%`;
+    if (magnet || largest) {
+      findings.push({
+        title: "type origins",
+        value: magnet?.package
+          ? `${(magnet.share * 100).toFixed(0)}%`
+          : share(largest?.types ?? 0),
+        meaning: magnet?.package
+          ? `of all types are from ${magnet.package}, and a lot of different types are compared with its ${magnet.name}`
+          : magnet
+            ? `of all types are from packages. a lot of different types are compared with ${magnet.name}`
+            : `of all types are from ${largest.name}, more than from any other package`,
+        isProblem: why.magnets.length > 0,
+        to: "/findings/type-origins",
+        link: magnet ? "see which lines ask for it" : "see all of them",
+      });
+    }
+  }
 
   if (analyzeTrace && limits) {
     const hits = limits.count;
@@ -118,17 +138,16 @@ export const useFindings = (): Finding[] => {
     const { nodes } = stats.nodeStats.unionTypes;
     const values = nodes.map(({ value }) => value);
     const outliers = countOutliers(values);
+    const costly = new Set(why?.costly);
     const isProblem = nodes.some(
-      ({ value, path }) =>
-        value >= LARGE_UNION_OF_ANYONE ||
-        (value >= LARGE_UNION && path && !isStandardLibrary(path)),
+      ({ id, path }) => costly.has(id) && !isStandardLibrary(path),
     );
     findings.push({
       title: "largest union",
       value: (values[0] ?? 0).toLocaleString(),
       meaning:
         outliers > 0 && !isProblem
-          ? "members. the types of the DOM and of CSS have unions of that size, so that can be normal"
+          ? "members. that's a lot, but comparing it with others doesn't take long"
           : outliers > 0
             ? `${outliers === 1 ? "it's" : `${outliers} of them are`} far ahead: the next one has ${values[outliers].toLocaleString()} members`
             : "members. there's nothing that's far ahead of the others",
@@ -144,8 +163,7 @@ export const useFindings = (): Finding[] => {
       meaning:
         "members. they're checked one by one, every time. an interface is only checked once",
       isProblem: intersections.some(
-        ({ value, path }) =>
-          value >= LARGE_INTERSECTION && path && !isStandardLibrary(path),
+        ({ id, path }) => costly.has(id) && !isStandardLibrary(path),
       ),
       to: "/findings/source-intersection-types",
       link: "look at the intersections",

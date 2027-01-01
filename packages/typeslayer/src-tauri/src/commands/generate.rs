@@ -14,6 +14,10 @@ use crate::{
     app_data::AppData,
     commands::tasks::{TaskId, start_task},
     generate::{run_generate_cpu_profile, run_generate_trace, validate_types_and_trace_async},
+    mcp::{
+        bench::{leave_out_full_names, look_first},
+        projects::Project,
+    },
     process_controller::{CommandOutput, ProcessController},
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     validate::{types_json::TypesJsonSchema, utils::CPU_PROFILE_FILENAME},
@@ -34,10 +38,26 @@ pub async fn generate_trace(
 
     let mut app_data = state.lock().await;
     let outputs_dir = app_data.outputs_dir().to_string_lossy().to_string();
-    let start_time = Instant::now();
 
+    let first = look_first(&app_data, &process_controller).await?;
+    if let Some(Project { root, tsconfig }) = first.instead {
+        info!("[generate_trace] it only refers to others, so this is about {tsconfig:?}");
+        if root != app_data.project_root {
+            app_data.set_project_root(root).await?;
+        }
+        app_data.select_tsconfig(Some(tsconfig)).await;
+    }
+    // what's still there from before is replaced, or it's about something else
+    app_data.forget_outputs();
+    app_data.claim_outputs()?;
+
+    let start_time = Instant::now();
     info!("[generate_trace] will write outputs under {}", outputs_dir);
-    let (command_output, normalized) = run_generate_trace(&app_data, &process_controller).await?;
+    let mut tracing = app_data.clone_without_outputs();
+    if first.has_many_types {
+        leave_out_full_names(&mut tracing);
+    }
+    let (command_output, normalized) = run_generate_trace(&tracing, &process_controller).await?;
     let CommandOutput {
         status,
         stdout,

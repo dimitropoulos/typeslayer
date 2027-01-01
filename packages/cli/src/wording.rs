@@ -1,7 +1,7 @@
 use regex::{Captures, Regex};
 use std::sync::OnceLock;
 
-const MCP_SERVER: &str = "You use it through the tools of its MCP server. If you don't have those tools, tell the user how to add it: the command is `npx -y typeslayer mcp`.";
+const MCP_SERVER: &str = "You use it through the tools of its MCP server. If you don't have those tools, tell the user how to add it: the command is `npx -y typeslayer mcp`, or `pnpm dlx typeslayer mcp` if the project only allows pnpm.";
 const COMMAND_LINE: &str =
     "`benchmark` is the command to start with, and the others are about the last benchmark.";
 
@@ -15,7 +15,7 @@ pub fn for_command_line(text: &str) -> String {
     static PARAMETER: OnceLock<Regex> = OnceLock::new();
     let parameter = PARAMETER.get_or_init(|| {
         Regex::new(
-            r"`(new_baseline|measure|own_code_only|limit|offset|attach_bug_report|type_id|did_not_work)(?:: ([^`]+))?`",
+            r"`(new_baseline|with_own_version|measure|own_code_only|limit|offset|attach_bug_report|type_id|did_not_work)(?:: ([^`]+))?`",
         )
         .unwrap()
     });

@@ -1,6 +1,9 @@
 //! Runs the compiler, and makes sense of what comes out
 
-use super::{findings::Findings, insights::Insights, projects::Project, query::Database, setup};
+use super::{
+    findings::Findings, insights::Insights, projects::Project, query::Database, report::count,
+    setup,
+};
 use crate::{
     analytics::{
         TypeSlayerEvent,
@@ -85,6 +88,15 @@ pub fn parse_errors(stdout: &str) -> Vec<String> {
         .collect()
 }
 
+/// How long it takes with the TypeScript that the project has now, if that isn't the one for the trace
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnVersion {
+    /// like `6.0`
+    pub version: String,
+    pub metrics: Metrics,
+}
+
 #[derive(Debug)]
 pub struct Run {
     pub number: usize,
@@ -94,6 +106,8 @@ pub struct Run {
     /// with the times of the fastest of `samples`
     pub metrics: Metrics,
     pub samples: usize,
+    /// the same with the project's own TypeScript, if somebody asked for it
+    pub own_version: Option<OwnVersion>,
     pub errors: Vec<String>,
     pub insights: Insights,
     pub types: TypesJsonSchema,
@@ -145,10 +159,40 @@ fn samples_for(check_seconds: f64) -> usize {
     }
 }
 
+/// From this many types on, writing them out takes longer than checking the project. They're long, and mostly not interesting.
+const MANY_TYPES: u64 = 400_000;
+/// What the compiler needs for a trace, for every type
+const TRACE_BYTES: u64 = 5_000;
+
+/// What to tell someone who has to wait for it
+fn describe_trace(metrics: &Metrics) -> String {
+    let stage = format!(
+        "type checking it again, with a trace ({} types, and it took {:.1}s without one",
+        count(metrics.types),
+        metrics.total
+    );
+    if metrics.types < MANY_TYPES {
+        return stage + ")";
+    }
+    format!(
+        "{stage}. This one can take 5 times as long, and about {} GB of memory)",
+        (metrics.types * TRACE_BYTES).div_ceil(1_000_000_000)
+    )
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BenchmarkOptions {
+    /// Compare with this one from now on
+    pub new_baseline: bool,
+    /// Also see how long the project's own version of TypeScript takes
+    pub with_own_version: bool,
+}
+
 pub struct Benchmark<'a> {
     pub base: &'a AppData,
     pub project: Project,
     pub number: usize,
+    pub options: BenchmarkOptions,
     pub outputs_dir: PathBuf,
     /// gets told what's going on
     pub on_stage: &'a (dyn Fn(&str) + Send + Sync),
@@ -161,24 +205,39 @@ impl Benchmark<'_> {
         let mut note = None;
         let controller = ProcessController::that_kills_descendants();
 
-        (self.on_stage)("type checking the project, with a trace");
+        // Without a trace first. It's quick, and it says what to expect of the trace.
+        (self.on_stage)(&format!("type checking {}", project.tsconfig.display()));
         let mut app = project.app_data(self.base, self.outputs_dir.clone()).await;
-        let mut traced = trace(&app, &controller).await?;
+        let (mut metrics, mut errors) = time(&app, &controller).await?;
 
         // A tsconfig can be nothing but a list of others. That's what every new Vite project has, for example.
-        if traced.metrics.files == 0 && traced.errors.is_empty() {
+        if metrics.files == 0 && errors.is_empty() {
             let (chosen, why) = choose_reference(self.base, &project, &controller).await?;
-            (self.on_stage)(&format!(
-                "type checking {}, with a trace",
-                chosen.tsconfig.display()
-            ));
+            (self.on_stage)(&format!("type checking {}", chosen.tsconfig.display()));
             project = chosen;
             note = Some(why);
             app = project.app_data(self.base, self.outputs_dir.clone()).await;
-            traced = trace(&app, &controller).await?;
+            (metrics, errors) = time(&app, &controller).await?;
         }
-        if traced.metrics.files == 0 {
-            return Err(explain_failure(&traced.stdout, "", None, &app.project_root));
+        if metrics.files == 0 {
+            return Err(explain_failure(
+                &errors.join("\n"),
+                "",
+                None,
+                &app.project_root,
+            ));
+        }
+
+        (self.on_stage)(&describe_trace(&metrics));
+        if metrics.types >= MANY_TYPES {
+            leave_out_full_names(&mut app);
+        }
+        let traced = trace(&app, &controller).await?;
+        if let Some(compiler) = app.compiler_note() {
+            note = Some(match note {
+                Some(note) => format!("{compiler}\n\n{note}"),
+                None => compiler,
+            });
         }
 
         let started = Instant::now();
@@ -221,25 +280,29 @@ impl Benchmark<'_> {
         let insights = insights?;
 
         // Writing a trace takes time too, so that's not the run to get the times from.
-        let samples = samples_for(traced.metrics.check);
-        let mut metrics: Option<Metrics> = None;
-        for sample in 1..=samples {
+        let samples = samples_for(metrics.check);
+        for sample in 2..=samples {
             (self.on_stage)(&format!(
                 "timing it without a trace ({sample} of {samples})"
             ));
-            let output = app.call_typescript(&controller, String::new()).await?;
-            let timed = Metrics::parse(&output.stdout).ok_or_else(|| {
-                explain_failure(
-                    &output.stdout,
-                    &output.stderr,
-                    output.status.code(),
-                    &app.project_root,
-                )
-            })?;
-            if metrics.as_ref().is_none_or(|best| timed.check < best.check) {
-                metrics = Some(timed);
+            let (timed, _) = time(&app, &controller).await?;
+            if timed.check < metrics.check {
+                metrics = timed;
             }
         }
+        let own_version = if self.options.with_own_version {
+            let version = app
+                .typescript_version_of_project()
+                .ok_or("The project doesn't have a `typescript` of its own that could be timed.")?;
+            (self.on_stage)(&format!(
+                "timing it with the project's own TypeScript {version}"
+            ));
+            app.project_compiler = true;
+            let (metrics, _) = time(&app, &controller).await?;
+            Some(OwnVersion { version, metrics })
+        } else {
+            None
+        };
 
         let changed_files = tokio::task::spawn_blocking(move || changed_since(started_at, files))
             .await
@@ -249,8 +312,9 @@ impl Benchmark<'_> {
             number: self.number,
             project,
             note,
-            metrics: metrics.unwrap_or(traced.metrics),
+            metrics,
             samples,
+            own_version,
             errors: traced.errors,
             insights,
             types,
@@ -265,10 +329,35 @@ impl Benchmark<'_> {
     }
 }
 
+/// Only checks it
+async fn time(
+    app: &AppData,
+    controller: &ProcessController,
+) -> Result<(Metrics, Vec<String>), String> {
+    let output = app
+        .call_typescript(controller, String::new())
+        .await
+        .map_err(|e| explain_failure("", &e, None, &app.project_root))?;
+    let metrics = Metrics::parse(&output.stdout).ok_or_else(|| {
+        explain_failure(
+            &output.stdout,
+            &output.stderr,
+            output.status.code(),
+            &app.project_root,
+        )
+    })?;
+    Ok((metrics, parse_errors(&output.stdout)))
+}
+
+/// In full they can take twice as much time and memory
+pub fn leave_out_full_names(app: &mut AppData) {
+    let flags = &mut app.settings.extra_tsc_flags;
+    *flags = flags.replace("--noErrorTruncation", "");
+}
+
 struct Traced {
     metrics: Metrics,
     errors: Vec<String>,
-    stdout: String,
     duration: Duration,
 }
 
@@ -288,7 +377,6 @@ async fn trace(app: &AppData, controller: &ProcessController) -> Result<Traced, 
         (Some(metrics), Ok(())) => Ok(Traced {
             metrics,
             errors: parse_errors(&stdout),
-            stdout,
             duration: started.elapsed(),
         }),
         (metrics, normalized) => {
@@ -371,6 +459,45 @@ async fn choose_reference(
     Ok((chosen, note))
 }
 
+/// What's good to know before making a trace for the app
+#[derive(Debug, Default)]
+pub struct FirstLook {
+    /// The project has no files of its own, and this is the largest one that it refers to
+    pub instead: Option<Project>,
+    /// It makes so many types that writing them in full takes longer than everything else
+    pub has_many_types: bool,
+}
+
+/// Only checks it, which doesn't take long compared with a trace. It's fine if that fails: then the trace fails too, and that
+/// says why.
+pub async fn look_first(
+    app: &AppData,
+    controller: &ProcessController,
+) -> Result<FirstLook, String> {
+    let mut timed = app.clone_without_outputs();
+    timed.settings.extra_tsc_flags += " --extendedDiagnostics";
+    let Ok((metrics, errors)) = time(&timed, controller).await else {
+        return Ok(FirstLook::default());
+    };
+    let mut first = FirstLook {
+        instead: None,
+        has_many_types: metrics.types >= MANY_TYPES,
+    };
+    if metrics.files == 0
+        && errors.is_empty()
+        && let Some(tsconfig) = &app.selected_tsconfig
+        && app.settings.apply_tsc_project_flag
+    {
+        let project = Project {
+            root: app.project_root.clone(),
+            tsconfig: tsconfig.clone(),
+        };
+        let (chosen, _) = choose_reference(&timed, &project, controller).await?;
+        first.instead = Some(chosen);
+    }
+    Ok(first)
+}
+
 /// Checks a project once, with a trace. Quicker than a benchmark, for when it's not about the time.
 pub async fn trace_once(
     base: &AppData,
@@ -378,9 +505,8 @@ pub async fn trace_once(
     outputs_dir: PathBuf,
 ) -> Result<(Metrics, Vec<String>), String> {
     let mut app = project.app_data(base, outputs_dir).await;
-    // Nobody reads the types that this writes, and in full they can take twice as much time and memory
-    let flags = &mut app.settings.extra_tsc_flags;
-    *flags = flags.replace("--noErrorTruncation", "");
+    // nobody reads the types that this writes
+    leave_out_full_names(&mut app);
     let controller = ProcessController::that_kills_descendants();
     let traced = trace(&app, &controller).await?;
     Ok((traced.metrics, traced.errors))
@@ -388,22 +514,10 @@ pub async fn trace_once(
 
 /// How long only checking takes, to compare projects with each other
 pub async fn measure(base: &AppData, project: &Project) -> Result<(Metrics, usize), String> {
-    let outputs_dir = std::env::temp_dir();
-    let app = project.app_data(base, outputs_dir).await;
+    let app = project.app_data(base, std::env::temp_dir()).await;
     let controller = ProcessController::that_kills_descendants();
-    let output = app
-        .call_typescript(&controller, String::new())
-        .await
-        .map_err(|e| explain_failure("", &e, None, &app.project_root))?;
-    let metrics = Metrics::parse(&output.stdout).ok_or_else(|| {
-        explain_failure(
-            &output.stdout,
-            &output.stderr,
-            output.status.code(),
-            &app.project_root,
-        )
-    })?;
-    Ok((metrics, parse_errors(&output.stdout).len()))
+    let (metrics, errors) = time(&app, &controller).await?;
+    Ok((metrics, errors.len()))
 }
 
 const CONFIG_ADVICE: &str = "The compiler didn't accept the configuration, so it didn't check anything. Fix this in the tsconfig first.";

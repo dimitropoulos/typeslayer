@@ -324,6 +324,16 @@ export function useAvailableEditors() {
   });
 }
 
+/** The results are about one project and tsconfig. This takes the old ones away right now, so that nobody reads them as if they were about the new one. */
+const showOtherProject = (queryClient: QueryClient) =>
+  Promise.all(
+    [
+      ...refreshGenerateTraceInvalidations,
+      ...refreshCpuProfileInvalidations,
+      ...refreshTypeGraphInvalidations,
+    ].map(queryKey => queryClient.resetQueries({ queryKey: [queryKey] })),
+  );
+
 export function useProjectRoot() {
   const queryClient = useQueryClient();
 
@@ -339,6 +349,8 @@ export function useProjectRoot() {
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ["tsconfig_paths"] });
       await queryClient.invalidateQueries({ queryKey: ["selected_tsconfig"] });
+      await queryClient.invalidateQueries({ queryKey: ["compiler_note"] });
+      void showOtherProject(queryClient);
       await queryClient.invalidateQueries({
         queryKey: ["get_tsc_example_call"],
       });
@@ -438,6 +450,7 @@ const refreshGenerateTraceInvalidations = new Set([
   "load_bearing_types",
   "checkers",
   "treemap_data",
+  "why",
   "get_trace_json_preview",
   "get_type_graph_preview",
   "get_types_json_preview",
@@ -611,6 +624,7 @@ export function useSelectedTsconfig() {
     mutationFn: (tsconfigPath: string) =>
       invoke<void>("set_selected_tsconfig", { tsconfigPath }),
     onSettled: async () => {
+      void showOtherProject(queryClient);
       await queryClient.invalidateQueries({
         queryKey: ["get_tsc_example_call"],
       });
@@ -687,6 +701,15 @@ export const useCompilationFiles = () => {
     refetchInterval: 10000,
   });
 };
+
+/** What to know about the compiler, if it isn't the one of the project */
+export function useCompilerNote() {
+  return useQuery({
+    queryKey: ["compiler_note"],
+    queryFn: () => invoke<string | null>("get_compiler_note"),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
 
 export const useTscExample = () => {
   return useQuery({
@@ -1013,6 +1036,45 @@ export interface Branch extends Omit<LoadBearingType, "owner"> {
   /** what isn't in there because there are too many */
   others: { branches: number; types: number };
 }
+
+export interface OriginOfTypes {
+  kind: "package" | "project" | "typescript" | "nowhere";
+  /** of a package */
+  name: string | null;
+  types: number;
+}
+
+/** A type that a lot of different types are compared with */
+export interface Magnet {
+  id: TypeId;
+  name: string;
+  package: string | null;
+  path: string;
+  line: number;
+  /** how many different types are compared with it */
+  sources: number;
+  ms: number;
+  /** of all types, or of the time if it's not from a package. From 0 to 1 */
+  share: number;
+  /** if it's known what to do about it */
+  advice: string | null;
+  /** the lines of the project that ask for it, the most likely ones first */
+  mentions: { path: string; line: number; code: string | null }[];
+}
+
+export interface Why {
+  origins: OriginOfTypes[];
+  magnets: Magnet[];
+  /** the large unions and intersections that take a noticeable part of the time */
+  costly: TypeId[];
+}
+
+export const useWhy = () =>
+  useQuery({
+    queryKey: ["why"],
+    queryFn: () => invoke<Why>("get_why"),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
 
 export const useLoadBearingTypes = () => {
   return useQuery({

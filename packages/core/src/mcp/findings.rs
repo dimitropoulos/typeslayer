@@ -3,7 +3,9 @@
 use super::{
     bench::Run,
     insights::place_of,
-    report::{Paths, count, describe_with_place, duration, percent, size, source_line},
+    report::{
+        Paths, count, describe_origin, describe_with_place, duration, percent, size, source_line,
+    },
     slices::{self, Slice},
 };
 use crate::source_file_stats::{SourceFileStats, source_file_stats};
@@ -42,6 +44,7 @@ enum RankedBy {
     Relations,
     LargestText,
     LoadBearing,
+    Origins,
 }
 
 struct Category {
@@ -336,13 +339,22 @@ static CATEGORIES: &[(&str, &[Category])] = &[
     ),
     (
         BUNDLE,
-        &[category(
-            "bundle_duplicatePackages",
-            "Duplicate Packages",
-            "copies",
-            "Packages that there's more than one copy of.",
-            RankedBy::DuplicatePackages,
-        )],
+        &[
+            category(
+                "types_origins",
+                "Type Origins",
+                "types",
+                "Which packages declare the types that the compiler makes. Making them is most of the work, so a package with a large share is a good place to start: find out which line of the project asks for that much of it. The report of `benchmark` says so if it's known.",
+                RankedBy::Origins,
+            ),
+            category(
+                "bundle_duplicatePackages",
+                "Duplicate Packages",
+                "copies",
+                "Packages that there's more than one copy of.",
+                RankedBy::DuplicatePackages,
+            ),
+        ],
     ),
     (
         TRIVIA,
@@ -649,6 +661,14 @@ impl Findings {
                         entries,
                         own: Vec::new(),
                     }
+                }
+                RankedBy::Origins => {
+                    let origins = run.insights.origins.iter();
+                    texts(
+                        origins
+                            .map(|(origin, n)| (*n, describe_origin(origin)))
+                            .collect(),
+                    )
                 }
                 RankedBy::DuplicatePackages => {
                     let mut packages: Vec<_> = run
