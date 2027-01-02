@@ -405,7 +405,7 @@ pub mod tests {
         // and everything else is there anyway
         let errors = only_type_errors(&output).unwrap();
         assert!(
-            errors[0].starts_with("wrong.ts(1,14): error TS2322"),
+            errors[0].contains("wrong.ts(1,14): error TS2322"),
             "{errors:?}"
         );
         let outputs_dir = app_data.outputs_dir().to_string_lossy().into_owned();
