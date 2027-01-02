@@ -116,6 +116,8 @@ pub struct Run {
     pub by_default: Option<Metrics>,
     /// the same with the project's own TypeScript, if somebody asked for it
     pub own_version: Option<OwnVersion>,
+    /// How long people wait with the project's own version, in seconds. If it wasn't measured, then it's an estimate.
+    pub with_own: f64,
     pub errors: Vec<String>,
     pub insights: Insights,
     pub types: TypesJsonSchema,
@@ -312,6 +314,7 @@ impl Benchmark<'_> {
                 metrics = timed;
             }
         }
+        let slower_by = app.is_slower_by();
         let mut by_default = None;
         if metrics.memory_kb <= MAX_MEMORY_KB {
             for _ in 0..samples {
@@ -343,6 +346,11 @@ impl Benchmark<'_> {
             None
         };
 
+        let with_own = match &own_version {
+            Some(own) => own.metrics.total,
+            None => metrics.total * slower_by,
+        };
+
         let changed_files = tokio::task::spawn_blocking(move || changed_since(started_at, files))
             .await
             .map_err(|e| e.to_string())?;
@@ -355,6 +363,7 @@ impl Benchmark<'_> {
             samples,
             by_default,
             own_version,
+            with_own,
             errors: traced.errors,
             insights,
             types,

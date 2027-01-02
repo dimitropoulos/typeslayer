@@ -25,5 +25,9 @@ pub async fn get_type_errors(state: State<'_, &Mutex<AppData>>) -> Result<Vec<St
 #[tauri::command]
 pub async fn get_why(state: State<'_, &Mutex<AppData>>) -> Result<Why, String> {
     let app_data = state.lock().await;
-    why(&app_data.trace_json, &app_data.types_json)
+    why(
+        &app_data.trace_json,
+        &app_data.types_json,
+        app_data.is_slower_by(),
+    )
 }

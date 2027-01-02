@@ -328,7 +328,7 @@ pub fn report(
             let _ = writeln!(out, "\n{missing}");
         }
         write_errors(&mut out, &run.errors);
-        if metrics.total < QUICK {
+        if metrics.total.max(run.with_own) < QUICK {
             let _ = writeln!(
                 out,
                 "\nThat's quick already. If this project is slow in an editor or in CI, then make sure that this is the right tsconfig, and that it's the type checking that's slow."
@@ -350,7 +350,7 @@ pub fn report(
         paths,
         &mut sources,
     );
-    write_conclusion(&mut out, metrics, &causes, paths);
+    write_conclusion(&mut out, metrics, run.with_own, &causes, paths);
 
     let total: f64 = insights.files.iter().map(|file| file.ms).sum();
     let _ = writeln!(
@@ -796,7 +796,13 @@ fn show_cost(cost: &Cost, check: f64) -> String {
 
 /// What to do first. That's always the largest causes and what they cost, and never whether that's "a lot": a few that take
 /// 3% to 9% each are easy to dismiss, and they were what made real projects faster.
-fn write_conclusion(out: &mut String, metrics: &Metrics, causes: &[Cause], paths: &Paths) {
+fn write_conclusion(
+    out: &mut String,
+    metrics: &Metrics,
+    with_own: f64,
+    causes: &[Cause],
+    paths: &Paths,
+) {
     let _ = writeln!(out, "\n## In short\n");
     let largest = causes::largest(causes);
     let are_small = !largest.iter().any(|cause| cause.is_worth_a_look());
@@ -812,7 +818,7 @@ fn write_conclusion(out: &mut String, metrics: &Metrics, causes: &[Cause], paths
             }
         );
     }
-    let is_quick = metrics.total < QUICK && !are_small;
+    let is_quick = metrics.total.max(with_own) < QUICK && !are_small;
     if is_quick {
         let _ = writeln!(
             out,
@@ -1510,7 +1516,7 @@ mod tests {
                 ..Metrics::default()
             };
             let mut out = String::new();
-            write_conclusion(&mut out, &metrics, causes, &paths);
+            write_conclusion(&mut out, &metrics, metrics.total, causes, &paths);
             out
         };
         let causes = causes::tests::project(&[6.0, 3.0], vec![]);

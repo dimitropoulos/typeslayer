@@ -41,6 +41,8 @@ struct SavedRun {
     #[serde(default)]
     by_default: Option<Metrics>,
     own_version: Option<OwnVersion>,
+    #[serde(default)]
+    with_own: f64,
     errors: Vec<String>,
     finished: SystemTime,
     changed_files: Vec<String>,
@@ -186,6 +188,7 @@ impl Session {
             samples: run.samples,
             by_default: run.by_default.clone(),
             own_version: run.own_version.clone(),
+            with_own: run.with_own,
             errors: run.errors.clone(),
             finished: run.finished,
             changed_files: run.changed_files.clone(),
@@ -232,6 +235,7 @@ impl Session {
                 samples: saved.samples,
                 by_default: saved.by_default,
                 own_version: saved.own_version,
+                with_own: saved.with_own,
                 errors: saved.errors,
                 insights: Insights::new(&trace, &types)?,
                 types,

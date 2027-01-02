@@ -14,6 +14,7 @@ use serde::Serialize;
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    fmt::Write,
     sync::LazyLock,
 };
 
@@ -266,6 +267,17 @@ static CALL: LazyLock<Regex> = LazyLock::new(|| {
     .expect("the regex to be valid")
 });
 
+/// A component of React, or an element like `<div>`. It's checked like a call of a function with its attributes.
+static ELEMENT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^<(?<name>[A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$]*)*)[\s/>]")
+        .expect("the regex to be valid")
+});
+
+/// If it's the name of something like `<Button>`, and not of `<div>`
+fn is_component(name: &str) -> bool {
+    name.starts_with('<') && (name.contains('.') || name[1..].starts_with(char::is_uppercase))
+}
+
 /// Calls of the same function that take long together. `spans` has parents before their children.
 pub fn find_slow_calls(
     spans: &[Span],
@@ -301,9 +313,13 @@ pub fn find_slow_calls(
         if package_of(path).is_some() {
             continue;
         }
-        let name = names
-            .entry((path, start, end))
-            .or_insert_with(|| called_name(sources.get(path)?, start, end));
+        let name = names.entry((path, start, end)).or_insert_with(|| {
+            let code = sources.get(path)?.get(start..end)?.trim_start();
+            match path.ends_with(".tsx") || path.ends_with(".jsx") {
+                true => element_name(code).or_else(|| called_name(code)),
+                false => called_name(code),
+            }
+        });
         let Some(name) = name else {
             continue;
         };
@@ -316,7 +332,7 @@ pub fn find_slow_calls(
         calls.push((name.clone(), span, (ms, path, start)));
     }
     for (name, _, call) in calls {
-        if call.0 > 0.0 {
+        if call.0 > 0.0 && (!name.starts_with('<') || is_component(&name)) {
             by_name.entry(name).or_default().push(call);
         }
     }
@@ -391,6 +407,20 @@ pub fn find_slow_calls(
             .declared
             .as_ref()
             .and_then(|place| advice_for(place, files, sources));
+        let overloads = calls
+            .declared
+            .as_ref()
+            .map_or(0, |place| count_overloads(&calls.name, place, sources));
+        if overloads > 1 {
+            let advice = calls.advice.get_or_insert_default();
+            if !advice.is_empty() {
+                advice.push(' ');
+            }
+            let _ = write!(
+                advice,
+                "It has {overloads} overloads, and the compiler tries them one after the other, so one that doesn't fit costs time too. To find out which one does, leave one of them out at a time for a benchmark. Then see what its type parameters are inferred from: one that's meant to come from one argument, but is also used in the type of a callback, makes the compiler work out that callback for nothing. `NoInfer<T>` in there stops that. Also put the one that most calls need first, if the others can't match those too."
+            );
+        }
     }
     slow
 }
@@ -431,6 +461,7 @@ fn same_methods<'a>(names: impl Iterator<Item = &'a String>) -> Vec<(String, Vec
     let mut by_method: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for name in names {
         if let Some((_, method)) = name.rsplit_once('.')
+            && !name.starts_with('<')
             && method.len() >= LONG
             && !BUILT_IN.contains(&method)
         {
@@ -444,9 +475,18 @@ fn same_methods<'a>(names: impl Iterator<Item = &'a String>) -> Vec<(String, Vec
         .collect()
 }
 
+/// `<Button>` if this is an element. What's in there and takes long has its own time, so then it's only about the attributes.
+fn element_name(code: &str) -> Option<String> {
+    let element = ELEMENT.captures(code)?;
+    // `<T extends object>(value: T) => …`
+    let is_generic = code[element[0].len()..]
+        .trim_start()
+        .starts_with("extends ");
+    (!is_generic).then(|| format!("<{}>", &element["name"]))
+}
+
 /// The name of what's called, if this is a call. Not if there's a function in it: then the time is about what's in there.
-fn called_name(text: &str, start: usize, end: usize) -> Option<String> {
-    let code = text.get(start..end)?.trim_start();
+fn called_name(code: &str) -> Option<String> {
     if code.contains("=>") || code.contains("function") {
         return None;
     }
@@ -462,6 +502,7 @@ fn find_declaration(
     program: &Program,
     sources: &mut SourceFiles,
 ) -> Result<Place, usize> {
+    let called = called.trim_matches(['<', '>']);
     let name = called.rsplit('.').next().unwrap_or(called);
     let is_method = called.contains('.');
     let root = called.split('.').next().unwrap_or(called);
@@ -598,6 +639,7 @@ fn is_helper(text: &str, position: usize) -> bool {
 /// The file or package that a name is from, only by its last part: the same file is imported in different ways. `None` if it's
 /// global, or if it's in a variable.
 fn origin_of(name: &str, path: &str, text: &str) -> Option<String> {
+    let name = name.trim_matches(['<', '>']);
     let (root, is_method) = match name.split_once('.') {
         Some((root, _)) => (root, true),
         None => (name, false),
@@ -636,6 +678,26 @@ fn is_module(path: &str, import: &str) -> bool {
     let import = import.trim_start_matches(['.', '/', '@', '~', '#']);
     let import = without_extension(&format!("/{import}"));
     path.ends_with(&import) || path.ends_with(&format!("{import}/index"))
+}
+
+/// How many times a function is declared in its file. The last one can be the function itself, and that's not an overload.
+fn count_overloads(called: &str, place: &Place, sources: &mut SourceFiles) -> usize {
+    let name = called.trim_matches(['<', '>']);
+    if name.contains('.') {
+        return 0;
+    }
+    let Ok(declared) = Regex::new(&format!(
+        r"(?m)^(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+)?function\s*\*?\s+{}\s*[<(]",
+        regex::escape(name)
+    )) else {
+        return 0;
+    };
+    let text = sources.get(&place.path).unwrap_or_default();
+    let found = declared.find_iter(text).count();
+    let is_declaration = [".d.ts", ".d.mts", ".d.cts"]
+        .iter()
+        .any(|end| place.path.ends_with(end));
+    found - usize::from(found > 0 && !is_declaration)
 }
 
 /// What to do about it, if the signature has something that was measured to be slow when it's generic
@@ -943,6 +1005,50 @@ mod tests {
     }
 
     #[test]
+    fn a_component_is_called_too() {
+        let element = |code| element_name(code);
+        assert_eq!(element("<div>a</div>").as_deref(), Some("<div>"));
+        assert_eq!(element("<A.B x />").as_deref(), Some("<A.B>"));
+        assert_eq!(element("<T extends object>(value: T) => value"), None);
+        assert_eq!(element("<T,>(value: T) => value"), None);
+        assert!(is_component("<Field>") && is_component("<a.b>") && !is_component("<div>"));
+
+        let dir = TempDir::new();
+        let declared = write(
+            &dir,
+            "field.tsx",
+            "export function Field<T>(props: Any<T>): Element;\nexport function Field<T>(props: Leaf<T>): Element;\nexport function Field<T>(props: Props<T>): Element;\nexport function Field(props: any) {}\n",
+        );
+        let mut source = String::new();
+        let mut events: Vec<Value> = Vec::new();
+        for index in 0..10 {
+            let (div, outer) = (source.len(), "<div>".len());
+            source.push_str("<div><Field render={() => 1} /></div>");
+            let end = source.len() - "</div>".len();
+            // most of it is about the component that's in there
+            events.push((div, source.len(), 90_000.0).into_event(index));
+            events.push((div + outer, end, 70_000.0).into_event(index));
+            source.push('\n');
+        }
+        let used = write(&dir, "used.tsx", &source);
+        for event in &mut events {
+            event["args"]["path"] = json!(used);
+        }
+        events.extend(file(&used, 0.0, 5_000_000.0));
+        events.extend(file(&declared, 6_000_000.0, 1_000.0));
+        let found = insights(events, vec![]).slow_calls;
+        let [calls] = &found[..] else {
+            panic!("{found:?}");
+        };
+        assert_eq!((calls.name.as_str(), calls.places), ("<Field>", 10));
+        assert!((calls.ms - 700.0).abs() < 0.001, "{}", calls.ms);
+        let place = calls.declared.as_ref().unwrap();
+        assert_eq!((place.path.as_str(), place.line), (declared.as_str(), 1));
+        let advice = calls.advice.as_ref().unwrap();
+        assert!(advice.contains("It has 3 overloads"), "{advice}");
+    }
+
+    #[test]
     fn a_call_is_not_slow_because_of_what_is_in_it() {
         let dir = TempDir::new();
         let mut source = String::new();
@@ -1214,7 +1320,7 @@ mod tests {
 
     #[test]
     fn knows_what_is_called() {
-        let name = |code: &str| called_name(code, 0, code.len());
+        let name = |code: &str| called_name(code);
         for (code, expected) in [
             ("get(1)", "get"),
             ("await api.get<User>('/a')", "api.get"),

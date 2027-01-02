@@ -68,7 +68,8 @@ pub struct Mention {
     pub code: Option<String>,
 }
 
-pub fn why(trace: &[TraceEvent], types: &TypesJsonSchema) -> Result<Why, String> {
+/// `slower_by`: how many times as long it takes with the version of TypeScript that the project has
+pub fn why(trace: &[TraceEvent], types: &TypesJsonSchema, slower_by: f64) -> Result<Why, String> {
     let insights = Insights::new(trace, types)?;
     let total_ms: f64 = insights.files.iter().map(|file| file.ms).sum();
     let mut sources = SourceFiles::default();
@@ -101,7 +102,7 @@ pub fn why(trace: &[TraceEvent], types: &TypesJsonSchema) -> Result<Why, String>
         })
         .collect();
     Ok(Why {
-        is_quick: total_ms < QUICK * 1_000.0,
+        is_quick: total_ms * slower_by < QUICK * 1_000.0,
         is_worth_a_look: causes.iter().any(Cause::is_worth_a_look),
         largest: largest(&causes).into_iter().cloned().collect(),
         magnets,

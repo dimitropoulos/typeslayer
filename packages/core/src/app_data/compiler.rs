@@ -322,6 +322,17 @@ impl AppData {
         self.own_version().is_some_and(|version| version.major < 6)
     }
 
+    /// How many times as long it takes with the version of the project, about. In 20 projects, TypeScript 5 and 6 took 5 to 9
+    /// times as long as 7.
+    pub fn is_slower_by(&self) -> f64 {
+        let is_old = self.own_version().is_some_and(|version| version.major < 7);
+        if is_old && self.compiler() == Compiler::Own {
+            5.0
+        } else {
+            1.0
+        }
+    }
+
     /// If the version that the project itself uses isn't one that's written in JavaScript
     pub(super) fn is_in_go(&self) -> bool {
         self.own_version().is_some_and(|version| version.major >= 7)

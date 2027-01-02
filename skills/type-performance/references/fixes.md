@@ -220,6 +220,25 @@ type InferSchema<T> =
 
 Compare the results afterwards, also for unusual types: two shapes of the same library can give different ones, for example with and without a brand. A library won't see the difference in its own type check, because it has few calls. Measure it in an app, or generate one with a few thousand calls.
 
+## Overloads that don't fit cost time too
+
+The compiler tries overloads one after the other for every call, and for components every time they're used. One that never fits is still worked out. The expensive case is a type parameter that's inferred from a callback too:
+
+```ts
+// tried for every <Field>, and T is inferred from both
+export function Field<T>(props: {
+  control: Selection<T>;
+  render: (props: State<T>) => Element;
+}): Element;
+// T only comes from `control` now, so nobody has to look at the callback
+export function Field<T>(props: {
+  control: Selection<T>;
+  render: (props: State<NoInfer<T>>) => Element;
+}): Element;
+```
+
+`NoInfer` needs TypeScript 5.4. For older versions, `[T][T extends unknown ? 0 : never]` does the same. To find the expensive overload, leave one of them out at a time and run a benchmark. Changing the order can help too, but then check what each kind of call returns: another overload can match first.
+
 ## Say what a generic type always is
 
 When `t` is still a type parameter, `FindKeys<t>` can't be worked out. But if it's passed where a `string` is needed, the compiler has to know if it always is one. Then it goes through everything that it could be, and with a recursive type that's a lot: in a library, two lines like that made 508,000 types, 18% of all.
