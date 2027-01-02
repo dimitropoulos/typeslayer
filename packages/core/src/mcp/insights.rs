@@ -5,6 +5,7 @@
 //! used. What makes it slow is how the type is written, and that shows in the number of types that a declaration made.
 
 use super::{
+    made::TypesMade,
     mapped::{MappedType, find_mapped_types},
     patterns::{
         Data, Program, RemadeUnions, SlowCalls, find_data, find_remade_unions, find_slow_calls,
@@ -51,6 +52,8 @@ pub struct HotCode {
     pub place: Place,
     pub end_line: usize,
     pub ms: f64,
+    /// how many types were made in there, at least
+    pub types: usize,
     /// the slowest comparison of types that it took
     pub comparison: Option<(usize, usize, f64)>,
 }
@@ -159,6 +162,8 @@ pub struct Insights {
     pub data: Vec<Data>,
     pub twice: Vec<Twice>,
     pub mapped: Vec<MappedType>,
+    /// how many types were made while a file was checked, at least
+    pub made: Vec<(String, usize)>,
     pub names: Names,
 }
 
@@ -190,6 +195,7 @@ impl Insights {
             data: find_data(&code, &files, &mut sources),
             twice: find_twice(&all_files, &files, types, &mut sources),
             mapped: find_mapped_types(types, &mut sources),
+            made: TypesMade::new(trace).by_file(trace),
             huge_literals: find_huge_literals(types, &files, &mut sources),
             magnets: find_magnets(&spans, types, &declarations, &files, &mut sources),
             origins: find_origins(types),
@@ -310,6 +316,7 @@ pub fn find_hot_code(trace: &[TraceEvent], sources: &mut SourceFiles) -> Vec<Hot
         .filter(|span| span.code().is_some() || span.comparison().is_some())
         .collect();
 
+    let made = TypesMade::new(trace);
     let mut by_place: BTreeMap<(String, usize), HotCode> = BTreeMap::new();
     let mut index = 0;
     while index < spans.len() {
@@ -353,10 +360,12 @@ pub fn find_hot_code(trace: &[TraceEvent], sources: &mut SourceFiles) -> Vec<Hot
                 },
                 end_line,
                 ms: 0.0,
+                types: 0,
                 comparison: None,
             });
         entry.end_line = entry.end_line.max(end_line);
         entry.ms += outermost.ms();
+        entry.types += made.between(hot.thread, hot.start, hot.end);
         if comparison.map_or(0.0, |c| c.2) > entry.comparison.map_or(0.0, |c| c.2) {
             entry.comparison = comparison;
         }

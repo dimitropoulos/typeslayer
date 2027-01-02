@@ -12,6 +12,7 @@ pub mod files;
 pub mod findings;
 pub mod guides;
 pub mod insights;
+pub mod made;
 pub mod mapped;
 pub mod patterns;
 pub mod projects;

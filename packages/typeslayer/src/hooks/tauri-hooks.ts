@@ -1148,7 +1148,8 @@ export type CauseKind =
   | "dependencies"
   | "duplicates"
   | "twice"
-  | "mapped";
+  | "mapped"
+  | "file";
 
 /** Something that makes checking slower */
 export interface Cause {

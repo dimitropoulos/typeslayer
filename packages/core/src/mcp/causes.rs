@@ -12,7 +12,7 @@ use crate::{
     analyze_trace::DepthLimitKind,
     file_reasons::FileGraph,
     source_files::{Place, SourceFiles},
-    validate::types_json::TypesJsonSchema,
+    validate::types_json::{Flag, TypesJsonSchema},
 };
 use serde::Serialize;
 use std::{
@@ -45,6 +45,10 @@ const MIN_MS: f64 = 20.0;
 const GAVE_UP: f64 = 0.1;
 /// A longer piece of code is the sum of many things, and not one that's slow
 const MAX_LINES: usize = 500;
+/// One file that makes this many of all types is more than just a large file
+const MANY_TYPES: f64 = 0.05;
+/// In a tiny project that's any file
+const MIN_MADE: usize = 10_000;
 
 /// What it costs, as far as the compiler's own outputs say. From 0 to 1.
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -88,6 +92,7 @@ pub enum CauseKind {
     Duplicates,
     Twice,
     Mapped,
+    File,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -180,6 +185,13 @@ fn last_parts(path: &str, count: usize) -> &str {
 
 /// The check of a validation library was 13% faster without 24% of its properties
 const TIME_OF_PROPERTIES: f64 = 0.5;
+
+/// `T extends A ? B : C`, when it isn't known what `T` is
+fn is_open_condition(types: &TypesJsonSchema, id: usize) -> bool {
+    types
+        .get(id)
+        .is_some_and(|t| t.flags.contains(&Flag::Conditional))
+}
 
 /// If a type is compared with a part of itself that isn't the first one
 fn is_late_member(types: &TypesJsonSchema, source: usize, target: usize) -> bool {
@@ -517,6 +529,84 @@ pub fn find_causes<'a>(
                     || (largest_union.is_some() && unions.iter().any(|large| is_one(large))))
         })
     };
+    let prolific_files: Vec<(&str, usize, f64)> = insights
+        .made
+        .iter()
+        .filter(|(path, types)| {
+            *types >= MIN_MADE
+                && *types as f64 >= type_count * MANY_TYPES
+                && package_of(path).is_none()
+                && !insights.data.iter().any(|data| data.place.path == *path)
+        })
+        .filter_map(|(path, types)| {
+            let file = insights.files.iter().find(|file| file.path == *path)?;
+            (file.ms >= total_ms * WORTH_A_LOOK).then_some((path.as_str(), *types, file.ms))
+        })
+        .collect();
+    // why a piece of code is slow, if the comparison in there says so
+    let explain = |cause: &mut String, code: &HotCode| {
+        let Some((source, target, ms)) = code.comparison else {
+            return;
+        };
+        let _ = write!(
+            cause,
+            "\n   - The slowest comparison in there takes {}: is {} assignable to {}?",
+            duration(ms),
+            describe(source),
+            describe(target)
+        );
+        if is_late_member(types, source, target) {
+            *cause += "\n   - What it's compared with is a part of that intersection (`A & B`), but not the first one. The compiler goes through the parts in order, and compares all of the others before it gets there. If you can, then put it first where the intersection is declared: `T & Mock<T>` instead of `Mock<T> & T`. Do that everywhere the same comparison is made, or it only moves.";
+        }
+        let open = [source, target]
+            .into_iter()
+            .find(|id| is_open_condition(types, *id));
+        if let Some(open) = open.filter(|_| ms >= code.ms * 0.5) {
+            let _ = write!(
+                cause,
+                "\n   - {} can't be worked out there, because it depends on a type parameter. So the compiler looks at everything that it *could* be, and if it's recursive, then that's a lot. To fix it: say what it always is, where it's declared. `type Keys<T> = FindKeys<T> extends infer K extends string ? K : never` is a string, and nothing of `FindKeys` has to be known for that. `Extract<FindKeys<T>, string>` doesn't help. The default of a type parameter (`K extends string = FindKeys<T>`) has the same problem, and that isn't in the slowest code, so look for both.",
+                describe(open)
+            );
+        }
+    };
+    for (path, made, ms) in &prolific_files {
+        let code = insights.code.iter().find(|code| code.place.path == *path);
+        let mut cause = format!(
+            "**{} makes {} types ({}) while it's checked**, and takes {} ({}). It can be the file itself, or only the first one that needs types that everything else uses too. To find out, put `// @ts-nocheck` at its top for one benchmark. If the total stays the same, then the work only moved. Don't keep it.",
+            paths.show(path),
+            count(*made as u64),
+            percent(*made as f64, type_count),
+            duration(*ms),
+            percent(*ms, total_ms)
+        );
+        if let Some(code) = code {
+            let _ = write!(
+                cause,
+                "\n   - Its slowest code takes {} and makes {} types: {}{}. If that's much less than the whole file, then there's another place like it.",
+                duration(code.ms),
+                count(code.types as u64),
+                paths.place(&code.place),
+                source_line(sources, &code.place)
+            );
+            explain(&mut cause, code);
+        }
+        causes.push(Cause {
+            kind: CauseKind::File,
+            weight: ms / total_ms.max(1.0),
+            cost: time(*ms),
+            what: format!(
+                "one file that makes {} of all types while it's checked",
+                percent(*made as f64, type_count)
+            ),
+            place: code.map(|code| code.place.clone()).or_else(|| {
+                Some(Place {
+                    path: path.to_string(),
+                    line: 1,
+                })
+            }),
+            text: cause,
+        });
+    }
     let code: Vec<&HotCode> = insights
         .code
         .iter()
@@ -526,6 +616,7 @@ pub fn find_causes<'a>(
                 // those are in the declarations of dependencies
                 && package_of(&code.place.path).is_none()
                 && !is_explained(code)
+                && !prolific_files.iter().any(|(path, _, _)| *path == code.place.path)
                 && !insights.data.iter().any(|data| {
                     data.place.path == code.place.path && data.place.line == code.place.line
                 })
@@ -536,27 +627,21 @@ pub fn find_causes<'a>(
         for code in code {
             let lines = code.end_line.saturating_sub(code.place.line) + 1;
             let mut cause = format!(
-                "**One piece of code takes {} ({}).** {}{}. It can be slow itself, or only be the first one that needs a type that everything else uses too. To find out, put `any` there for one benchmark. If the total stays the same, then the work only moved to the next place that needs the same types: look at how those are declared, or change all of these places together. Don't keep the `any`.",
+                "**One piece of code takes {} ({}).** {}{}.{} It can be slow itself, or only be the first one that needs a type that everything else uses too. To find out, put `any` there for one benchmark. If the total stays the same, then the work only moved to the next place that needs the same types: look at how those are declared, or change all of these places together. Don't keep the `any`.",
                 duration(code.ms),
                 percent(code.ms, total_ms),
                 paths.place(&code.place),
-                source_line(sources, &code.place)
+                source_line(sources, &code.place),
+                match code.types as f64 >= type_count * MANY_TYPES {
+                    true => format!(
+                        " It makes {} types ({}).",
+                        count(code.types as u64),
+                        percent(code.types as f64, type_count)
+                    ),
+                    false => String::new(),
+                }
             );
-            if let Some((source, target, ms)) = code.comparison {
-                let _ = write!(
-                    cause,
-                    "\n   - The slowest comparison in there takes {}: is {} assignable to {}?",
-                    duration(ms),
-                    describe(source),
-                    describe(target)
-                );
-            }
-            if code
-                .comparison
-                .is_some_and(|(source, target, _)| is_late_member(types, source, target))
-            {
-                cause += "\n   - What it's compared with is a part of that intersection (`A & B`), but not the first one. The compiler goes through the parts in order, and compares all of the others before it gets there. If you can, then put it first where the intersection is declared: `T & Mock<T>` instead of `Mock<T> & T`. Do that everywhere the same comparison is made, or it only moves.";
-            }
+            explain(&mut cause, code);
             causes.push(Cause {
                 kind: CauseKind::Code,
                 weight: code.ms / total_ms.max(1.0),
@@ -1125,6 +1210,54 @@ pub(super) mod tests {
                 .text
                 .contains("deep.test.ts was checked, which takes 3% of the time")
         );
+    }
+
+    #[test]
+    fn a_file_that_makes_many_types_is_one_cause() {
+        let compared = |ts: f64, id: usize, dur: f64| json!({ "name": "structuredTypeRelatedTo", "cat": "checkTypes", "ph": "X", "pid": 1, "tid": 2, "ts": ts, "dur": dur, "args": { "checkerId": 0, "sourceId": 1, "targetId": id } });
+        let path = "/p/graph.ts";
+        let [start, end] = file(path, 20e6, 1e6);
+        let trace = json!([
+            start,
+            compared(20.1e6, 3, 0.4e6),
+            compared(20.8e6, 18_000, 1.0),
+            end
+        ]);
+        let trace = parse_trace_json("trace.json".into(), trace.to_string().as_bytes()).unwrap();
+        let types = json!((1..=20_000)
+            .map(|id| json!({ "id": id, "flags": [if id == 3 { "Conditional" } else { "Object" }] }))
+            .collect::<Vec<_>>());
+        let types = parse_types_json("types.json".into(), types.to_string().as_bytes()).unwrap();
+        let insights = Insights::new(&trace, &types).unwrap();
+        assert_eq!(insights.made, [(path.to_string(), 18_000)]);
+
+        let code = |ms: f64| HotCode {
+            place: Place {
+                path: path.to_string(),
+                line: 249,
+            },
+            end_line: 249,
+            ms,
+            types: 45,
+            comparison: Some((1, 3, 400.0)),
+        };
+        let insights = Insights {
+            code: vec![code(410.0)],
+            ..insights
+        };
+        let causes = find_causes(
+            &insights,
+            &types,
+            &|| None,
+            &Paths(PathBuf::from("/p")),
+            &mut SourceFiles::default(),
+        );
+        // and its slowest code isn't another one
+        let kinds: Vec<_> = causes.iter().map(|cause| cause.kind).collect();
+        assert_eq!(kinds, [CauseKind::File]);
+        assert_eq!(causes[0].place.as_ref().map(|place| place.line), Some(249));
+        assert!(causes[0].text.contains("makes 18,000 types (90%)"));
+        assert!(causes[0].text.contains("depends on a type parameter"));
     }
 
     #[test]

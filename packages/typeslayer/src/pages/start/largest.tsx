@@ -12,6 +12,7 @@ const pages: Partial<Record<CauseKind, { to: string; link: string }>> = {
   magnet: { to: "/findings/type-origins", link: "see which lines ask for it" },
   remade: { to: "/findings/type-origins", link: "see what's spread" },
   data: { to: "/findings/hot-spots", link: "see what to do" },
+  file: { to: "/findings/hot-spots", link: "see its slowest code" },
   calls: { to: "/findings/hot-spots", link: "see what to do" },
   declarations: {
     to: "/findings/target-instantiated-type",
