@@ -11,6 +11,7 @@ use crate::source_files::{Place, SourceFiles};
 use crate::{
     analyze_trace::DepthLimitKind,
     app_data::old_config::without_dots,
+    checkers::DEFAULT_CHECKERS,
     load_bearing::Branch,
     validate::{
         trace_json::TRACE_JSON_FILENAME,
@@ -45,6 +46,8 @@ pub struct Summary {
     pub errors: Vec<String>,
     pub files: HashMap<String, f64>,
     #[serde(default)]
+    pub by_default: Option<Metrics>,
+    #[serde(default)]
     pub own_version: Option<OwnVersion>,
 }
 
@@ -54,6 +57,7 @@ impl From<&Run> for Summary {
             number: run.number,
             metrics: run.metrics.clone(),
             errors: run.errors.clone(),
+            by_default: run.by_default.clone(),
             own_version: run.own_version.clone(),
             files: run
                 .insights
@@ -298,6 +302,13 @@ pub fn report(
         count(metrics.memory_kb / 1024),
     );
 
+    if let Some(by_default) = &run.by_default {
+        let _ = writeln!(
+            out,
+            "That's with 1 checker, so that every type is counted once. By default there are {DEFAULT_CHECKERS} at the same time, and then it's **{:.2}s** in total. The slowest of them decides how long that takes, so what's saved in this report saves CPU time for sure, but not always as much of the waiting.",
+            by_default.total
+        );
+    }
     if let Some(own) = &run.own_version {
         let _ = writeln!(
             out,
@@ -538,6 +549,21 @@ fn write_comparison(
         );
     }
 
+    let by_default = baseline.by_default.as_ref().zip(run.by_default.as_ref());
+    if let Some((before, now)) = by_default {
+        let middle = previous.map_or(String::new(), |p| {
+            let total = p.by_default.as_ref().map(|metrics| seconds(metrics.total));
+            format!(" {} |", total.unwrap_or("-".to_string()))
+        });
+        let _ = writeln!(
+            out,
+            "| total time with {DEFAULT_CHECKERS} checkers, the default | {} |{middle} {} | {} |",
+            seconds(before.total),
+            seconds(now.total),
+            change(before.total, now.total)
+        );
+    }
+
     // what the team itself is going to notice, until they upgrade
     if let (Some(before), Some(now)) = (&baseline.own_version, &run.own_version) {
         let (before, version, now) = (before.metrics.total, &now.version, now.metrics.total);
@@ -580,6 +606,13 @@ fn write_comparison(
         out,
         "\n{verdict} (The numbers of types and instantiations are exact. Times vary by about 10% from one run to the next.)"
     );
+
+    if faster && by_default.is_some_and(|(before, now)| now.total > before.total * 0.98) {
+        let _ = writeln!(
+            out,
+            "\n**But nobody waits less for it by default.** With {DEFAULT_CHECKERS} checkers it takes as long as before, because the slowest one has other files. It still saves CPU time. Say both to the user. `checkers` shows what the slowest one does."
+        );
+    }
 
     let new = new_errors(&baseline.errors, &run.errors);
     if !new.is_empty() {

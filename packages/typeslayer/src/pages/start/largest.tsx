@@ -138,7 +138,7 @@ export const Largest = ({
           }, so the types are most likely in good shape. that's no proof, because a type that's used everywhere costs a little in a lot of places.`
         : isQuick
           ? "the whole check takes less than two seconds, so there isn't much to gain, also if something has a large share. if this is a library, then that doesn't say how quick it is for those who use it. its own tests rarely do what an app does, so measure it in a real app too."
-          : "they can overlap, so don't add them up."}
+          : "they can overlap, so don't add them up. it's measured with one checker. by default the compiler has four at the same time, and the slowest one decides how long you wait. so what you save here saves CPU time for sure, but not always as much of the waiting."}
       {causes.some(({ cost }) => cost.of === "types") &&
         " the compiler doesn't say how long it takes to make types. most often that's less of the time than their share of all types."}
     </Typography>

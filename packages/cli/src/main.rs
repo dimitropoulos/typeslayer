@@ -385,12 +385,14 @@ async fn run(command: Command) -> Result<Done, String> {
                     "tsconfig": run.project.tsconfig,
                     "metrics": run.metrics,
                     "samples": run.samples,
+                    "byDefault": run.by_default,
                     "ownVersion": run.own_version,
                     "typeErrors": run.errors,
                     "changedFiles": run.changed_files,
                     "baseline": result.baseline.map(|baseline| json!({
                         "number": baseline.number,
                         "metrics": baseline.metrics,
+                        "byDefault": baseline.by_default,
                     })),
                     "outputsDirectory": run.outputs_dir,
                 }))?;

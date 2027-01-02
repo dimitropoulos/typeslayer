@@ -1594,6 +1594,10 @@ mod tests {
             report.contains("1 new type error since the baseline"),
             "{report}"
         );
+        assert!(
+            report.contains("| total time with 4 checkers, the default | "),
+            "{report}"
+        );
         assert!(report.contains("slow.ts(1,14): error TS2322"), "{report}");
 
         write(&project, "slow.ts", "export const copy = \"fast\";\n");

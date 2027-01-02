@@ -4,6 +4,7 @@ use super::{
     findings::Findings, insights::Insights, projects::Project, query::Database, report::count,
     setup,
 };
+use crate::checkers::DEFAULT_CHECKERS;
 use crate::{
     analytics::{
         TypeSlayerEvent,
@@ -110,6 +111,9 @@ pub struct Run {
     /// with the times of the fastest of `samples`
     pub metrics: Metrics,
     pub samples: usize,
+    /// The same with as many checkers as the compiler has by default, and that's how long people wait. The slowest one decides,
+    /// so what makes the run with one checker faster doesn't always change this. `None` if that could need too much memory.
+    pub by_default: Option<Metrics>,
     /// the same with the project's own TypeScript, if somebody asked for it
     pub own_version: Option<OwnVersion>,
     pub errors: Vec<String>,
@@ -162,6 +166,9 @@ fn samples_for(check_seconds: f64) -> usize {
         _ => 1,
     }
 }
+
+/// Several checkers need two or three times the memory of one, so that's not worth the risk in a project that needs a lot already
+const MAX_MEMORY_KB: u64 = 4_000_000;
 
 /// From this many types on, writing them out takes longer than checking the project. They're long, and mostly not interesting.
 const MANY_TYPES: u64 = 400_000;
@@ -305,6 +312,23 @@ impl Benchmark<'_> {
                 metrics = timed;
             }
         }
+        let mut by_default = None;
+        if metrics.memory_kb <= MAX_MEMORY_KB {
+            for _ in 0..samples {
+                (self.on_stage)(&format!("timing it with {DEFAULT_CHECKERS} checkers"));
+                let flags = format!("--checkers {DEFAULT_CHECKERS}");
+                // everything else is there already, so that's no reason to give up
+                let Ok((_, timed)) = run(&app, &controller, flags).await else {
+                    break;
+                };
+                if by_default
+                    .as_ref()
+                    .is_none_or(|fastest: &Metrics| timed.total < fastest.total)
+                {
+                    by_default = Some(timed);
+                }
+            }
+        }
         let own_version = if self.options.with_own_version {
             let version = app
                 .typescript_version_of_project()
@@ -329,6 +353,7 @@ impl Benchmark<'_> {
             note,
             metrics,
             samples,
+            by_default,
             own_version,
             errors: traced.errors,
             insights,
@@ -349,13 +374,17 @@ async fn time(
     app: &AppData,
     controller: &ProcessController,
 ) -> Result<(Metrics, Vec<String>), String> {
-    let (stdout, metrics) = run(app, controller).await?;
+    let (stdout, metrics) = run(app, controller, String::new()).await?;
     Ok((metrics, parse_errors(&stdout)))
 }
 
-async fn run(app: &AppData, controller: &ProcessController) -> Result<(String, Metrics), String> {
+async fn run(
+    app: &AppData,
+    controller: &ProcessController,
+    flags: String,
+) -> Result<(String, Metrics), String> {
     let output = app
-        .call_typescript(controller, String::new())
+        .call_typescript(controller, flags)
         .await
         .map_err(|e| explain_failure("", &e, None, &app.project_root))?;
     let metrics = Metrics::parse(&output.stdout).ok_or_else(|| {
@@ -542,7 +571,7 @@ pub async fn measure(base: &AppData, project: &Project) -> Result<Measured, Stri
     let mut app = project.app_data(base, outputs_dir.clone()).await;
     app.settings.extra_tsc_flags += " --listFiles";
     let controller = ProcessController::that_kills_descendants();
-    let result = run(&app, &controller).await;
+    let result = run(&app, &controller, String::new()).await;
     let _ = tokio::fs::remove_dir_all(&outputs_dir).await;
     let (stdout, metrics) = result?;
     Ok(Measured {

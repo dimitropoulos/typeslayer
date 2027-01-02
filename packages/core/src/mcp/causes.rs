@@ -2,7 +2,8 @@
 
 use super::{
     insights::{Declaration, HotCode, Insights, LargeType, Magnet, Origin, place_of},
-    patterns::TIME_OF_REMADE,
+    mapped::MappedType,
+    patterns::{SlowCalls, TIME_OF_REMADE, imported_from},
     report::{
         Paths, count, describe_with_place, duration, explain_limit, is_standard_library,
         package_of, percent, source_line,
@@ -450,6 +451,7 @@ pub fn find_causes<'a>(
     }
 
     for calls in &insights.slow_calls {
+        let mapped = mapped_type_behind(calls, &insights.mapped, sources);
         let mut cause = format!(
             "**Calls of `{}` are slow together.** That's {} ({}) in at least {} places, like {}{}. Each of them is too short to be noticed in the slowest code. The trace only has a part of those, so this is an estimate.",
             calls.name,
@@ -477,6 +479,13 @@ pub fn find_causes<'a>(
                 " {} places in the project declare something with that name, so see which one is called there. To fix it: make the signature cheaper, because every call pays for it. Also see if it needs the exact type of what's passed in. If it takes something like `Effect<any, any>`, then that type is worked out for nothing, and a helper that returns the plain type from the start saves all of it.",
                 count(calls.candidates as u64)
             );
+        } else if let Some(mapped) = mapped {
+            let _ = write!(
+                cause,
+                " Most likely that's because of `{}` of `{}`, and that's another one of these causes. So it's up to that package. See if a newer version is better.",
+                mapped.name,
+                mapped.package.as_deref().unwrap_or_default()
+            );
         } else {
             cause += " TypeSlayer didn't find it in the project, so it's most likely from a dependency, and there's rarely something to do about it.";
         }
@@ -491,11 +500,15 @@ pub fn find_causes<'a>(
                 "calls of `{}`, in at least {} places{}",
                 calls.name,
                 count(calls.places as u64),
-                match calls.declared {
-                    Some(_) => "",
-                    None if calls.candidates > 0 =>
-                        ". More than one thing in the project has that name, and this is where it's called",
-                    None => ". Most likely it's from a dependency, so that's rarely easy to change",
+                match (&calls.declared, mapped) {
+                    (Some(_), _) => String::new(),
+                    (None, _) if calls.candidates > 0 =>
+                        ". More than one thing in the project has that name, and this is where it's called".to_string(),
+                    (None, Some(mapped)) => format!(
+                        ". Most likely that's because of `{}`, so it's up to the package it's from",
+                        mapped.name
+                    ),
+                    (None, None) => ". Most likely it's from a dependency, so that's rarely easy to change".to_string(),
                 }
             ),
             place: calls
@@ -989,6 +1002,27 @@ fn way_to_package(
     Some(steps.join(" → "))
 }
 
+/// A type of the same package that's made again for every argument, like the one that `expect` of Vitest returns
+fn mapped_type_behind<'a>(
+    calls: &SlowCalls,
+    mapped: &'a [MappedType],
+    sources: &mut SourceFiles,
+) -> Option<&'a MappedType> {
+    let root = calls.name.split('.').next()?;
+    let imported = imported_from(root, sources.get(&calls.example.path)?);
+    mapped.iter().find(|mapped| {
+        match (mapped.package.as_deref(), imported.as_deref()) {
+            (Some(package), Some(import)) => {
+                // `@vitest/expect` is a part of `vitest`
+                package == import || package.starts_with(&format!("@{import}/"))
+            }
+            // tests often have it without an import
+            (Some(_), None) => root == "expect" && mapped.name.contains("Assertion"),
+            (None, _) => false,
+        }
+    })
+}
+
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
@@ -1069,6 +1103,59 @@ pub(super) mod tests {
                 None => format!("{:?}", cause.kind),
             })
             .collect()
+    }
+
+    #[test]
+    fn slow_calls_are_linked_to_the_type_behind_them() {
+        let dir = crate::utils::tests::TempDir::new();
+        let mapped =
+            [("VitestAssertion", "@vitest/expect"), ("Other", "other")].map(|(name, package)| {
+                MappedType {
+                    name: name.to_string(),
+                    place: Place {
+                        path: format!("/p/node_modules/{package}/index.d.ts"),
+                        line: 1,
+                    },
+                    package: Some(package.to_string()),
+                    times: 100,
+                    properties: 9_000,
+                    share: 0.1,
+                    over: None,
+                }
+            });
+        for (name, import, expected) in [
+            (
+                "expect",
+                "import { expect } from 'vitest';",
+                Some("VitestAssertion"),
+            ),
+            ("expect", "", Some("VitestAssertion")),
+            ("expect", "import { expect } from './own';", None),
+            ("other.get", "import other from 'other';", Some("Other")),
+            ("create", "", None),
+        ] {
+            let path = dir.path().join("a.ts");
+            std::fs::write(&path, import).unwrap();
+            let calls = SlowCalls {
+                name: name.to_string(),
+                ms: 1.0,
+                share: 0.1,
+                places: 9,
+                example: Place {
+                    path: path.to_string_lossy().into_owned(),
+                    line: 1,
+                },
+                declared: None,
+                candidates: 0,
+                advice: None,
+            };
+            let behind = mapped_type_behind(&calls, &mapped, &mut SourceFiles::default());
+            assert_eq!(
+                behind.map(|mapped| mapped.name.as_str()),
+                expected,
+                "{import}"
+            );
+        }
     }
 
     #[test]

@@ -616,7 +616,7 @@ fn origin_of(name: &str, path: &str, text: &str) -> Option<String> {
 }
 
 /// What's in the quotes of the import that has this name
-fn imported_from(name: &str, text: &str) -> Option<String> {
+pub fn imported_from(name: &str, text: &str) -> Option<String> {
     let import = Regex::new(&format!(
         r#"\bimport\s[^;'"]*\b{}\b[^;'"]*\bfrom\s*['"]([^'"]+)['"]"#,
         regex::escape(name)
