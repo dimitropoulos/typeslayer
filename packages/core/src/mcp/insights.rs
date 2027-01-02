@@ -8,7 +8,8 @@ use super::{
     made::TypesMade,
     mapped::{MappedType, find_mapped_types},
     patterns::{
-        Data, Program, RemadeUnions, SlowCalls, find_data, find_remade_unions, find_slow_calls,
+        Data, Program, RemadeUnions, SAMPLED_EVERY_MS, SlowCalls, find_data, find_remade_unions,
+        find_slow_calls,
     },
     report::{is_standard_library, package_of},
     twice::{Twice, find_twice},
@@ -96,9 +97,13 @@ pub struct Magnet {
     pub place: Place,
     /// how many different types were compared with it, as far as it took long enough to be in the trace
     pub sources: usize,
+    /// An estimate. The short ones are only in the trace now and then, and each of those stands for the others.
     pub ms: f64,
     /// the lines of the project that ask for it
     pub mentions: Vec<Place>,
+    /// The same type with `any` for (almost) everything, but not for the same type parameters. If there's more than one,
+    /// then a type that's compared with all of them is compared that many times.
+    pub versions: Vec<String>,
 }
 
 /// A string literal type with a very long text
@@ -710,13 +715,15 @@ pub fn find_magnets(
             Some(members) => members.iter().filter_map(|id| types.get(*id)).collect(),
             None => vec![target],
         };
-        let largest = candidates
+        let largest_member = candidates
             .into_iter()
             .filter(|t| is_large(t))
             .max_by_key(|t| {
                 let location = t.first_declaration.as_ref();
                 location.and_then(|l| made_by.get(&(l.path.as_str(), l.start.line)))
             });
+        // or the members are only parts of it, like in `type Query = (Base & A) | (Base & B)`
+        let largest = largest_member.or_else(|| Some(target).filter(|t| is_large(t)));
         let Some((t, location)) = largest.and_then(|t| Some((t, t.first_declaration.as_ref()?)))
         else {
             continue;
@@ -733,13 +740,15 @@ pub fn find_magnets(
                 sources: 0,
                 ms: 0.0,
                 mentions: Vec::new(),
+                versions: Vec::new(),
             };
             (magnet, HashSet::new())
         });
-        magnet.ms += span.ms();
+        magnet.ms += span.ms().max(SAMPLED_EVERY_MS);
         compared.insert(source);
         if let Some(alias) = target.first_declaration.as_ref()
             && target.union_types.is_some()
+            && target.id != t.id
             && package_of(&alias.path).is_none()
         {
             let alias = (alias.path.as_str(), alias.start.line);
@@ -760,8 +769,45 @@ pub fn find_magnets(
         let key = (magnet.place.path.as_str(), magnet.place.line);
         let asking = asking.remove(&key).unwrap_or_default();
         magnet.mentions = find_mentions(&magnet.name, &asking, files, sources);
+        magnet.mentions.retain(|place| *place != magnet.place);
+        magnet.versions = find_versions(magnet, types);
     }
     magnets
+}
+
+/// More than this, and it's not about `any`
+const MAX_VERSIONS: usize = 6;
+
+/// All of the types that are meant as "any `Name`", like `Name<any, any>` and `Name<any>` with a default for the second one.
+/// To the compiler those aren't the same.
+fn find_versions(magnet: &Magnet, types: &TypesJsonSchema) -> Vec<String> {
+    let simple_name = |id: &usize| {
+        let t = types.get(*id)?;
+        t.intrinsic_name.as_ref().map(ToString::to_string)
+    };
+    let mut versions: Vec<String> = types
+        .iter()
+        .filter(|t| t.symbol_name.as_ref() == Some(&magnet.name))
+        .filter(|t| {
+            place_of(t).is_some_and(|place| {
+                place.line == magnet.place.line && place.path == magnet.place.path
+            })
+        })
+        .filter_map(|t| {
+            let arguments = t.alias_type_arguments.as_ref()?;
+            let names: Vec<String> = arguments.iter().filter_map(simple_name).collect();
+            // what has a default is always at the end
+            let any = names.iter().take_while(|name| *name == "any").count();
+            (names.len() == arguments.len() && any >= 2 && any * 3 >= names.len() * 2)
+                .then(|| format!("{}<{}>", magnet.name, names.join(", ")))
+        })
+        .collect();
+    versions.sort();
+    versions.dedup();
+    if versions.len() > MAX_VERSIONS || versions.len() < 2 {
+        versions.clear();
+    }
+    versions
 }
 
 /// The lines that ask for a type: as a constraint, a parameter, or a part of another type. The ones that are most likely to
@@ -785,8 +831,15 @@ fn find_mentions(
     )) else {
         return Vec::new();
     };
+    // A condition is worked out for every type that goes in. The constraint of a type parameter is only checked where
+    // something is passed to it.
+    let Ok(decides) = Regex::new(&format!(
+        r"(?:\bExtract<.*[,\s]{escaped}\b|\]\s+extends\s+(?:\w+\.)*{escaped}\b|\bextends\s+(?:\w+\.)*{escaped}\b[^,;{{(]*\?)"
+    )) else {
+        return Vec::new();
+    };
     // how often something was compared with this very line, then with something else in the file
-    let mut mentions: Vec<((Reverse<usize>, Reverse<usize>, bool), Place)> = Vec::new();
+    let mut mentions: Vec<((Reverse<usize>, Reverse<usize>, bool, bool), Place)> = Vec::new();
     for file in files.iter().filter(|file| package_of(&file.path).is_none()) {
         let Some(text) = sources.get(&file.path) else {
             continue;
@@ -811,6 +864,7 @@ fn find_mentions(
             let rank = (
                 Reverse(here.unwrap_or_default()),
                 Reverse(in_file),
+                !decides.is_match(line),
                 !declares.is_match(line),
             );
             mentions.push((rank, place));
@@ -1382,6 +1436,52 @@ mod tests {
             .collect();
         // the line that everything is compared with, then the rest of that file
         assert_eq!(mentions, [(alias.clone(), 3), (alias, 2), (other, 3)]);
+    }
+
+    #[test]
+    fn finds_a_named_union_that_is_asked_for_in_different_ways() {
+        let dir = TempDir::new();
+        let path = dir.path().join("a.ts");
+        std::fs::write(
+            &path,
+            "export type Query<A, B, C = string> = A | B;\ntype Any = Query<any, any, any>;\nfunction f<D extends Query<any, any>>() {}\ntype Hooks<T> = { [K in keyof T]: Extract<T[K], Query<any, any>> };\n",
+        )
+        .unwrap();
+        let path = path.to_string_lossy();
+        let query = |id: usize, arguments: [usize; 3]| json!({ "id": id, "symbolName": "Query", "flags": ["Union"], "unionTypes": [2, 2], "aliasTypeArguments": arguments, "firstDeclaration": at(&path, 1, 1) });
+        let mut all = vec![
+            json!({ "id": 1, "flags": ["Any"], "intrinsicName": "any" }),
+            json!({ "id": 2, "flags": ["String"], "intrinsicName": "string" }),
+            query(3, [1, 1, 1]),
+            query(4, [1, 1, 2]),
+            // that's not any query
+            query(5, [2, 1, 1]),
+        ];
+        let mut events = Vec::new();
+        for id in 6..40 {
+            all.push(query(id, [id, 2, 2]));
+            // half of them are only there because they were sampled
+            let took = if id % 2 == 0 { 20_000.0 } else { 1_000.0 };
+            events.push(compare(id as f64 * 100_000.0, took, id, 4));
+        }
+        for (ph, ts) in [("B", 0.0), ("E", 5_000_000.0)] {
+            events.push(json!({ "name": "checkSourceFile", "cat": "check", "ph": ph, "pid": 1, "tid": 2, "ts": ts, "args": { "checkerId": 0, "path": path } }));
+        }
+        let insights =
+            Insights::new(&trace(Value::Array(events)), &types(Value::Array(all))).unwrap();
+        let [magnet] = &insights.magnets[..] else {
+            panic!("{:?}", insights.magnets);
+        };
+        assert_eq!((magnet.name.as_str(), magnet.sources), ("Query", 34));
+        // 17 that took 20ms, and 17 that stand for 10ms each
+        assert!((magnet.ms - 510.0).abs() < 0.001, "{}", magnet.ms);
+        assert_eq!(
+            magnet.versions,
+            ["Query<any, any, any>", "Query<any, any, string>"]
+        );
+        // the condition is first, because it's worked out for everything that goes in
+        let lines: Vec<usize> = magnet.mentions.iter().map(|place| place.line).collect();
+        assert_eq!(lines, [4, 3, 2]);
     }
 
     #[test]

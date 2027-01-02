@@ -255,7 +255,7 @@ fn find_spreads(files: &[FileCost], sources: &mut SourceFiles) -> Vec<Spread> {
 
 /// The compiler writes an event if it takes 10ms, or if it's going on at a moment that's a multiple of 10ms. So a shorter
 /// one stands for all the others that were in between, and together that's right.
-const SAMPLED_EVERY_MS: f64 = 10.0;
+pub const SAMPLED_EVERY_MS: f64 = 10.0;
 /// Fewer places are in the list of the slowest code already
 const MANY_PLACES: usize = 8;
 const SLOW_TOGETHER: f64 = 0.02;

@@ -1,7 +1,7 @@
 //! Mapped types over something large that are made again for every type argument, like `{ [K in keyof Api]: … }` in a generic
 //! interface. Each time makes a property for every key. Properties aren't types, so no count of types shows that.
 
-use super::report::package_of;
+use super::report::{is_standard_library, package_of};
 use crate::{
     source_files::{Place, SourceFiles},
     validate::types_json::{ResolvedType, TypesJsonSchema},
@@ -426,7 +426,10 @@ pub fn find_mapped_types(types: &TypesJsonSchema, sources: &mut SourceFiles) -> 
                 path: path.to_string(),
                 line,
             },
-            package: package_of(path).map(String::from),
+            package: match is_standard_library(path) {
+                true => Some("typescript".to_string()),
+                false => package_of(path).map(String::from),
+            },
             times: group.len(),
             properties: sum,
             share: share.min(1.0),

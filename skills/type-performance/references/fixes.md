@@ -220,6 +220,16 @@ type InferSchema<T> =
 
 Compare the results afterwards, also for unusual types: two shapes of the same library can give different ones, for example with and without a brand. A library won't see the difference in its own type check, because it has few calls. Measure it in an app, or generate one with a few thousand calls.
 
+## Ask for "any of these" in the same way everywhere
+
+```ts
+type Query<Arg, Result, Path extends string = string> = …;
+type Queries = Record<string, Query<any, any, any>>; // the constraint of a function
+type Hook<T> = Extract<T, Query<any, any>>; // here it's Query<any, any, string>
+```
+
+Both are meant as "any query". But to the compiler they're two different types, so it compares every query with all of its properties two times. If the type arguments are the same, then it finds the result that it already has. Give that type a name, like `type AnyQuery = Query<any, any, any>`, and use it everywhere. In a library with a lot of generated hooks, that took 14% off the time of an app, without changing a single type.
+
 ## Overloads that don't fit cost time too
 
 The compiler tries overloads one after the other for every call, and for components every time they're used. One that never fits is still worked out. The expensive case is a type parameter that's inferred from a callback too:

@@ -177,6 +177,17 @@ pub fn share_of(
     matters.then_some(share)
 }
 
+/// If the same type is asked for in more than one way
+pub fn about_versions(magnet: &Magnet) -> Option<String> {
+    let (last, others) = magnet.versions.split_last()?;
+    let others: Vec<String> = others.iter().map(|name| format!("`{name}`")).collect();
+    Some(format!(
+        "It's there in {} versions that are meant to be the same: {} and `{last}`. To the compiler those are different types, so it does the whole comparison again for each of them. That happens if one line has fewer type arguments than another, and the rest have defaults. Try this first, because it's easy: write all of them out, so that it's the same everywhere, also in the constraints. Then the compiler finds the result that it already has.",
+        magnet.versions.len(),
+        others.join(", "),
+    ))
+}
+
 /// The end of a path, like `sdk/src`
 fn last_parts(path: &str, count: usize) -> &str {
     path.rmatch_indices('/')
@@ -263,7 +274,7 @@ pub fn find_causes<'a>(
         };
         let from_there = package.map_or(0, |package| types_from(package, &insights.origins));
         let mut text = format!(
-            "**At least {} different types are compared with `{}`** ({}), and that took {}. The compiler works out every property and method of both sides, again for each of them{}. Most often that's because of one constraint, parameter or union that asks for all of `{}` and only needs a part of it. To fix it: ask for something smaller, like an `interface` with only what's used, or a base type.",
+            "**At least {} different types are compared with `{}`** ({}), and that took about {}. The compiler works out every property and method of both sides, again for each of them{}. Most often that's because of one constraint, parameter or union that asks for all of `{}` and only needs a part of it. To fix it: ask for something smaller, like an `interface` with only what's used, or a base type.",
             count(magnet.sources as u64),
             magnet.name,
             paths.place(&magnet.place),
@@ -276,6 +287,9 @@ pub fn find_causes<'a>(
         );
         if let Some(advice) = lighter_version(magnet) {
             let _ = write!(text, " {advice}");
+        }
+        if let Some(advice) = about_versions(magnet) {
+            let _ = write!(text, "\n   - {advice}");
         }
         if magnet.mentions.is_empty() {
             let _ = write!(
@@ -1224,6 +1238,7 @@ pub(super) mod tests {
             sources: 65,
             ms: 600.0,
             mentions,
+            versions: Vec::new(),
         };
         let kinds = |mentions: Vec<Place>| -> Vec<CauseKind> {
             let insights = Insights {
