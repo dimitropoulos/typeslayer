@@ -462,14 +462,14 @@ pub fn find_causes<'a>(
         if let Some(place) = &calls.declared {
             let _ = write!(
                 cause,
-                " To fix it: make the signature cheaper, because every call pays for it. It's declared at {}{}",
+                " To fix it: make the signature cheaper, because every call pays for it. Also see if it needs the exact type of what's passed in. If it takes something like `Effect<any, any>`, then that type is worked out for nothing, and a helper that returns the plain type from the start saves all of it. It's declared at {}{}",
                 paths.place(place),
                 source_line(sources, place)
             );
         } else if calls.candidates > 0 {
             let _ = write!(
                 cause,
-                " {} places in the project declare something with that name, so see which one is called there. To fix it: make the signature cheaper, because every call pays for it.",
+                " {} places in the project declare something with that name, so see which one is called there. To fix it: make the signature cheaper, because every call pays for it. Also see if it needs the exact type of what's passed in. If it takes something like `Effect<any, any>`, then that type is worked out for nothing, and a helper that returns the plain type from the start saves all of it.",
                 count(calls.candidates as u64)
             );
         } else {

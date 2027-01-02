@@ -202,6 +202,25 @@ A component that takes `as: React.ElementType` (or `keyof JSX.IntrinsicElements`
 
 A method with a type guard as its result (`state.matches("done")`, `isUser(value)`) makes a new type of the whole object every time it's called, also if the code only needs to know yes or no. If there's a plain property with the same answer, compare that: `state.value === "done"`. In the same web app, 15 of those were about 0.4 of 11.5 s.
 
+## Don't work out a type that's thrown away
+
+A function that takes `Effect<any, any>` or `Promise<any>` doesn't need the exact type of what's passed in, but the compiler works it out first. In generated API clients, a helper like that got the union of all responses of an endpoint, for more than 100 endpoints each. With a helper that returns the plain type from the start, one client was checked in 3.2 instead of 5.9 s, and another one in 4.9 instead of 6.2 s. The public interface still has the exact types, so nothing changes for those who use it. Look for calls in "In short" whose argument is large and whose result is `any`.
+
+## Say what a generic type always is
+
+When `t` is still a type parameter, `FindKeys<t>` can't be worked out. But if it's passed where a `string` is needed, the compiler has to know if it always is one. Then it goes through everything that it could be, and with a recursive type that's a lot: in a library, two lines like that made 508,000 types, 18% of all.
+
+```ts
+type Keys<t> = Extract<FindKeys<t>, string>; // goes through all of it
+type Keys<t> = FindKeys<t> extends infer k extends string ? k : never; // it's a string
+```
+
+The default of a type parameter needs the same answer: `keys extends string = FindKeys<t>`. Change all of these places together. With only one of them, the work moves to the next one, and it looks like it didn't help.
+
+## Map once what's always the same
+
+`interface Assertion<T> extends Mapped<Api, T>` makes every property of `Api` again for every `T`, also the ones where `T` doesn't matter. Put those in an interface without type parameters, so that they're made once. For an assertion library with about 90 methods that was used with 2,400 types, that was 24% of all properties and 13% of the time. Properties aren't in the number of types, so that number looks fine. Plain interfaces and classes don't have this problem, only mapped types.
+
 ## Make recursion end soon
 
 - A type that recurses in a tail position can go to 1,000 levels, and elsewhere to about 50. Tail position means that the recursion is the whole result of the branch, so keep what you have so far in a parameter: `Chars<Rest, [...Done, C]>` and not `[C, ...Chars<Rest>]`.
@@ -213,7 +232,7 @@ A method with a type guard as its result (`state.matches("done")`, `isUser(value
 - Only the packages that you use in `types` in the tsconfig. With `"*"` in it, everything in `node_modules/@types` is loaded. Without `types` it's nothing, since TypeScript 6.
 - Two versions of the same package have types that look the same and aren't. They're compared part by part. `findings` lists them. It's rarely what's slow: we looked for it in ten large projects, and didn't find one where it took a noticeable part of the time.
 - `include` without build output, generated files and tests that belong to another project.
-- Project references help when you often check only a part. They don't make the slow part faster.
+- Project references help when you often check only a part. They don't make the slow part faster. But if a repository uses them, then a project without one checks the source code of everything that it imports, and nothing says so. `find_projects` with `measure: true` lists those with "No reference to it". In a repository with 74 projects, seven of those and the generated clients from above were a quarter of the whole check.
 - TypeScript 7.1 instead of 7.0. In two large repositories, the update alone took 24% and 40% off the time. With `declaration` or `composite`, 7.0 needs more time for the declarations than for everything else, also with `noEmit`, and it's not in the "Check time" that it prints. There, some packages were checked in 2.6 instead of 9.8 s. Most projects can just update. Only scripts that use the API of the compiler have to change, because its names are different.
 - Imports with a path into the source code of a package (`@acme/sdk/src/models/user`), when everything else uses its declarations. Then all of it is there twice, with every type of every library that it uses. In a server with about 3,500 files, two such imports in tests were 30% of the time. The report says "is checked as source code, and its declarations are there too".
 - Packages of a monorepo that import each other as source code. If every one has its own check, then the ones that are used the most are checked again by all of the others. Make one tsconfig that includes all of them, and leave out the ones that need other options. With 14 packages, the whole check took 24 instead of 37 s after that. To see if nothing is missing, compare the lists of `tsc --listFilesOnly`. What's different: global types of one package are known in all of them.

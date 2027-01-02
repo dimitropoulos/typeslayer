@@ -334,31 +334,81 @@ fn repeated(projects: &[&HashSet<PathBuf>]) -> Vec<(usize, usize, usize)> {
     found
 }
 
-/// Directories with a project, whose files are checked again by projects from elsewhere: how many files, and by how many
-/// projects. That's what happens in a monorepo if a package is imported as source code.
-fn checked_by_others(projects: &[(&Path, &HashSet<PathBuf>)]) -> Vec<(PathBuf, usize, usize)> {
+/// A directory with a project, whose files are checked again by projects from elsewhere. That's what happens in a monorepo if a
+/// package is imported as source code.
+#[derive(Debug, PartialEq)]
+struct CheckedAgain {
+    directory: PathBuf,
+    files: usize,
+    /// the directories of the others
+    by: Vec<PathBuf>,
+}
+
+/// The project that a file belongs to, if that's another one than the one in `root`
+fn other_owner<'a>(
+    directories: &HashSet<&'a Path>,
+    root: &Path,
+    source: &Path,
+) -> Option<&'a Path> {
+    let owner = source
+        .ancestors()
+        .skip(1)
+        .find_map(|a| directories.get(a))?;
+    (!root.starts_with(owner) && !owner.starts_with(root)).then_some(*owner)
+}
+
+fn checked_by_others(projects: &[(&Path, &HashSet<PathBuf>)]) -> Vec<CheckedAgain> {
     let directories: HashSet<&Path> = projects.iter().map(|(root, _)| *root).collect();
-    let mut found: HashMap<&Path, (HashSet<&Path>, HashSet<&PathBuf>)> = HashMap::new();
+    let mut found: HashMap<&Path, (BTreeSet<&Path>, HashSet<&PathBuf>)> = HashMap::new();
     for (root, sources) in projects {
         for source in *sources {
-            let owner = source.ancestors().skip(1).find(|a| directories.contains(a));
-            if let Some(owner) = owner
-                && !root.starts_with(owner)
-                && !owner.starts_with(root)
-            {
+            if let Some(owner) = other_owner(&directories, root, source) {
                 let (by, files) = found.entry(owner).or_default();
                 by.insert(root);
                 files.insert(source);
             }
         }
     }
-    let mut found: Vec<(PathBuf, usize, usize)> = found
+    let mut found: Vec<CheckedAgain> = found
         .into_iter()
-        .map(|(owner, (by, files))| (owner.to_path_buf(), files.len(), by.len()))
-        .filter(|(_, _, projects)| *projects > 1)
+        .map(|(owner, (by, files))| CheckedAgain {
+            directory: owner.to_path_buf(),
+            files: files.len(),
+            by: by.into_iter().map(Path::to_path_buf).collect(),
+        })
         .collect();
-    found.sort_by_key(|(owner, files, projects)| (Reverse(files * projects), owner.clone()));
+    found.sort_by_key(|again| {
+        (
+            Reverse(again.files * again.by.len()),
+            again.directory.clone(),
+        )
+    });
     found
+}
+
+/// How many projects refer to each of these directories, so that they use its declarations
+async fn referring_to(
+    directories: &[&Path],
+    base: &AppData,
+    measured: &[(Project, Measured)],
+) -> Vec<usize> {
+    let mut times = vec![0; directories.len()];
+    for (project, _) in measured {
+        // asking the compiler takes a while, and most projects have none
+        let has_any = std::fs::read_to_string(&project.tsconfig)
+            .is_ok_and(|json| json.contains("\"references\""));
+        if !has_any {
+            continue;
+        }
+        let references = project.references(base).await;
+        for (directory, times) in directories.iter().zip(&mut times) {
+            let refers = references
+                .iter()
+                .any(|reference| reference.root == **directory);
+            *times += usize::from(refers);
+        }
+    }
+    times
 }
 
 async fn write_repeated_work(
@@ -376,14 +426,44 @@ async fn write_repeated_work(
         .filter(|(_, result)| result.metrics.total >= SLOW && result.is_in_use())
         .collect();
 
-    let sources: Vec<&HashSet<PathBuf>> = slow.iter().map(|(_, result)| &result.sources).collect();
-    let repeated = repeated(&sources);
+    let roots: Vec<(&Path, &HashSet<PathBuf>)> = measured
+        .iter()
+        .filter(|(_, result)| result.is_in_use())
+        .map(|(project, result)| (project.root.as_path(), &result.sources))
+        .collect();
+    let by_others = checked_by_others(&roots);
+    let owners: Vec<&Path> = by_others
+        .iter()
+        .map(|again| again.directory.as_path())
+        .collect();
+    let referring = referring_to(&owners, base, measured).await;
+    let by_others: Vec<(CheckedAgain, usize)> = by_others
+        .into_iter()
+        .zip(referring)
+        // one other project is normal, unless the rest does it in another way
+        .filter(|(again, referring)| again.by.len() > 1 || *referring > 0)
+        .collect();
+
+    // The source code of a package that several projects import isn't what makes them the same. That's in the next section.
+    let directories: HashSet<&Path> = roots.iter().map(|(root, _)| *root).collect();
+    let own: Vec<HashSet<PathBuf>> = slow
+        .iter()
+        .map(|(project, result)| {
+            let is_own = |source: &&PathBuf| {
+                other_owner(&directories, &project.root, source).is_none_or(|owner| {
+                    !by_others.iter().any(|(again, _)| again.directory == owner)
+                })
+            };
+            result.sources.iter().filter(is_own).cloned().collect()
+        })
+        .collect();
+    let repeated = repeated(&own.iter().collect::<Vec<_>>());
     if !repeated.is_empty() {
         *out += "\n## Checked twice\n\nThese projects have most of their files in common with another one. If both run, for example in CI, then see if one of them is enough, or if the second one can do without those files. If `strict` is a difference, then try it for all of the files: often there are only a few errors, and then it's one check. If it was split because one check needed too much memory, then measure that again: TypeScript 7 needs a lot less, and a few large parts are still faster than many small ones.\n";
     }
     for &(index, other, shared) in repeated.iter().take(MAX) {
         let ((project, result), (other, _)) = (slow[index], slow[other]);
-        let total = result.sources.len();
+        let total = own[index].len();
         let _ = write!(
             out,
             "- {} ({:.2}s): {} files are in {} too.",
@@ -432,25 +512,59 @@ async fn write_repeated_work(
         );
     }
 
-    let roots: Vec<(&Path, &HashSet<PathBuf>)> = measured
-        .iter()
-        .filter(|(_, result)| result.is_in_use())
-        .map(|(project, result)| (project.root.as_path(), &result.sources))
-        .collect();
-    let by_others = checked_by_others(&roots);
     // in a small one it doesn't matter
-    let is_much = |(_, files, projects): &&(PathBuf, usize, usize)| files * projects >= 200;
+    let is_much = |(again, referring): &&(CheckedAgain, usize)| {
+        again.files * again.by.len() >= if *referring > 0 { 10 } else { 200 }
+    };
     let by_others: Vec<_> = by_others.iter().filter(is_much).take(MAX).collect();
-    if !by_others.is_empty() {
-        *out += "\n## Checked again by the projects that use them\n\nThe source code of these is imported, and not declarations (`.d.ts`), so every project that uses it checks it again. The quickest way out is one tsconfig that checks all of these packages together, if they can have the same compiler options. With project references, or with `types` in the package.json that points to built declarations, each of them is only checked once too, but those have to be built first.\n";
-        for (directory, files, projects) in by_others {
-            let _ = writeln!(
+    if by_others.is_empty() {
+        return;
+    }
+    *out += "\n## Checked again by the projects that use them\n\nThe source code of these is imported, and not declarations (`.d.ts`), so every project that uses it checks it again.";
+    if by_others.iter().any(|(_, referring)| *referring == 0) {
+        *out += " The quickest way out is one tsconfig that checks all of these packages together, if they can have the same compiler options. With project references, or with `types` in the package.json that points to built declarations, each of them is only checked once too, but those have to be built first.";
+    }
+    *out += "\n";
+    for (again, referring) in by_others {
+        let mut by: Vec<(f64, String)> = again
+            .by
+            .iter()
+            .flat_map(|root| {
+                measured
+                    .iter()
+                    .filter(move |(other, _)| other.root == *root)
+            })
+            .map(|(other, result)| (result.metrics.total, show(&other.tsconfig)))
+            .collect();
+        by.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let more = by.len().saturating_sub(MAX);
+        let names: Vec<String> = by
+            .iter()
+            .take(MAX)
+            .map(|(seconds, name)| format!("{name} ({seconds:.2}s)"))
+            .collect();
+        let _ = write!(
+            out,
+            "- {}: {} files, by {}{}.",
+            show(&again.directory),
+            count(again.files as u64),
+            names.join(", "),
+            match more {
+                0 => String::new(),
+                more => format!(" and {more} more"),
+            }
+        );
+        if *referring > 0 {
+            let _ = write!(
                 out,
-                "- {}: {} files, by {projects} other projects",
-                show(directory),
-                count(*files as u64),
+                " **No reference to it**, and {} a reference. Those only read its declarations. To fix it: add it to `references` in each of these tsconfigs, like the others have it.",
+                match referring {
+                    1 => "one other project has".to_string(),
+                    referring => format!("{referring} other projects have"),
+                }
             );
         }
+        *out += "\n";
     }
 }
 
@@ -717,10 +831,12 @@ mod tests {
         ];
         assert_eq!(
             checked_by_others(&projects),
-            [(PathBuf::from("/r/ui"), 2, 2)]
+            [CheckedAgain {
+                directory: PathBuf::from("/r/ui"),
+                files: 2,
+                by: vec![PathBuf::from("/r/docs"), PathBuf::from("/r/web")],
+            }]
         );
-        // one other project is normal
-        assert!(checked_by_others(&projects[..2]).is_empty());
     }
 
     #[tokio::test]
