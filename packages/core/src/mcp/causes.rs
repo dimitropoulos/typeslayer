@@ -172,10 +172,22 @@ fn last_parts(path: &str, count: usize) -> &str {
 
 /// If a type is compared with a part of itself that isn't the first one
 fn is_late_member(types: &TypesJsonSchema, source: usize, target: usize) -> bool {
+    // a reference that was resolved later is the same type with another id
+    let is_target = |member: usize| {
+        member == target
+            || types
+                .get(member)
+                .zip(types.get(target))
+                .is_some_and(|(member, target)| {
+                    member.instantiated_type.is_some()
+                        && member.instantiated_type == target.instantiated_type
+                        && member.type_arguments == target.type_arguments
+                })
+    };
     types
         .get(source)
         .and_then(|source| source.intersection_types.as_ref())
-        .and_then(|members| members.iter().position(|member| *member == target))
+        .and_then(|members| members.iter().position(|member| is_target(*member)))
         .is_some_and(|position| position > 0)
 }
 
@@ -822,6 +834,35 @@ pub(super) mod tests {
         [("B", ts), ("E", ts + dur)].map(|(ph, ts)| {
             json!({ "name": "checkSourceFile", "cat": "check", "ph": ph, "pid": 1, "tid": 2, "ts": ts, "args": { "checkerId": 0, "path": path } })
         })
+    }
+
+    #[test]
+    fn finds_the_part_of_an_intersection_that_it_is_compared_with() {
+        // `Mock<Client<A>> & Client<A>`, and the compiler made `Client<A>` twice
+        let types = json!([
+            { "id": 1, "flags": ["Object"] },
+            { "id": 2, "flags": ["Object"], "instantiatedType": 1, "typeArguments": [1] },
+            { "id": 3, "flags": ["Object"] },
+            { "id": 4, "flags": ["Intersection"], "intersectionTypes": [3, 2] },
+            { "id": 5, "flags": ["Object"], "instantiatedType": 1, "typeArguments": [1] },
+            { "id": 6, "flags": ["Object"], "instantiatedType": 1, "typeArguments": [3] },
+            { "id": 7, "flags": ["Intersection"], "intersectionTypes": [2, 3] },
+        ]);
+        let types = parse_types_json("types.json".into(), types.to_string().as_bytes()).unwrap();
+        for (source, target, is_late) in [
+            (4, 2, true),
+            (4, 5, true),
+            (4, 6, false),
+            (4, 3, false),
+            (7, 5, false),
+            (2, 5, false),
+        ] {
+            assert_eq!(
+                is_late_member(&types, source, target),
+                is_late,
+                "{source} {target}"
+            );
+        }
     }
 
     /// A project that takes 10 seconds, with pieces of code that take this many percent
