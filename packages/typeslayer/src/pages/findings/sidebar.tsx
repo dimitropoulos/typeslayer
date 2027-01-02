@@ -129,7 +129,10 @@ const useValue = () => {
         );
       }
       case "bundle_duplicatePackages":
-        return analyzeTrace?.duplicatePackages.length;
+        return (
+          analyzeTrace &&
+          analyzeTrace.duplicatePackages.length + (why?.twice.length ?? 0)
+        );
       case "types_loadBearing":
         return loadBearing && (loadBearing.types[0]?.hanging ?? 0);
       case "trivia_sourceFiles":

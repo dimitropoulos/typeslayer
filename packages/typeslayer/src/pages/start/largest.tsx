@@ -23,6 +23,10 @@ const pages: Partial<Record<CauseKind, { to: string; link: string }>> = {
     link: "look at the intersections",
   },
   dependencies: { to: "/treemap", link: "open the treemap" },
+  twice: {
+    to: "/findings/duplicate-packages",
+    link: "see what imports it",
+  },
 };
 
 const describeCost = (cost: Cause["cost"]) => {

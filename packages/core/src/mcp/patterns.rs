@@ -48,7 +48,7 @@ pub struct Spread {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SlowCalls {
-    /// like it's written in the code: `api.get`
+    /// like it's written in the code: `api.get`. If it's called on a lot of things, then it's `*.get`.
     pub name: String,
     pub ms: f64,
     /// of the time. From 0 to 1
@@ -59,7 +59,40 @@ pub struct SlowCalls {
     pub example: Place,
     /// where it's declared, if that's clear from the name and the imports
     pub declared: Option<Place>,
+    /// how many others have that name, if it isn't clear which one it is. With none, it's most likely from a dependency
+    pub candidates: usize,
     pub advice: Option<&'static str>,
+}
+
+/// What a program is made of, apart from the code that's checked
+#[derive(Debug, Default)]
+pub struct Program<'a> {
+    packages: HashSet<&'a str>,
+    /// The ones that aren't from a package: what other projects in a monorepo were built to. Nobody checks those again, so they
+    /// have no time of their own.
+    declarations: Vec<&'a str>,
+}
+
+impl<'a> Program<'a> {
+    pub fn new(files: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut program = Self::default();
+        for path in files {
+            if let Some(package) = package_of(path) {
+                program.packages.insert(package);
+            } else if path.ends_with(".d.ts") && !is_standard_library(path) {
+                program.declarations.push(path);
+            }
+        }
+        program
+    }
+
+    fn has_package(&self, import: &str) -> bool {
+        self.packages.iter().any(|package| {
+            import
+                .strip_prefix(package)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
 }
 
 /// A large literal. Nobody needs the types of everything in there.
@@ -69,6 +102,8 @@ pub struct Data {
     #[serde(flatten)]
     pub place: Place,
     pub lines: usize,
+    /// All of it is on one long line, and nobody writes that by hand. There can be code in it too.
+    pub is_generated: bool,
     pub ms: f64,
     /// of the time. From 0 to 1
     pub share: f64,
@@ -222,7 +257,7 @@ const SLOW_TOGETHER: f64 = 0.02;
 
 static CALL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^(?:await\s+|new\s+|void\s+)*(?<name>[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*(?:<[^()=]*>)?\(",
+        r"^(?:await\s+|new\s+|void\s+)*(?<name>[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*(?:<[^()=]*>)?\(",
     )
     .expect("the regex to be valid")
 });
@@ -231,13 +266,13 @@ static CALL: LazyLock<Regex> = LazyLock::new(|| {
 pub fn find_slow_calls(
     spans: &[Span],
     files: &[FileCost],
+    program: &Program,
     sources: &mut SourceFiles,
 ) -> Vec<SlowCalls> {
     /// how long it took, and where it is
     type Call<'a> = (f64, &'a str, usize);
     let total: f64 = files.iter().map(|file| file.ms).sum();
-    let took =
-        |calls: &[Call]| -> f64 { calls.iter().map(|(ms, ..)| ms.max(SAMPLED_EVERY_MS)).sum() };
+    let took = |calls: &[Call]| -> f64 { calls.iter().map(|(ms, ..)| ms).sum() };
     let places = |calls: &[Call]| {
         let places: HashSet<_> = calls.iter().map(|(_, path, start)| (path, start)).collect();
         places.len()
@@ -246,10 +281,15 @@ pub fn find_slow_calls(
         |calls: &[Call]| places(calls) >= MANY_PLACES && took(calls) >= total * SLOW_TOGETHER;
     let mut by_name: HashMap<String, Vec<Call>> = HashMap::new();
     let mut names: HashMap<(&str, usize, usize), Option<String>> = HashMap::new();
-    let mut outer: Option<&Span> = None;
+    // `Promise.all([find(a), find(b)])` isn't slow if it's about what's in there, so every call only has its own time
+    let mut calls: Vec<(String, &Span, Call)> = Vec::new();
+    let mut open: Vec<usize> = Vec::new();
     for span in spans {
-        if outer.is_some_and(|outer| outer.contains(span)) {
-            continue;
+        while open
+            .last()
+            .is_some_and(|last| !calls[*last].1.contains(span))
+        {
+            open.pop();
         }
         let Some((path, start, end)) = span.code() else {
             continue;
@@ -263,12 +303,28 @@ pub fn find_slow_calls(
         let Some(name) = name else {
             continue;
         };
-        // everything inside of it counts for this one
-        outer = Some(span);
-        by_name
-            .entry(name.clone())
-            .or_default()
-            .push((span.ms(), path, start));
+        let ms = span.ms().max(SAMPLED_EVERY_MS);
+        if let Some(outer) = open.last() {
+            let (_, _, (left, ..)) = &mut calls[*outer];
+            *left = (*left - ms).max(0.0);
+        }
+        open.push(calls.len());
+        calls.push((name.clone(), span, (ms, path, start)));
+    }
+    for (name, _, call) in calls {
+        if call.0 > 0.0 {
+            by_name.entry(name).or_default().push(call);
+        }
+    }
+    for (method, names) in same_methods(by_name.keys()) {
+        let together: Vec<Call> = names
+            .iter()
+            .flat_map(|name| by_name[name].clone())
+            .collect();
+        if adds_up(&together) {
+            by_name.retain(|name, _| !names.contains(name));
+            by_name.insert(format!("{ANY_RECEIVER}{method}"), together);
+        }
     }
     let mut slow: Vec<SlowCalls> = Vec::new();
     for (name, calls) in by_name.into_iter().filter(|(_, calls)| adds_up(calls)) {
@@ -277,6 +333,9 @@ pub fn find_slow_calls(
         let mut origins: HashMap<&str, String> = HashMap::new();
         for call in calls {
             let origin = origins.entry(call.1).or_insert_with(|| {
+                if name.starts_with(ANY_RECEIVER) {
+                    return String::new();
+                }
                 sources
                     .get(call.1)
                     .and_then(|text| origin_of(&name, call.1, text))
@@ -311,6 +370,7 @@ pub fn find_slow_calls(
                 ms: took(&calls),
                 places: places(&calls),
                 declared: None,
+                candidates: 0,
                 advice: None,
                 name: name.clone(),
             });
@@ -319,7 +379,10 @@ pub fn find_slow_calls(
     slow.sort_by(|a, b| b.ms.total_cmp(&a.ms).then(a.name.cmp(&b.name)));
     slow.truncate(5);
     for calls in &mut slow {
-        calls.declared = find_declaration(&calls.name, &calls.example.path, files, sources);
+        match find_declaration(&calls.name, &calls.example.path, files, program, sources) {
+            Ok(place) => calls.declared = Some(place),
+            Err(candidates) => calls.candidates = candidates,
+        }
         calls.advice = calls
             .declared
             .as_ref()
@@ -328,78 +391,196 @@ pub fn find_slow_calls(
     slow
 }
 
+/// For a method that's called on a lot of things, like `*.findAll`
+const ANY_RECEIVER: &str = "*.";
+
+/// Names like `User.findAll` and `Document.findAll`, by the method. The library is the same, and so is what makes it slow.
+fn same_methods<'a>(names: impl Iterator<Item = &'a String>) -> Vec<(String, Vec<String>)> {
+    /// with two it can be a coincidence
+    const RECEIVERS: usize = 3;
+    /// Short ones are often called the same and have nothing to do with each other, like `get` and `parse`
+    const LONG: usize = 6;
+    const BUILT_IN: [&str; 22] = [
+        "addEventListener",
+        "charAt",
+        "charCodeAt",
+        "concat",
+        "defineProperty",
+        "endsWith",
+        "entries",
+        "filter",
+        "findIndex",
+        "flatMap",
+        "forEach",
+        "hasOwnProperty",
+        "includes",
+        "indexOf",
+        "localeCompare",
+        "reduce",
+        "replace",
+        "replaceAll",
+        "startsWith",
+        "substring",
+        "toLowerCase",
+        "toString",
+    ];
+    let mut by_method: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for name in names {
+        if let Some((_, method)) = name.rsplit_once('.')
+            && method.len() >= LONG
+            && !BUILT_IN.contains(&method)
+        {
+            by_method.entry(method).or_default().push(name.clone());
+        }
+    }
+    by_method
+        .into_iter()
+        .filter(|(_, names)| names.len() >= RECEIVERS)
+        .map(|(method, names)| (method.to_string(), names))
+        .collect()
+}
+
 /// The name of what's called, if this is a call. Not if there's a function in it: then the time is about what's in there.
 fn called_name(text: &str, start: usize, end: usize) -> Option<String> {
     let code = text.get(start..end)?.trim_start();
     if code.contains("=>") || code.contains("function") {
         return None;
     }
-    Some(CALL.captures(code)?["name"].to_string())
+    // a long chain has every call on its own line
+    Some(CALL.captures(code)?["name"].split_whitespace().collect())
 }
 
+/// Where a function or a method is declared, or how many it could be
 fn find_declaration(
-    name: &str,
+    called: &str,
     used_in: &str,
     files: &[FileCost],
+    program: &Program,
     sources: &mut SourceFiles,
-) -> Option<Place> {
-    // a method could belong to anything, so that's only for calls like `api.get()`
-    let method = if name.contains('.') {
-        r"|^\s+(?:(?:public|private|protected|static|async|override)\s+)*{0}\s*(?:<[^;\n]*)?\([^;]*\{\s*$|^\s+(?:(?:public|private|protected|static|readonly)\s+)*{0}\s*(?::[^=\n]*)?=\s*(?:async\s*)?(?:<|\(|function\b)"
-    } else {
-        ""
-    };
-    let name = name.rsplit('.').next()?;
-    let declares = Regex::new(
-        &[
-            r"(?m)(?:\bfunction\s*\*?\s+{0}\s*[<(]",
-            r"|\b(?:const|let)\s+{0}\s*(?::[^=\n]*)?=\s*(?:async\s*)?(?:<|\(|function\b)",
-            // made by another function
-            r"|^export\s+(?:const|let)\s+{0}\s*[:=]",
-            method,
-            ")",
-        ]
-        .concat()
-        .replace("{0}", &regex::escape(name)),
-    )
-    .ok()?;
-    let mut found: Vec<(&str, usize)> = Vec::new();
-    for file in files.iter().filter(|file| package_of(&file.path).is_none()) {
-        let Some(text) = sources.get(&file.path) else {
-            continue;
-        };
-        if !text.contains(name) {
-            continue;
-        }
-        if let Some(first) = declares.find(text) {
-            let indent = first.as_str().len() - first.as_str().trim_start().len();
-            found.push((&file.path, first.start() + indent));
-        }
-    }
-    // one that's only called the same, while this one is from a package
-    if let Some(imported) = imported_from(name, sources.get(used_in)?)
-        && !imported.starts_with('.')
-        && files.iter().any(|file| {
-            package_of(&file.path).is_some_and(|package| {
-                imported == package || imported.starts_with(&format!("{package}/"))
-            })
-        })
+) -> Result<Place, usize> {
+    let name = called.rsplit('.').next().unwrap_or(called);
+    let is_method = called.contains('.');
+    let root = called.split('.').next().unwrap_or(called);
+    let imported = imported_from(root, sources.get(used_in).unwrap_or_default());
+    // one in the project that's only called the same isn't it
+    if imported
+        .as_deref()
+        .is_some_and(|import| !import.starts_with('.') && program.has_package(import))
     {
-        return None;
+        return Err(0);
     }
-    if found.len() > 1 {
-        let imported = imported_from(name, sources.get(used_in)?);
-        found.retain(|(path, _)| match &imported {
-            Some(imported) => is_module(path, imported),
-            None => *path == used_in,
-        });
-    }
-    let [(path, position)] = found[..] else {
-        return None;
+    let compile = |patterns: &[&str]| {
+        let pattern = format!("(?m)(?:{})", patterns.join("|"));
+        Regex::new(&pattern.replace("{0}", &regex::escape(name))).expect("a valid pattern")
     };
-    let path = path.to_string();
-    let line = sources.line_of(&path, position)?;
-    Some(Place { path, line })
+    let function = r"\bfunction\s*\*?\s+{0}\s*[<(]";
+    let variable = r"\b(?:const|let)\s+{0}\s*(?::[^=\n]*)?=\s*(?:async\s*)?(?:<|\(|function\b)";
+    // made by another function
+    let made = r"^export\s+(?:const|let)\s+{0}\s*[:=]";
+    // a method could belong to anything, so that's only for calls like `api.get()`
+    let method =
+        r"^\s+(?:(?:public|private|protected|static|async|override)\s+)*{0}\s*(?:<[^;\n]*)?\(";
+    let property = r"^\s+(?:(?:public|private|protected|static|readonly)\s+)*{0}\s*(?::[^=\n]*)?=\s*(?:async\s*)?(?:<|\(|function\b)";
+    let all = [function, variable, made, method, property];
+    let declares = compile(if is_method { &all } else { &all[..3] });
+    let exports = compile(&[
+        r"^\s*(?:export|declare)\s[^=;{(]*\b{0}\b",
+        r"^export\s*(?:type\s*)?\{[^}]*\b{0}\b",
+    ]);
+    let in_declarations = compile(&[
+        r"^(?:export\s+)?(?:declare\s+)?(?:function|const|let)\s+{0}\b",
+        r"^\s+(?:(?:static|readonly|abstract)\s+)*{0}\s*(?:<[^;\n]*)?[(:]",
+    ]);
+
+    let handed_out = compile(&[r"[{,]\s*{0}\s*[,}]"]);
+
+    let mut search = |paths: &mut dyn Iterator<Item = &str>, declares: &Regex| {
+        let mut found: Vec<(String, usize)> = Vec::new();
+        for path in paths {
+            let Some(text) = sources.get(path).filter(|text| text.contains(name)) else {
+                continue;
+            };
+            // what another file keeps for itself can't be called from here
+            if !is_method && path != used_in && !exports.is_match(text) {
+                continue;
+            }
+            // what a file keeps for itself isn't a method, only if it's handed out like `return { get, post }`
+            let is_handed_out = !is_method || handed_out.is_match(text);
+            let declared = declares.find_iter(text).find(|found| {
+                let is_call = found.as_str().ends_with('(') && !has_body(&text[found.end()..]);
+                !is_call && (is_handed_out || !is_helper(text, found.start()))
+            });
+            if let Some(first) = declared {
+                let indent = first.as_str().len() - first.as_str().trim_start().len();
+                found.push((path.to_string(), first.start() + indent));
+            }
+        }
+        found
+    };
+    let mut code = files
+        .iter()
+        .map(|file| file.path.as_str())
+        .filter(|path| package_of(path).is_none());
+    let mut found = search(&mut code, &declares);
+    // an interface in the project can have a method with the same name as a class that's only there as declarations
+    if found.is_empty() || is_method {
+        found.extend(search(
+            &mut program.declarations.iter().copied(),
+            &in_declarations,
+        ));
+    }
+    let candidates = found.len();
+    if candidates > 1 {
+        let is_it = |path: &str| match &imported {
+            Some(imported) => is_module(path, imported),
+            None => path == used_in,
+        };
+        if found.iter().any(|(path, _)| is_it(path)) {
+            found.retain(|(path, _)| is_it(path));
+        } else {
+            // `editor.create()` is most likely in `Editor.ts`
+            found.retain(|(path, _)| is_method && file_stem(path).eq_ignore_ascii_case(root));
+        }
+    }
+    let [(path, position)] = &found[..] else {
+        return Err(candidates);
+    };
+    Ok(Place {
+        line: sources.line_of(path, *position).ok_or(candidates)?,
+        path: path.clone(),
+    })
+}
+
+/// The name of a file up to the first dot, like `Editor` of `lib/Editor.d.ts`
+fn file_stem(path: &str) -> &str {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.split('.').next().unwrap_or(name)
+}
+
+/// If it's a declaration and not a call, by what comes after its parameters
+fn has_body(after_parenthesis: &str) -> bool {
+    let mut depth = 1;
+    let end = after_parenthesis.char_indices().find(|(_, c)| {
+        depth += match c {
+            '(' => 1,
+            ')' => -1,
+            _ => 0,
+        };
+        depth == 0
+    });
+    end.is_some_and(|(end, _)| {
+        after_parenthesis[end + 1..]
+            .trim_start()
+            .starts_with(['{', ':', '='])
+    })
+}
+
+/// If a function or variable is declared there, without `export`
+fn is_helper(text: &str, position: usize) -> bool {
+    static HELPER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\s*(?:async\s+)?(?:const|let|function)\b").unwrap());
+    let line = text[..position].rfind('\n').map_or(0, |end| end + 1);
+    HELPER.is_match(&text[line..])
 }
 
 /// The file or package that a name is from, only by its last part: the same file is imported in different ways. `None` if it's
@@ -409,10 +590,7 @@ fn origin_of(name: &str, path: &str, text: &str) -> Option<String> {
         Some((root, _)) => (root, true),
         None => (name, false),
     };
-    let last = |path: &str| {
-        let name = path.rsplit('/').next().unwrap_or(path);
-        name.split('.').next().unwrap_or(name).to_string()
-    };
+    let last = |path: &str| file_stem(path).to_string();
     if let Some(import) = imported_from(root, text) {
         return Some(last(&import));
     }
@@ -468,6 +646,8 @@ fn advice_for(place: &Place, sources: &mut SourceFiles) -> Option<&'static str> 
 }
 
 const MANY_LINES: usize = 500;
+/// in bytes
+const LONG_LINE: usize = 20_000;
 const COSTLY_DATA: f64 = 0.02;
 
 static STARTS_LITERAL: LazyLock<Regex> = LazyLock::new(|| {
@@ -486,14 +666,19 @@ pub fn find_data(code: &[HotCode], files: &[FileCost], sources: &mut SourceFiles
         }
         let Place { path, line } = &code.place;
         let lines = (code.end_line + 1).saturating_sub(*line);
-        if lines < MANY_LINES || package_of(path).is_some() {
+        if (lines < MANY_LINES && lines != 1) || package_of(path).is_some() {
             continue;
         }
         let Some(text) = sources.get(path) else {
             continue;
         };
         let mut content = text.lines().skip(line.saturating_sub(1)).take(lines);
-        let starts = content.next().is_some_and(|l| STARTS_LITERAL.is_match(l));
+        let first = content.next().unwrap_or_default();
+        let is_generated = lines == 1 && first.len() >= LONG_LINE;
+        if lines < MANY_LINES && !is_generated {
+            continue;
+        }
+        let starts = STARTS_LITERAL.is_match(first);
         let with_code = content
             .filter(|line| {
                 ["=>", "function", "`", ");"]
@@ -509,6 +694,7 @@ pub fn find_data(code: &[HotCode], files: &[FileCost], sources: &mut SourceFiles
         data.push(Data {
             place: code.place.clone(),
             lines,
+            is_generated,
             ms,
             share: ms / total.max(1.0),
         });
@@ -666,6 +852,58 @@ mod tests {
     }
 
     #[test]
+    fn adds_up_a_method_of_different_things() {
+        let names = [
+            "User.findAll",
+            "Document.findAll",
+            "this.db.findAll",
+            "a.get",
+            "b.get",
+            "c.get",
+            "a.forEach",
+            "b.forEach",
+            "c.forEach",
+            "a.create",
+            "b.create",
+            "findAll",
+        ]
+        .map(String::from);
+        let found = same_methods(names.iter());
+        let [(method, names)] = &found[..] else {
+            panic!("{found:?}");
+        };
+        assert_eq!((method.as_str(), names.len()), ("findAll", 3));
+    }
+
+    #[test]
+    fn a_call_is_not_slow_because_of_what_is_in_it() {
+        let dir = TempDir::new();
+        let mut source = String::new();
+        let mut events: Vec<Value> = Vec::new();
+        for index in 0..10 {
+            let start = source.len();
+            source.push_str("Promise.all([find({ a })]);");
+            let inner = start + "Promise.all([".len();
+            events.push((start, source.len(), 30_000.0).into_event(index * 2));
+            let mut find = (inner, source.len() - 3, 28_000.0).into_event(index * 2);
+            find["ts"] = json!(find["ts"].as_f64().unwrap() + 1_000.0);
+            events.push(find);
+            source.push('\n');
+        }
+        let used = write(&dir, "used.ts", &source);
+        for event in &mut events {
+            event["args"]["path"] = json!(used);
+        }
+        events.extend(file(&used, 0.0, 1_000_000.0));
+        let found = insights(events, vec![]).slow_calls;
+        let names: Vec<_> = found
+            .iter()
+            .map(|calls| (calls.name.as_str(), calls.ms.round()))
+            .collect();
+        assert_eq!(names, [("find", 280.0), ("Promise.all", 20.0)]);
+    }
+
+    #[test]
     fn finds_where_a_function_is_declared() {
         let dir = TempDir::new();
         let text = "const local = () => {\n  get();\n};\nexport const get = guard(client.GET);\nclass Api {\n  get<T>(\n    path: string) {\n  }\n  async send(a: T) {\n  }\n  static make = <T>(\n    a: T) => a;\n}\n";
@@ -675,6 +913,7 @@ mod tests {
             ms: 1.0,
         }];
         let mut sources = SourceFiles::default();
+        let program = Program::default();
         for (name, line) in [
             ("get", Some(4)),
             ("local", Some(1)),
@@ -683,7 +922,7 @@ mod tests {
             ("send", None),
             ("expect", None),
         ] {
-            let place = find_declaration(name, &path, &files, &mut sources);
+            let place = find_declaration(name, &path, &files, &program, &mut sources).ok();
             assert_eq!(place.map(|place| place.line), line, "{name}");
         }
 
@@ -698,8 +937,63 @@ mod tests {
             path: path.clone(),
             ms: 1.0,
         });
-        let place = find_declaration("get", &user, &files, &mut sources);
+        let place = find_declaration("get", &user, &files, &program, &mut sources).ok();
         assert_eq!(place.map(|place| place.path), Some(other));
+
+        // what another file keeps for itself isn't what's called here
+        let own = write(&dir, "own.ts", "const expect = (a: Node) => {};\n");
+        let test = write(&dir, "a.test.ts", "expect(1);\neditor.create({});\n");
+        let files = [&own, &test].map(|path| FileCost {
+            path: path.clone(),
+            ms: 1.0,
+        });
+        let place = find_declaration("expect", &test, &files, &program, &mut sources).ok();
+        assert!(place.is_none(), "{place:?}");
+
+        // a helper inside of a function isn't a method of something else, except if it's handed out
+        for (end, line) in [("", None), ("  return { findAll };\n", Some(2))] {
+            let text =
+                format!("const plugin = () => {{\n  const findAll = (a: A) => {{}};\n{end}}};\n");
+            let helper = write(&dir, "plugin.ts", &text);
+            let files = [&helper, &test].map(|path| FileCost {
+                path: path.clone(),
+                ms: 1.0,
+            });
+            let mut sources = SourceFiles::default();
+            let place =
+                find_declaration("User.findAll", &test, &files, &program, &mut sources).ok();
+            assert_eq!(place.map(|place| place.line), line, "{text}");
+        }
+
+        // another project in the monorepo, that's only there as declarations
+        let editor = write(
+            &dir,
+            "packages/editor/build/Editor.d.ts",
+            "export declare class Editor {\n    create<T>(shape: T): this;\n}\n",
+        );
+        let helper = write(
+            &dir,
+            "b.test.ts",
+            "function create() {}\nit(() => {\n\tcreate()\n\tif (x) {\n\t}\n})\n",
+        );
+        let tool = write(
+            &dir,
+            "tool.ts",
+            "interface Tool {\n  create(id: Id): void\n}\n",
+        );
+        let files = [&own, &test, &helper, &tool].map(|path| FileCost {
+            path: path.clone(),
+            ms: 1.0,
+        });
+        let program = Program::new([editor.as_str(), test.as_str()]);
+        let place = find_declaration("editor.create", &test, &files, &program, &mut sources).ok();
+        assert_eq!(
+            place.map(|place| (place.path, place.line)),
+            Some((editor.clone(), 2))
+        );
+        // that one could be any of them
+        let place = find_declaration("made().create", &test, &files, &program, &mut sources);
+        assert_eq!(place.err(), Some(2));
     }
 
     #[test]
@@ -725,11 +1019,20 @@ mod tests {
         let helper = write(&dir, "helper.ts", "export function setup() {}\n");
         let user = write(&dir, "user.ts", other);
         let library = write(&dir, "node_modules/xstate/index.d.ts", "");
-        let files = [&helper, &user, &library].map(|path| FileCost {
+        let files = [&helper, &user].map(|path| FileCost {
             path: path.clone(),
             ms: 1.0,
         });
-        let place = find_declaration("setup", &user, &files, &mut SourceFiles::default());
+        // it has no time, because nobody checks the declarations of a package with `skipLibCheck`
+        let program = Program::new([&helper, &user, &library].map(String::as_str));
+        let place = find_declaration(
+            "setup",
+            &user,
+            &files,
+            &program,
+            &mut SourceFiles::default(),
+        )
+        .ok();
         assert!(place.is_none(), "{place:?}");
     }
 
@@ -769,6 +1072,35 @@ mod tests {
     }
 
     #[test]
+    fn finds_a_generated_literal_on_one_line() {
+        let dir = TempDir::new();
+        let models = r#"[import("./a"), { "A": { id: { type: () => String } } }], "#.repeat(600);
+        let paths = [
+            write(
+                &dir,
+                "metadata.ts",
+                &format!(
+                    "export default async () => {{\n  return {{ models: [{models}] }};\n}};\n"
+                ),
+            ),
+            write(&dir, "short.ts", "export const short = { a: 1 };\n"),
+        ];
+        let mut events = Vec::new();
+        for (i, path) in paths.iter().enumerate() {
+            let ts = i as f64 * 1e6;
+            events.extend([
+                json!({ "name": "checkSourceFile", "cat": "check", "ph": "B", "pid": 1, "tid": 2, "ts": ts, "args": { "checkerId": 0, "path": path } }),
+                json!({ "name": "checkSourceFile", "cat": "check", "ph": "E", "pid": 1, "tid": 2, "ts": ts + 9e5, "args": { "checkerId": 0, "path": path } }),
+                json!({ "name": "checkExpression", "cat": "check", "ph": "X", "pid": 1, "tid": 2, "ts": ts + 1.0, "dur": 8e5, "args": { "checkerId": 0, "kind": 1, "pos": if i == 0 { 31 } else { 0 }, "end": if i == 0 { 31 + models.len() } else { 20 }, "path": path } }),
+            ]);
+        }
+        let found = insights(events, vec![]).data;
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].is_generated);
+        assert_eq!((&found[0].place.path, found[0].place.line), (&paths[0], 2));
+    }
+
+    #[test]
     fn knows_what_is_called() {
         let name = |code: &str| called_name(code, 0, code.len());
         for (code, expected) in [
@@ -776,6 +1108,10 @@ mod tests {
             ("await api.get<User>('/a')", "api.get"),
             ("\n  // why\n  get(1)", ""),
             ("new Map([])", "Map"),
+            (
+                "api\n  .enhanceEndpoints({\n  })\n  .inject()",
+                "api.enhanceEndpoints",
+            ),
             ("a + get(1)", ""),
             ("items.map(x => x)", ""),
         ] {

@@ -75,6 +75,15 @@ test("adds up what isn't a hot spot by itself", async () => {
   screen.getByText(/1,300 lines/);
 });
 
+test("shows what imports the source code of a package that's there twice", async () => {
+  await openApp("/findings/duplicate-packages");
+  await screen.findByRole("heading", {
+    name: "one package is there as source code and as declarations",
+  });
+  screen.getByText("589");
+  screen.getByText("41,000");
+});
+
 const metrics = {
   files: 3,
   types: 1_000,

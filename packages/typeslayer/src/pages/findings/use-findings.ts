@@ -91,7 +91,9 @@ export const useLimitSummary = () => {
 /** What adds up to a lot. Calls of a dependency do that too, but there's rarely something to do about those. */
 export const addsUp = (why: Why | undefined) => ({
   data: why?.data ?? [],
-  slowCalls: (why?.slowCalls ?? []).filter(({ declared }) => declared),
+  slowCalls: (why?.slowCalls ?? []).filter(
+    ({ declared, candidates }) => declared || candidates > 0,
+  ),
 });
 
 export const useFindings = (): Finding[] => {
@@ -246,11 +248,14 @@ export const useFindings = (): Finding[] => {
 
   if (analyzeTrace) {
     const packages = analyzeTrace.duplicatePackages;
+    const [twice] = why?.twice ?? [];
+    const count = packages.length + (why?.twice.length ?? 0);
     findings.push({
       title: "duplicate packages",
-      value: packages.length === 0 ? "none" : packages.length.toLocaleString(),
-      meaning:
-        packages.length === 0
+      value: count === 0 ? "none" : count.toLocaleString(),
+      meaning: twice
+        ? `${fileName(twice.path.replace(/[\\/]src$/, ""))} is there as source code and as declarations`
+        : packages.length === 0
           ? "nothing is in there more than once"
           : `${packages
               .slice(0, 3)
@@ -258,10 +263,10 @@ export const useFindings = (): Finding[] => {
               .join(
                 ", ",
               )}${packages.length > 3 ? ", …" : ""}. that rarely takes a noticeable part of the time`,
-      // in ten large projects, it never did
-      isProblem: false,
+      // two versions of a package never did in ten large projects, and this does
+      isProblem: twice !== undefined,
       to: "/findings/duplicate-packages",
-      link: packages.length === 0 ? "what it checks" : "look at the packages",
+      link: count === 0 ? "what it checks" : "look at the packages",
     });
   }
 

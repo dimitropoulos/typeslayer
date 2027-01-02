@@ -16,9 +16,11 @@ import {
   useAnalyzeTrace,
   useProjectRoot,
   useRelativePaths,
+  useWhy,
 } from "../../hooks/tauri-hooks";
 import type { DuplicatedPackage } from "../../types/analyze-trace";
 import { CategoryHeader } from "./category-header";
+import { TwicePanel } from "./patterns";
 
 /** The project that a package is installed in */
 const ownerOf = (path: string) =>
@@ -41,6 +43,7 @@ export const DuplicatePackages = () => {
   const { data: analyzeTrace, isLoading } = useAnalyzeTrace();
   const { data: projectRoot } = useProjectRoot();
   const { data: relativePaths } = useRelativePaths();
+  const { data: why } = useWhy();
 
   if (isLoading) {
     return <CenterLoader />;
@@ -50,17 +53,24 @@ export const DuplicatePackages = () => {
   }
 
   const packages = analyzeTrace.duplicatePackages;
+  const twice = why?.twice ?? [];
+  const twicePanel = twice.length > 0 && <TwicePanel twice={twice} />;
   if (packages.length === 0) {
     return (
-      <Page>
+      <Page {...(twicePanel ? { width: 1240 } : {})}>
         <CategoryHeader
           title="no duplicate packages found"
-          color="success.main"
+          {...(twicePanel ? {} : { color: "success.main" })}
         >
-          <strong>that's a good thing!</strong> with two versions of a package,
-          the compiler reads and checks both of them, and the same type from two
-          versions is never the same.
+          {twicePanel ? (
+            <strong>but one is there in two ways.</strong>
+          ) : (
+            <strong>that's a good thing!</strong>
+          )}{" "}
+          with two versions of a package, the compiler reads and checks both of
+          them, and the same type from two versions is never the same.
         </CategoryHeader>
+        {twicePanel}
       </Page>
     );
   }
@@ -93,6 +103,8 @@ export const DuplicatePackages = () => {
         </Box>
         <CopyPromptButton prompt={promptFor(packages)} />
       </Stack>
+
+      {twicePanel}
 
       <Box sx={{ overflowX: "auto" }}>
         <Box

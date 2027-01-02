@@ -454,6 +454,7 @@ const refreshGenerateTraceInvalidations = new Set([
   "checkers",
   "treemap_data",
   "why",
+  "type_errors",
   "get_trace_json_preview",
   "get_type_graph_preview",
   "get_types_json_preview",
@@ -1092,15 +1093,33 @@ export interface SlowCalls {
   places: number;
   example: CodePlace;
   declared: CodePlace | null;
+  /** how many others have that name, if it isn't clear which one it is */
+  candidates: number;
   advice: string | null;
 }
 
 /** A large literal with nothing but data */
 export interface LiteralData extends CodePlace {
   lines: number;
+  /** all of it is on one long line, so nobody wrote it by hand */
+  isGenerated: boolean;
   ms: number;
   /** of the time. From 0 to 1 */
   share: number;
+}
+
+/** A package of a monorepo that's there as source code and as declarations */
+export interface TwicePackage {
+  /** of the source code */
+  path: string;
+  /** of the declarations */
+  built: string;
+  files: number;
+  types: number;
+  /** of all types, or of the time. From 0 to 1 */
+  share: number;
+  /** what imports the source code */
+  imports: CodePlace[];
 }
 
 export type CauseKind =
@@ -1114,7 +1133,8 @@ export type CauseKind =
   | "union"
   | "intersection"
   | "dependencies"
-  | "duplicates";
+  | "duplicates"
+  | "twice";
 
 /** Something that makes checking slower */
 export interface Cause {
@@ -1142,7 +1162,16 @@ export interface Why {
   remade: RemadeUnions[];
   slowCalls: SlowCalls[];
   data: LiteralData[];
+  twice: TwicePackage[];
 }
+
+/** What the compiler reported in the last run. It measures everything anyway. */
+export const useTypeErrors = () =>
+  useQuery({
+    queryKey: ["type_errors"],
+    queryFn: () => invoke<string[]>("get_type_errors"),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
 
 export const useWhy = () =>
   useQuery({

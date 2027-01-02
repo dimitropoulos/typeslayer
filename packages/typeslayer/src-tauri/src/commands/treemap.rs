@@ -15,6 +15,12 @@ pub async fn get_treemap_data(
     Ok(treemap_data)
 }
 
+/// What the compiler reported in the last run. It measured everything anyway.
+#[tauri::command]
+pub async fn get_type_errors(state: State<'_, &Mutex<AppData>>) -> Result<Vec<String>, String> {
+    Ok(state.lock().await.type_errors.clone())
+}
+
 /// Where the types come from, and what they're all compared with
 #[tauri::command]
 pub async fn get_why(state: State<'_, &Mutex<AppData>>) -> Result<Why, String> {

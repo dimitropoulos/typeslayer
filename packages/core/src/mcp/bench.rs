@@ -546,6 +546,7 @@ pub async fn measure(base: &AppData, project: &Project) -> Result<Measured, Stri
     let _ = tokio::fs::remove_dir_all(&outputs_dir).await;
     let (stdout, metrics) = result?;
     Ok(Measured {
+        note: app.compiler_note(),
         metrics,
         errors: parse_errors(&stdout).len(),
         sources: parse_sources(&stdout),
@@ -554,6 +555,8 @@ pub async fn measure(base: &AppData, project: &Project) -> Result<Measured, Stri
 
 /// A project in comparison with others
 pub struct Measured {
+    /// if this wasn't the compiler of the project
+    pub note: Option<String>,
     pub metrics: Metrics,
     pub errors: usize,
     /// The files that were checked. So without declarations, because those are only read.

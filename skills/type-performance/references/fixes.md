@@ -160,6 +160,7 @@ In a real web app with 89 of those, that changed 1,424,816 types to 952,706, and
 If a large literal is only data (test users, a list of countries, a snapshot), then nobody needs the types of everything in there. An annotation makes the type small, but every line is still compared with it. A declaration next to the file says what's in it, and then the compiler never reads the data.
 
 - `users.js` and `users.d.ts` with `export const users: User[];`
+- A generated `.ts` file with one large literal: `// @ts-nocheck` in its first line **and** a type for what's exported, like `Promise<Record<string, unknown>>`. One of them alone doesn't help, because the type is still worked out for the export, or every line is still checked. For a file with 330 KB that was 12% of a server's time. Change the script that generates it.
 - `users.json` and `users.d.json.ts` with `declare const users: User[]; export = users;`, and `"allowArbitraryExtensions": true` in the tsconfig
 
 For a real test project that imported one such file, that was 1.40 and 0.44 s. Nothing checks that the data matches the declaration anymore, so say that to the user.
@@ -181,6 +182,18 @@ declare function client<K extends Group>(group: K): Clients[K];
 
 In a real app, a few of those made 35% fewer instantiations, and a check of 5.7 s took 5.1 s.
 
+## Put the part that matches first
+
+An intersection is compared part by part, in the order that it's written. So a mock with the type `Mock<T> & T` that's passed where `T` is expected is compared with every method of the mock first, and only then it turns out that `T` is in there. Write `T & Mock<T>`. In a large test suite there were four functions that made such a mock. The time was only gone after all four were changed, because before that the next one paid for it.
+
+## Don't make key patterns for every property
+
+``{ [K in keyof T as `${K}.${string}`]?: … }`` gives the result an index signature for every property of `T`, and everything that's compared with it goes over all of them. A library for databases had six of those patterns for each column. With one pattern for all columns, ``[key: `${string}.${string}`]: …``, a large server was checked in 5.55 instead of 6.01 s. What it doesn't do anymore is find a typo in the part before the dot.
+
+## Leave out calls that only change the type
+
+Some methods of a library return the same object with a type that's worked out again. Redux Toolkit's `api.enhanceEndpoints({})` does nothing when the object is empty, but the type of every endpoint is made again. In a project with 19 of those, leaving them out made 7% fewer instantiations. Look for it in generated code: then it's one line in the generator.
+
 ## Say which element a component is for
 
 A component that takes `as: React.ElementType` (or `keyof JSX.IntrinsicElements`) as a type parameter and is used without it goes over the props of every HTML element. Write `<Content<"div"> />` where it's used, or only allow the few elements that make sense. For one component of an editor that was used in 4 places, that was about 0.5 of 12 s.
@@ -201,6 +214,10 @@ A method with a type guard as its result (`state.matches("done")`, `isUser(value
 - Two versions of the same package have types that look the same and aren't. They're compared part by part. `findings` lists them. It's rarely what's slow: we looked for it in ten large projects, and didn't find one where it took a noticeable part of the time.
 - `include` without build output, generated files and tests that belong to another project.
 - Project references help when you often check only a part. They don't make the slow part faster.
+- TypeScript 7.1 instead of 7.0. In two large repositories, the update alone took 24% and 40% off the time. With `declaration` or `composite`, 7.0 needs more time for the declarations than for everything else, also with `noEmit`, and it's not in the "Check time" that it prints. There, some packages were checked in 2.6 instead of 9.8 s. Most projects can just update. Only scripts that use the API of the compiler have to change, because its names are different.
+- Imports with a path into the source code of a package (`@acme/sdk/src/models/user`), when everything else uses its declarations. Then all of it is there twice, with every type of every library that it uses. In a server with about 3,500 files, two such imports in tests were 30% of the time. The report says "is checked as source code, and its declarations are there too".
+- Packages of a monorepo that import each other as source code. If every one has its own check, then the ones that are used the most are checked again by all of the others. Make one tsconfig that includes all of them, and leave out the ones that need other options. With 14 packages, the whole check took 24 instead of 37 s after that. To see if nothing is missing, compare the lists of `tsc --listFilesOnly`. What's different: global types of one package are known in all of them.
+- A check that was split into parts, so that it runs in parallel or doesn't run out of memory. What the parts have in common is checked in each of them. With three parts instead of six, a job took 330 instead of 495 s with TypeScript 5.9. TypeScript 7 needs about half of the memory, so after updating see if it has to be split at all.
 - The same files in two projects are checked twice. `find_projects` with `measure: true` says which ones, and which compiler options are different. Often only one option is, and nobody remembers why both are there. In CI they also run at the same time, and then they take the memory twice too. In a large repository, leaving out one of two made that step 15% faster and took 28% less memory.
 - If one of the two is `strict` and the other one isn't, try `strict` for all files. For a server that had such a pair, only 3 errors came up, and one check could go.
 - `incremental` saves time if the `.tsbuildinfo` file of the last run is there. CI jobs usually start without it, and then collecting and writing it is for nothing: 18.1 instead of 15.4 s for a large web app. TypeSlayer measures without `incremental`, so this isn't in its numbers. Leave it in the tsconfig for local runs, and add `--incremental false` to the command in CI.
@@ -211,7 +228,7 @@ If the time is in a dependency, look for what _you_ ask from it: which type argu
 
 ## The first one to need a type pays for it
 
-The compiler works out most types once, and remembers them. So the slowest line can just be the first one that needed something. If you change it, the time moves to the next one, and the total stays the same. Before you put work into such a line, replace it with `any` for one benchmark. If that doesn't save anything in total, leave the line alone and look at the type instead. Don't keep the `any`.
+The compiler works out most types once, and remembers them. So the slowest line can just be the first one that needed something. If you change it, the time moves to the next one, and the total stays the same. Before you put work into such a line, replace it with `any` for one benchmark. If that doesn't save anything in total, look at the type instead, or change all of the places that need it together. Don't keep the `any`.
 
 It also matters which version you measure with. TypeScript 6 and 7 remember different things, so something that was slow in one can be free in the other. Use the one that the project uses.
 

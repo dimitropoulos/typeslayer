@@ -339,6 +339,7 @@ const answers = {
   }),
   get_checkers: (): Checkers | null => null,
   measure_checkers: () => null,
+  get_type_errors: (): string[] => [],
   get_why: () => ({
     isWorthALook: true,
     largest: [
@@ -403,10 +404,30 @@ const answers = {
         places: 48,
         example: { path: demons, line: 30 },
         declared: { path: weapons, line: 8 },
+        candidates: 0,
         advice: "It uses `Extract` or `Exclude`.",
       },
     ],
-    data: [{ path: weapons, line: 3, lines: 1_300, ms: 1_200, share: 0.12 }],
+    data: [
+      {
+        path: weapons,
+        line: 3,
+        lines: 1_300,
+        isGenerated: false,
+        ms: 1_200,
+        share: 0.12,
+      },
+    ],
+    twice: [
+      {
+        path: "/doom/libs/armory/src",
+        built: "/doom/libs/armory/dist",
+        files: 589,
+        types: 41_000,
+        share: 0.05,
+        imports: [{ path: demons, line: 2 }],
+      },
+    ],
   }),
   get_load_bearing_types: () => ({
     types: [

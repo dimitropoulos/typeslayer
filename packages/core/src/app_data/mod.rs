@@ -18,11 +18,13 @@ use crate::{
         },
         init::{
             config_in, init_analyze_trace, init_cpu_profile, init_project_root,
-            init_selected_tsconfig_with, init_session_id, init_settings, init_type_graph,
-            init_types_and_trace, init_verbose, init_version_and_maybe_clear_outputs,
+            init_selected_tsconfig_with, init_session_id, init_settings, init_type_errors,
+            init_type_graph, init_types_and_trace, init_verbose,
+            init_version_and_maybe_clear_outputs,
         },
         settings::Settings,
     },
+    generate::TYPE_ERRORS_FILENAME,
     layercake::LayerCake,
     process_controller::{CommandOutput, ProcessController},
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
@@ -77,6 +79,8 @@ pub struct AppData {
     pub trace_json: Vec<TraceEvent>,
     pub analyze_trace: Option<AnalyzeTraceResult>,
     pub cpu_profile: Option<String>,
+    /// what the compiler reported when it made them
+    pub type_errors: Vec<String>,
     pub tsconfig_paths: Vec<PathBuf>,
     pub selected_tsconfig: Option<PathBuf>,
     pub package_manager: PackageManager,
@@ -138,6 +142,7 @@ impl AppData {
             trace_json: Vec::new(),
             analyze_trace: None,
             cpu_profile: None,
+            type_errors: Vec::new(),
             tsconfig_paths: Vec::new(),
             selected_tsconfig: None,
             settings,
@@ -224,6 +229,7 @@ impl AppData {
             trace_json: Vec::new(),
             analyze_trace: None,
             cpu_profile: None,
+            type_errors: Vec::new(),
             type_graph: None,
             project_compiler: self.project_compiler,
             verbose: self.verbose,
@@ -247,7 +253,20 @@ impl AppData {
         self.trace_json = Vec::new();
         self.analyze_trace = None;
         self.cpu_profile = None;
+        self.type_errors = Vec::new();
         self.type_graph = None;
+    }
+
+    /// Also in a file, so that they're still there the next time that the app starts
+    pub fn set_type_errors(&mut self, errors: Vec<String>) {
+        let path = self.outputs_dir.join(TYPE_ERRORS_FILENAME);
+        let written = serde_json::to_vec(&errors)
+            .map_err(|e| e.to_string())
+            .and_then(|json| std::fs::write(&path, json).map_err(|e| e.to_string()));
+        if let Err(e) = written {
+            error!("Failed to write {path:?}: {e}");
+        }
+        self.type_errors = errors;
     }
 
     /// Only what's about this project. The files of another one stay there, for when someone goes back to it.
@@ -264,6 +283,7 @@ impl AppData {
         self.analyze_trace = init_analyze_trace(&self.outputs_dir).await;
         self.type_graph = init_type_graph(&self.outputs_dir).await;
         self.cpu_profile = init_cpu_profile(&self.outputs_dir).await;
+        self.type_errors = init_type_errors(&self.outputs_dir);
     }
 
     pub async fn select_tsconfig(&mut self, tsconfig: Option<PathBuf>) {

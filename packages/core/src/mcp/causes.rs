@@ -79,6 +79,7 @@ pub enum CauseKind {
     Intersection,
     Dependencies,
     Duplicates,
+    Twice,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -150,13 +151,32 @@ pub fn share_of(
     type_count: usize,
     total_ms: f64,
 ) -> Option<f64> {
+    let of_time = magnet.ms / total_ms.max(1.0);
     let share = match package_of(&magnet.place.path) {
-        Some(package) => types_from(package, origins) as f64 / type_count.max(1) as f64,
-        None => magnet.ms / total_ms.max(1.0),
+        Some(package) => {
+            of_time.max(types_from(package, origins) as f64 / type_count.max(1) as f64)
+        }
+        None => of_time,
     };
     // Only the comparisons that took a while are in a trace. If even those are nothing, then it's just a type that's used a lot.
     let matters = !is_cheap(magnet.ms * 2.0, total_ms);
     matters.then_some(share)
+}
+
+/// The end of a path, like `sdk/src`
+fn last_parts(path: &str, count: usize) -> &str {
+    path.rmatch_indices('/')
+        .nth(count - 1)
+        .map_or(path, |(at, _)| &path[at + 1..])
+}
+
+/// If a type is compared with a part of itself that isn't the first one
+fn is_late_member(types: &TypesJsonSchema, source: usize, target: usize) -> bool {
+    types
+        .get(source)
+        .and_then(|source| source.intersection_types.as_ref())
+        .and_then(|members| members.iter().position(|member| *member == target))
+        .is_some_and(|position| position > 0)
 }
 
 fn types_from(package: &str, origins: &[(Origin, usize)]) -> usize {
@@ -197,6 +217,8 @@ pub fn find_causes<'a>(
     let describe = |id: usize| describe_with_place(types, &insights.names, id, paths);
     let mut causes: Vec<Cause> = Vec::new();
     let mut packages_with_magnets: HashSet<&str> = HashSet::new();
+    // what only costs that much because the source code of a package is there twice, by the path of that
+    let mut because_twice: BTreeMap<&str, f64> = BTreeMap::new();
 
     for magnet in &insights.magnets {
         let package = package_of(&magnet.place.path);
@@ -235,8 +257,26 @@ pub fn find_causes<'a>(
                 );
             }
         }
+        let twice = insights.twice.iter().find(|twice| {
+            let inside = format!("{}/", twice.path);
+            !magnet.mentions.is_empty()
+                && magnet
+                    .mentions
+                    .iter()
+                    .all(|place| place.path.starts_with(&inside))
+        });
+        if let Some(twice) = twice {
+            let _ = write!(
+                text,
+                "\n   - All of these are in `{}`, and its declarations are in the program too. So see that first: most likely, this is only because of it.",
+                paths.show(&twice.path)
+            );
+            let largest = because_twice.entry(&twice.path).or_default();
+            *largest = largest.max(share);
+        }
         // The types of a package only count once. After that it's about the comparisons.
-        let is_first = package.is_none_or(|package| packages_with_magnets.insert(package));
+        let is_first =
+            twice.is_none() && package.is_none_or(|package| packages_with_magnets.insert(package));
         causes.push(Cause {
             kind: CauseKind::Magnet,
             weight: if is_first {
@@ -244,8 +284,9 @@ pub fn find_causes<'a>(
             } else {
                 magnet.ms / total_ms.max(1.0)
             },
+            // whichever is larger, because both only show a part of it
             cost: match package {
-                Some(_) if is_first => made(from_there),
+                Some(_) if is_first && share > magnet.ms / total_ms.max(1.0) => made(from_there),
                 _ => time(magnet.ms),
             },
             what: match package {
@@ -305,21 +346,31 @@ pub fn find_causes<'a>(
 
     for data in &insights.data {
         let share = percent(data.ms, total_ms);
+        let ms = duration(data.ms);
         let place = paths.place(&data.place);
+        let (what, text) = if data.is_generated {
+            (
+                "generated code, a very large literal on one line".to_string(),
+                format!(
+                    "**Generated code that's checked like the rest.** {place} is a very large literal on one line, and takes {ms} ({share}). Most likely nobody needs its exact type. To fix it: change what generates it, so that the file starts with `// @ts-nocheck` **and** what's exported has a small type, like `Promise<Record<string, unknown>>`. One of them alone doesn't help: without the type, it's still worked out for whoever imports it, and without the comment, everything in there is still checked. If nobody can change what generates it, put a declaration next to it instead, or leave it out of the tsconfig."
+                ),
+            )
+        } else {
+            let lines = count(data.lines as u64);
+            (
+                format!("data that's checked like code, a literal of {lines} lines"),
+                format!(
+                    "**Data that's checked like code.** {place} is a literal of {lines} lines, and takes {ms} ({share}). The compiler makes a type for everything in it, and most likely nobody needs those. To fix it: keep the data in a `.js` or `.json` file, and put a declaration next to it that only says what kind of data it is. For `users.js` that's `users.d.ts`, and for `users.json` it's `users.d.json.ts` with the compiler option `allowArbitraryExtensions`. An annotation alone doesn't help much, because then every line is compared with it."
+                ),
+            )
+        };
         causes.push(Cause {
             kind: CauseKind::Data,
             weight: data.share,
             cost: time(data.ms),
-            what: format!(
-                "data that's checked like code, a literal of {} lines",
-                count(data.lines as u64)
-            ),
+            what,
             place: Some(data.place.clone()),
-            text: format!(
-                "**Data that's checked like code.** {place} is a literal of {} lines, and takes {} ({share}). The compiler makes a type for everything in it, and most likely nobody needs those. To fix it: keep the data in a `.js` or `.json` file, and put a declaration next to it that only says what kind of data it is. For `users.js` that's `users.d.ts`, and for `users.json` it's `users.d.json.ts` with the compiler option `allowArbitraryExtensions`. An annotation alone doesn't help much, because then every line is compared with it.",
-                count(data.lines as u64),
-                duration(data.ms)
-            ),
+            text,
         });
     }
 
@@ -340,6 +391,12 @@ pub fn find_causes<'a>(
                 paths.place(place),
                 source_line(sources, place)
             );
+        } else if calls.candidates > 0 {
+            let _ = write!(
+                cause,
+                " {} places in the project declare something with that name, so see which one is called there. To fix it: make the signature cheaper, because every call pays for it.",
+                count(calls.candidates as u64)
+            );
         } else {
             cause += " TypeSlayer didn't find it in the project, so it's most likely from a dependency, and there's rarely something to do about it.";
         }
@@ -356,10 +413,15 @@ pub fn find_causes<'a>(
                 count(calls.places as u64),
                 match calls.declared {
                     Some(_) => "",
+                    None if calls.candidates > 0 =>
+                        ". More than one thing in the project has that name, and this is where it's called",
                     None => ". Most likely it's from a dependency, so that's rarely easy to change",
                 }
             ),
-            place: calls.declared.clone(),
+            place: calls
+                .declared
+                .clone()
+                .or_else(|| (calls.candidates > 0).then(|| calls.example.clone())),
             text: cause,
         });
     }
@@ -411,7 +473,7 @@ pub fn find_causes<'a>(
         for code in code {
             let lines = code.end_line.saturating_sub(code.place.line) + 1;
             let mut cause = format!(
-                "**One piece of code takes {} ({}).** {}{}. It can be slow itself, or only be the first one that needs a type that everything else uses too. To find out, put `any` there for one benchmark: if the total stays the same, then leave the code alone and look at how its types are declared. Don't keep the `any`.",
+                "**One piece of code takes {} ({}).** {}{}. It can be slow itself, or only be the first one that needs a type that everything else uses too. To find out, put `any` there for one benchmark. If the total stays the same, then the work only moved to the next place that needs the same types: look at how those are declared, or change all of these places together. Don't keep the `any`.",
                 duration(code.ms),
                 percent(code.ms, total_ms),
                 paths.place(&code.place),
@@ -425,6 +487,12 @@ pub fn find_causes<'a>(
                     describe(source),
                     describe(target)
                 );
+            }
+            if code
+                .comparison
+                .is_some_and(|(source, target, _)| is_late_member(types, source, target))
+            {
+                cause += "\n   - What it's compared with is a part of that intersection (`A & B`), but not the first one. The compiler goes through the parts in order, and compares all of the others before it gets there. If you can, then put it first where the intersection is declared: `T & Mock<T>` instead of `Mock<T> & T`. Do that everywhere the same comparison is made, or it only moves.";
             }
             causes.push(Cause {
                 kind: CauseKind::Code,
@@ -625,6 +693,63 @@ pub fn find_causes<'a>(
         });
     }
 
+    for twice in &insights.twice {
+        let share_of_types = twice.types as f64 / type_count;
+        let ms: f64 = insights
+            .files
+            .iter()
+            .filter(|file| file.path.starts_with(&format!("{}/", twice.path)))
+            .map(|file| file.ms)
+            .sum();
+        let source = paths.show(&twice.path);
+        let mut text = format!(
+            "**`{source}` is checked as source code, and its declarations are there too.** {} of its files are in the program twice: in `{source}`, and built in `{}`. So the compiler makes all of its types two times, and those of everything that they use. That's {} that are declared in the source code ({}) and {} for checking it, and what it makes from other packages comes on top. Most likely that isn't on purpose: one import with a path into `src` is enough. To fix it: import from the package like everyone else does.",
+            count(twice.files as u64),
+            paths.show(&twice.built),
+            match twice.types {
+                1 => "1 type".to_string(),
+                types => format!("{} types", count(types as u64)),
+            },
+            percent(twice.types as f64, type_count),
+            duration(ms),
+        );
+        if twice.imports.is_empty() {
+            let _ = write!(
+                text,
+                "\n   - TypeSlayer didn't find the import. Use `files` with `{source}` to see why it's there."
+            );
+        } else {
+            text += "\n   These import the source code:";
+            for place in &twice.imports {
+                let _ = write!(
+                    text,
+                    "\n   - {}{}",
+                    paths.place(place),
+                    source_line(sources, place)
+                );
+            }
+        }
+        let share_of_time = ms / total_ms.max(1.0);
+        causes.push(Cause {
+            kind: CauseKind::Twice,
+            weight: because_twice
+                .get(twice.path.as_str())
+                .map_or(twice.share, |share| share.max(twice.share)),
+            cost: if share_of_types > share_of_time {
+                made(twice.types)
+            } else {
+                time(ms)
+            },
+            // the place is below it, so the name is enough
+            what: format!(
+                "`{}` is there twice, as source code and as declarations, because it's imported with a path into `src`. That's only its own part, and what it uses comes on top",
+                last_parts(&twice.path, 2)
+            ),
+            place: twice.imports.first().cloned(),
+            text,
+        });
+    }
+
     if !insights.duplicate_packages.is_empty() {
         let mut cause = "**There's more than one copy of some packages.** Their types are loaded and compared as if they have nothing to do with each other. Deduplicate them if they're large.".to_string();
         for package in insights.duplicate_packages.iter().take(8) {
@@ -683,6 +808,7 @@ fn way_to_package(
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+    use crate::mcp::{insights::FileCost, twice::Twice};
     use crate::validate::{
         trace_json::{TraceEvent, parse_trace_json},
         types_json::parse_types_json,
@@ -783,6 +909,58 @@ pub(super) mod tests {
         // next to one that's worth it, they aren't
         assert_eq!(places(&project(&[1.9, 2.1], vec![])), ["/p/1.ts"]);
         assert!(places(&project(&[0.4], vec![])).is_empty());
+    }
+
+    #[test]
+    fn what_follows_from_a_package_that_is_there_twice_comes_after_it() {
+        let place = |path: &str| Place {
+            path: path.to_string(),
+            line: 1,
+        };
+        let magnet = |mentions: Vec<Place>| Magnet {
+            id: 1,
+            name: "ZodType".to_string(),
+            place: place("/p/node_modules/zod/types.d.ts"),
+            sources: 65,
+            ms: 600.0,
+            mentions,
+        };
+        let kinds = |mentions: Vec<Place>| -> Vec<CauseKind> {
+            let insights = Insights {
+                files: vec![FileCost {
+                    path: FILE.to_string(),
+                    ms: 10_000.0,
+                }],
+                type_count: 1_000,
+                origins: vec![(Origin::Package("zod".to_string()), 410)],
+                magnets: vec![magnet(mentions)],
+                twice: vec![Twice {
+                    path: "/p/sdk/src".to_string(),
+                    built: "/p/sdk/dist".to_string(),
+                    files: 500,
+                    types: 200,
+                    share: 0.2,
+                    imports: vec![place(FILE)],
+                }],
+                ..Default::default()
+            };
+            let causes = find_causes(
+                &insights,
+                &parse_types_json("types.json".into(), &b"[]"[..]).unwrap(),
+                &|| None,
+                &Paths(PathBuf::from("/p")),
+                &mut SourceFiles::default(),
+            );
+            largest(&causes).iter().map(|cause| cause.kind).collect()
+        };
+        assert_eq!(
+            kinds(vec![place("/p/sdk/src/a.ts")]),
+            [CauseKind::Twice, CauseKind::Magnet]
+        );
+        assert_eq!(
+            kinds(vec![place("/p/sdk/src/a.ts"), place(FILE)]),
+            [CauseKind::Magnet, CauseKind::Twice]
+        );
     }
 
     #[test]

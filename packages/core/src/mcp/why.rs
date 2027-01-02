@@ -5,6 +5,7 @@ use super::{
     insights::{Insights, Origin},
     patterns::{Data, RemadeUnions, SlowCalls},
     report::{Paths, package_of},
+    twice::Twice,
 };
 use crate::{
     source_files::{Place, SourceFiles},
@@ -27,6 +28,7 @@ pub struct Why {
     pub remade: Vec<RemadeUnions>,
     pub slow_calls: Vec<SlowCalls>,
     pub data: Vec<Data>,
+    pub twice: Vec<Twice>,
 }
 
 #[derive(Serialize)]
@@ -108,6 +110,7 @@ pub fn why(trace: &[TraceEvent], types: &TypesJsonSchema) -> Result<Why, String>
         remade: insights.remade,
         slow_calls: insights.slow_calls,
         data: insights.data,
+        twice: insights.twice,
         origins: insights
             .origins
             .into_iter()

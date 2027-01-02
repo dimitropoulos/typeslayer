@@ -2,6 +2,7 @@ use crate::{
     analytics::with_new_events,
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
     app_data::Settings,
+    generate::TYPE_ERRORS_FILENAME,
     layercake::{
         LayerCake, LayerCakeInitArgs, ResolveArrayOfStringsArgs, ResolveBoolArgs,
         ResolveNumberArgs, ResolveStringArgs, Source,
@@ -165,6 +166,13 @@ pub async fn init_analyze_trace(outputs_dir: &Path) -> Option<AnalyzeTraceResult
 pub async fn init_type_graph(outputs_dir: &Path) -> Option<TypeGraph> {
     let path = outputs_dir.join(TYPE_GRAPH_FILENAME.trim_start_matches('/'));
     read_file(TYPE_GRAPH_FILENAME, path).await
+}
+
+pub fn init_type_errors(outputs_dir: &Path) -> Vec<String> {
+    std::fs::read(outputs_dir.join(TYPE_ERRORS_FILENAME))
+        .ok()
+        .and_then(|json| serde_json::from_slice(&json).ok())
+        .unwrap_or_default()
 }
 
 pub async fn init_cpu_profile(outputs_dir: &Path) -> Option<String> {

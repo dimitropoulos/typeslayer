@@ -133,6 +133,7 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::text_files::save_config,
             commands::treemap::get_treemap_data,
             commands::treemap::get_why,
+            commands::treemap::get_type_errors,
             commands::trivia::get_app_stats,
             commands::trivia::get_available_editors,
             commands::trivia::get_compilation_files,

@@ -15,6 +15,7 @@ import type {
   LiteralData,
   RemadeUnions,
   SlowCalls,
+  TwicePackage,
 } from "../../hooks/tauri-hooks";
 
 const percent = (share: number) => `${(share * 100).toFixed(0)}%`;
@@ -114,6 +115,80 @@ export const RemadePanel = ({ remade }: { remade: RemadeUnions }) => {
   );
 };
 
+/** A package whose source code and declarations are both in the program */
+export const TwicePanel = ({ twice }: { twice: TwicePackage[] }) => (
+  <Panel
+    title={
+      twice.length === 1
+        ? "one package is there as source code and as declarations"
+        : `${twice.length} packages are there as source code and as declarations`
+    }
+    prompt={`TypeScript checks the source code of these packages, although their declarations are in the program as well. So it makes all of their types twice, and those of everything that they use:\n${twice
+      .map(
+        ({ path, built, files, imports }) =>
+          `- ${path}: ${files.toLocaleString()} files are also in ${built}. ${imports.length === 0 ? "I don't know what imports the source code" : `The source code is imported in ${imports.map(place => `${place.path}:${place.line}`).join(", ")}`}`,
+      )
+      .join(
+        "\n",
+      )}\n\nMost likely that isn't on purpose. Change these imports, so that they use the package like the others do. Use the \`benchmark\` tool of TypeSlayer before and after, to see that there are no new errors, and how much time it saves.`}
+  >
+    <Typography>
+      one import with a path into <InlineCode>src</InlineCode> is enough for
+      that. then the compiler makes every type of the package twice, and those
+      of everything that it uses.
+    </Typography>
+    <Typography variant="h5" component="h3">
+      what to do
+    </Typography>
+    <Typography>
+      import from the package like everyone else does, without{" "}
+      <InlineCode>/src</InlineCode> in the path.
+    </Typography>
+    <Box sx={{ overflowX: "auto" }}>
+      <Box
+        component="table"
+        sx={{
+          ...tableStyles,
+          "& th, & td": { ...tableStyles["& th, & td"], verticalAlign: "top" },
+        }}
+      >
+        <thead>
+          <tr>
+            <th>source code and declarations</th>
+            <th>what imports the source code</th>
+            <th className="number">files</th>
+            <th className="number">types</th>
+          </tr>
+        </thead>
+        <tbody>
+          {twice.map(({ path, built, files, types, imports }) => (
+            <tr key={path}>
+              <td>
+                <OpenablePath absolutePath={path} />
+                <OpenablePath absolutePath={built} />
+              </td>
+              <td>
+                {imports.length === 0
+                  ? "TypeSlayer didn't find it"
+                  : imports.map(place => (
+                      <OpenablePath
+                        key={place.path}
+                        absolutePath={place.path}
+                        line={place.line}
+                        character={1}
+                      />
+                    ))}
+              </td>
+              <td className="number">{files.toLocaleString()}</td>
+              <td className="number">{types.toLocaleString()}</td>
+            </tr>
+          ))}
+        </tbody>
+      </Box>
+    </Box>
+  </Panel>
+);
+
 /** Calls that are too short to be a hot spot, and aren't when they're added up */
 export const SlowCallsPanel = ({ calls }: { calls: SlowCalls[] }) => (
   <Panel
@@ -145,37 +220,41 @@ export const SlowCallsPanel = ({ calls }: { calls: SlowCalls[] }) => (
           </tr>
         </thead>
         <tbody>
-          {calls.map(({ name, ms, share, places, example, declared }) => (
-            <tr key={name}>
-              <Box component="td" sx={codeStyles}>
-                <CellText>{name}</CellText>
-              </Box>
-              <td>
-                {declared ? (
+          {calls.map(
+            ({ name, ms, share, places, example, declared, candidates }) => (
+              <tr key={name}>
+                <Box component="td" sx={codeStyles}>
+                  <CellText>{name}</CellText>
+                </Box>
+                <td>
+                  {declared ? (
+                    <OpenablePath
+                      absolutePath={declared.path}
+                      line={declared.line}
+                      character={1}
+                    />
+                  ) : (
+                    <Typography variant="body2" color="textSecondary">
+                      {candidates > 0
+                        ? `one of ${candidates.toLocaleString()} with that name, see where it's called`
+                        : "not in the project, so there's rarely something to do"}
+                    </Typography>
+                  )}
+                </td>
+                <td>
                   <OpenablePath
-                    absolutePath={declared.path}
-                    line={declared.line}
+                    absolutePath={example.path}
+                    line={example.line}
                     character={1}
                   />
-                ) : (
-                  <Typography variant="body2" color="textSecondary">
-                    not in the project, so there's rarely something to do
-                  </Typography>
-                )}
-              </td>
-              <td>
-                <OpenablePath
-                  absolutePath={example.path}
-                  line={example.line}
-                  character={1}
-                />
-              </td>
-              <td className="number">{places.toLocaleString()}</td>
-              <td className="number">
-                {formatMicroseconds(ms * 1000)} ({percent(share)})
-              </td>
-            </tr>
-          ))}
+                </td>
+                <td className="number">{places.toLocaleString()}</td>
+                <td className="number">
+                  {formatMicroseconds(ms * 1000)} ({percent(share)})
+                </td>
+              </tr>
+            ),
+          )}
         </tbody>
       </Box>
     </Box>
@@ -191,25 +270,33 @@ export const SlowCallsPanel = ({ calls }: { calls: SlowCalls[] }) => (
   </Panel>
 );
 
+const isByHand = ({ isGenerated }: LiteralData) => !isGenerated;
+
+const sizeOf = ({
+  lines,
+  isGenerated,
+}: Pick<LiteralData, "lines" | "isGenerated">) =>
+  isGenerated ? "generated, on one line" : `${lines.toLocaleString()} lines`;
+
 /** Large literals, where nobody needs a type for every line */
 export const DataPanel = ({ data }: { data: LiteralData[] }) => (
   <Panel
     title="data that's checked like code"
     prompt={`These literals are only data, and type checking them takes a noticeable part of the time:\n${data
       .map(
-        ({ path, line, lines, ms, share }) =>
-          `- ${path}:${line}, ${lines.toLocaleString()} lines, ${formatMicroseconds(ms * 1000)} (${percent(share)})`,
+        ({ path, line, ms, share, ...literal }) =>
+          `- ${path}:${line}, ${sizeOf(literal)}, ${formatMicroseconds(ms * 1000)} (${percent(share)})`,
       )
       .join(
         "\n",
-      )}\n\nKeep the data in a \`.js\` or \`.json\` file, and put a declaration next to it that only says what kind of data it is (\`users.d.ts\` for \`users.js\`, and \`users.d.json.ts\` with the compiler option \`allowArbitraryExtensions\` for \`users.json\`). Make sure that it's still loaded the same way at runtime. Check with the \`benchmark\` tool of TypeSlayer.`}
+      )}\n\n${data.some(isByHand) ? "Keep the data in a \`.js\` or \`.json\` file, and put a declaration next to it that only says what kind of data it is (\`users.d.ts\` for \`users.js\`, and \`users.d.json.ts\` with the compiler option \`allowArbitraryExtensions\` for \`users.json\`). Make sure that it's still loaded the same way at runtime. " : ""}${data.every(isByHand) ? "" : "For what's generated: change what generates it, so that the file starts with \`// @ts-nocheck\` and what's exported has a small type, like \`Promise<Record<string, unknown>>\`. It needs both. "}Check with the \`benchmark\` tool of TypeSlayer.`}
   >
     <Typography>
       the compiler makes a type for everything in there, and most likely nobody
       needs those.
     </Typography>
     <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
-      {data.map(({ path, line, lines, ms, share }) => (
+      {data.map(({ path, line, ms, share, ...literal }) => (
         <Box
           component="li"
           key={`${path}:${line}`}
@@ -217,8 +304,8 @@ export const DataPanel = ({ data }: { data: LiteralData[] }) => (
         >
           <OpenablePath absolutePath={path} line={line} character={1} />
           <Typography variant="body2" color="textSecondary">
-            {lines.toLocaleString()} lines, {formatMicroseconds(ms * 1000)} (
-            {percent(share)})
+            {sizeOf(literal)}, {formatMicroseconds(ms * 1000)} ({percent(share)}
+            )
           </Typography>
         </Box>
       ))}
@@ -226,14 +313,26 @@ export const DataPanel = ({ data }: { data: LiteralData[] }) => (
     <Typography variant="h5" component="h3">
       what to do
     </Typography>
-    <Typography>
-      keep the data in a <InlineCode>.js</InlineCode> or{" "}
-      <InlineCode>.json</InlineCode> file, and put a declaration next to it that
-      only says what kind of data it is. for <InlineCode>users.js</InlineCode>{" "}
-      that's <InlineCode>users.d.ts</InlineCode>, and for{" "}
-      <InlineCode>users.json</InlineCode> it's{" "}
-      <InlineCode>users.d.json.ts</InlineCode> with the compiler option{" "}
-      <InlineCode>allowArbitraryExtensions</InlineCode>.
-    </Typography>
+    {!data.every(isByHand) && (
+      <Typography>
+        for what's generated: change what generates it, so that the file starts
+        with <InlineCode>{"// @ts-nocheck"}</InlineCode> <strong>and</strong>{" "}
+        what's exported has a small type, like{" "}
+        <InlineCode>{"Promise<Record<string, unknown>>"}</InlineCode>. one of
+        them alone doesn't help.
+      </Typography>
+    )}
+    {data.some(isByHand) && (
+      <Typography>
+        keep the data in a <InlineCode>.js</InlineCode> or{" "}
+        <InlineCode>.json</InlineCode> file, and put a declaration next to it
+        that only says what kind of data it is. for{" "}
+        <InlineCode>users.js</InlineCode> that's{" "}
+        <InlineCode>users.d.ts</InlineCode>, and for{" "}
+        <InlineCode>users.json</InlineCode> it's{" "}
+        <InlineCode>users.d.json.ts</InlineCode> with the compiler option{" "}
+        <InlineCode>allowArbitraryExtensions</InlineCode>.
+      </Typography>
+    )}
   </Panel>
 );

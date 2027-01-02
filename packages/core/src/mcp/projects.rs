@@ -244,6 +244,22 @@ pub async fn measure(
             count(metrics.files),
         );
     }
+    let mut notes: Vec<(&str, usize)> = Vec::new();
+    for note in measured.iter().filter_map(|(_, m)| m.note.as_deref()) {
+        match notes.iter_mut().find(|(other, _)| *other == note) {
+            Some((_, times)) => *times += 1,
+            None => notes.push((note, 1)),
+        }
+    }
+    for (note, times) in notes {
+        let _ = match times {
+            1 => writeln!(out, "\nNote: {note}"),
+            times => writeln!(
+                out,
+                "\nNote, and it's the same for {times} of these: {note}"
+            ),
+        };
+    }
     let not_in_use: Vec<String> = measured
         .iter()
         .filter(|(_, result)| !result.is_in_use())
@@ -363,7 +379,7 @@ async fn write_repeated_work(
     let sources: Vec<&HashSet<PathBuf>> = slow.iter().map(|(_, result)| &result.sources).collect();
     let repeated = repeated(&sources);
     if !repeated.is_empty() {
-        *out += "\n## Checked twice\n\nThese projects have most of their files in common with another one. If both run, for example in CI, then see if one of them is enough, or if the second one can do without those files. If `strict` is a difference, then try it for all of the files: often there are only a few errors, and then it's one check.\n";
+        *out += "\n## Checked twice\n\nThese projects have most of their files in common with another one. If both run, for example in CI, then see if one of them is enough, or if the second one can do without those files. If `strict` is a difference, then try it for all of the files: often there are only a few errors, and then it's one check. If it was split because one check needed too much memory, then measure that again: TypeScript 7 needs a lot less, and a few large parts are still faster than many small ones.\n";
     }
     for &(index, other, shared) in repeated.iter().take(MAX) {
         let ((project, result), (other, _)) = (slow[index], slow[other]);
@@ -403,6 +419,18 @@ async fn write_repeated_work(
         }
         *out += "\n";
     }
+    if repeated.len() > 1 {
+        let seconds = |projects: &mut dyn Iterator<Item = &(Project, Measured)>| -> f64 {
+            projects.map(|(_, result)| result.metrics.total).sum()
+        };
+        let twice = seconds(&mut repeated.iter().map(|(index, ..)| slow[*index]));
+        let all = seconds(&mut measured.iter());
+        let _ = writeln!(
+            out,
+            "\nTogether, these {} take {twice:.1}s of the {all:.1}s that all projects take one after the other.",
+            repeated.len()
+        );
+    }
 
     let roots: Vec<(&Path, &HashSet<PathBuf>)> = measured
         .iter()
@@ -414,7 +442,7 @@ async fn write_repeated_work(
     let is_much = |(_, files, projects): &&(PathBuf, usize, usize)| files * projects >= 200;
     let by_others: Vec<_> = by_others.iter().filter(is_much).take(MAX).collect();
     if !by_others.is_empty() {
-        *out += "\n## Checked again by the projects that use them\n\nThe source code of these is imported, and not declarations (`.d.ts`), so every project that uses it checks it again. With project references, or with `types` in the package.json that points to built declarations, it's only checked once.\n";
+        *out += "\n## Checked again by the projects that use them\n\nThe source code of these is imported, and not declarations (`.d.ts`), so every project that uses it checks it again. The quickest way out is one tsconfig that checks all of these packages together, if they can have the same compiler options. With project references, or with `types` in the package.json that points to built declarations, each of them is only checked once too, but those have to be built first.\n";
         for (directory, files, projects) in by_others {
             let _ = writeln!(
                 out,

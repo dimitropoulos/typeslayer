@@ -112,6 +112,7 @@ test("says when the types are fine, and what still costs the most", async () => 
       remade: [],
       slowCalls: [],
       data: [],
+      twice: [],
     }),
     get_analyze_trace: () => ({
       ...analyzeTrace,
@@ -126,4 +127,17 @@ test("says when the types are fine, and what still costs the most", async () => 
   });
   screen.getByText(/none of these takes 2% or more/);
   screen.getByText("one line of code");
+});
+
+test("type errors don't stop it, and they're shown", async () => {
+  const errors = Array.from(
+    { length: 7 },
+    (_, i) =>
+      `src/demons.ts(${i + 1},6): error TS2307: Cannot find module 'hell-${i}'.`,
+  );
+  await openApp("/start", { get_type_errors: () => errors });
+  await screen.findByRole("heading", { name: "7 type errors" });
+  screen.getByText("7 errors");
+  screen.getByText("Cannot find module 'hell-0'.");
+  screen.getByText(/and 2 more/);
 });

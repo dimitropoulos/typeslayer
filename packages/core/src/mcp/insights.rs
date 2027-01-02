@@ -5,8 +5,11 @@
 //! used. What makes it slow is how the type is written, and that shows in the number of types that a declaration made.
 
 use super::{
-    patterns::{Data, RemadeUnions, SlowCalls, find_data, find_remade_unions, find_slow_calls},
+    patterns::{
+        Data, Program, RemadeUnions, SlowCalls, find_data, find_remade_unions, find_slow_calls,
+    },
     report::{is_standard_library, package_of},
+    twice::{Twice, find_twice},
 };
 use crate::{
     analyze_trace::{
@@ -151,6 +154,7 @@ pub struct Insights {
     pub remade: Vec<RemadeUnions>,
     pub slow_calls: Vec<SlowCalls>,
     pub data: Vec<Data>,
+    pub twice: Vec<Twice>,
     pub names: Names,
 }
 
@@ -168,10 +172,19 @@ impl Insights {
         find_places(&mut unions, types, &files, &mut sources);
         find_costs(&mut intersections, &spans);
         let code = find_hot_code(trace, &mut sources);
+        let all_files: Vec<&str> = trace
+            .iter()
+            .filter_map(|event| match event {
+                TraceEvent::CreateSourceFile { args, .. } => Some(args.path.as_str()),
+                _ => None,
+            })
+            .collect();
+        let program = Program::new(all_files.iter().copied());
         Ok(Self {
             remade: find_remade_unions(types, &files, &mut sources),
-            slow_calls: find_slow_calls(&find_code(trace), &files, &mut sources),
+            slow_calls: find_slow_calls(&find_code(trace), &files, &program, &mut sources),
             data: find_data(&code, &files, &mut sources),
+            twice: find_twice(&all_files, &files, types, &mut sources),
             huge_literals: find_huge_literals(types, &files, &mut sources),
             magnets: find_magnets(&spans, types, &declarations, &files, &mut sources),
             origins: find_origins(types),

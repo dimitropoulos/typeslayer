@@ -3,6 +3,7 @@ use crate::{
     app_data::{AppData, old_config::TRANSLATED_TSCONFIG},
     checkers::CHECKERS_FILENAME,
     file_reasons::{EXPLAIN_FLAGS, FILE_REASONS_FILENAME, take_file_reasons},
+    mcp::bench::parse_errors,
     process_controller::{CommandOutput, ProcessController},
     utils::make_cli_arg,
     validate::{
@@ -16,6 +17,30 @@ use crate::{
 use std::{path::Path, time::Duration};
 use tokio::fs;
 use tracing::{debug, info};
+
+/// What the compiler reported in the run that the outputs are from
+pub const TYPE_ERRORS_FILENAME: &str = "type_errors.json";
+
+/// The type errors that it finished with, if that's all that's wrong. It checks everything anyway, so what it measured is as good
+/// as without them. With a mistake in the configuration or the syntax it doesn't get to that, and then the trace says so, see
+/// [`was_checked`].
+pub fn only_type_errors(output: &CommandOutput) -> Option<Vec<String>> {
+    // when it crashes, that's the same exit code
+    let is_crash = ["panic:", "fatal error:", "Error:"]
+        .iter()
+        .any(|sign| output.stderr.contains(sign));
+    if is_crash || !matches!(output.status.code(), Some(1 | 2)) {
+        return None;
+    }
+    Some(parse_errors(&output.stdout)).filter(|errors| !errors.is_empty())
+}
+
+/// If the compiler got as far as checking types
+pub fn was_checked(trace: &[TraceEvent]) -> bool {
+    trace
+        .iter()
+        .any(|event| matches!(event, TraceEvent::CheckSourceFile { .. }))
+}
 
 /// Where the compiler puts its profiles, until they're converted
 const PPROF_DIRECTORY: &str = "pprof";
@@ -158,13 +183,15 @@ pub async fn run_generate_cpu_profile(
         .map_err(|e| format!("Failed to create {pprof_dir:?}: {e}"))?;
     let flag = make_cli_arg("--pprofDir", &pprof_dir.to_string_lossy());
 
+    let output = app_data.call_typescript(process_controller, flag).await?;
+    let has_type_errors = only_type_errors(&output).is_some();
     let CommandOutput {
         status,
         stdout,
         stderr,
-    } = app_data.call_typescript(process_controller, flag).await?;
+    } = output;
 
-    if !status.success() {
+    if !status.success() && !has_type_errors {
         return Err(format!(
             "generate CPU profile failed:\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}"
         ));
@@ -200,6 +227,7 @@ pub mod tests {
             trace_json: vec![],
             analyze_trace: None,
             cpu_profile: None,
+            type_errors: vec![],
             tsconfig_paths: vec![],
             selected_tsconfig: Some(project_root.join("tsconfig.json")),
             package_manager: PackageManager::NPM,
@@ -373,6 +401,38 @@ pub mod tests {
             .unwrap();
         assert!(!output.status.success());
         assert!(output.stdout.contains("TS2322"), "{}", output.stdout);
+
+        // and everything else is there anyway
+        let errors = only_type_errors(&output).unwrap();
+        assert!(
+            errors[0].starts_with("wrong.ts(1,14): error TS2322"),
+            "{errors:?}"
+        );
+        let outputs_dir = app_data.outputs_dir().to_string_lossy().into_owned();
+        let ((types, _), (trace, _)) = validate_types_and_trace_async(&outputs_dir).await.unwrap();
+        assert!(was_checked(&trace) && types.len() > 1);
+        run_generate_cpu_profile(&app_data, &ProcessController::new())
+            .await
+            .unwrap();
+        assert!(app_data.outputs_dir().join(CPU_PROFILE_FILENAME).exists());
+    }
+
+    #[tokio::test]
+    async fn knows_when_nothing_was_checked() {
+        let Some(project) = project() else { return };
+        std::fs::write(project.path().join("wrong.ts"), "export const n = ;").unwrap();
+        let data_dir = TempDir::new();
+        let app_data = app_data(project.path(), data_dir.path());
+
+        let (output, normalized) = run_generate_trace(&app_data, &ProcessController::new())
+            .await
+            .unwrap();
+        assert!(!output.status.success());
+        if normalized.is_ok() {
+            let outputs_dir = app_data.outputs_dir().to_string_lossy().into_owned();
+            let (_, (trace, _)) = validate_types_and_trace_async(&outputs_dir).await.unwrap();
+            assert!(!was_checked(&trace));
+        }
     }
 
     #[tokio::test]

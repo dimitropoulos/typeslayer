@@ -272,7 +272,7 @@ impl AppData {
         };
         if self.is_in_go() {
             return Some(format!(
-                "This project has TypeScript {version}, and the trace of that doesn't say enough. So this uses the {own} that comes with TypeSlayer, and nothing in the project changes."
+                "This project has TypeScript {version}, and the trace of that doesn't say enough. So this uses the {own} that comes with TypeSlayer, and nothing in the project changes. The project's own version is slower than what you see here: in two large repositories, updating from 7.0 to 7.1 took 24% and 40% off the time. Both have `declaration` on, and that's where most of it was. So update first."
             ));
         }
         Some(format!(
