@@ -177,6 +177,22 @@ pub fn share_of(
     matters.then_some(share)
 }
 
+/// If something is looked for by comparing everything
+pub fn about_each_with_each(magnet: &Magnet) -> Option<String> {
+    magnet.is_each_with_each.then(|| format!(
+        "The same types are compared with one `{0}` after the other. So most likely a type goes through a whole list for every member of a list, to find the one that fits, and twice as many of them take four times as long. To fix it: look for a mapped type or a condition over `keyof` of everything that has a type parameter for what it looks for, like `{{ [K in keyof All as All[K] extends {0}<Name> ? K : never]: … }}`. Make one type without that parameter, with everything by its name: `type ByName<All> = {{ [K in keyof All as All[K] extends {0}<infer Name> ? Name : never]: All[K] }}`. Then use `ByName<All>[Name]`. That's only worked out once.",
+        magnet.name
+    ))
+}
+
+/// If the work may only move
+pub fn about_first_use(magnet: &Magnet) -> Option<String> {
+    magnet.has_own_target.then(|| format!(
+        "Each of them is compared with its own version of `{0}`, and only once. So this can also be just the first place that needs all of their properties, and then the work only moves. To find out, put something small in place of `{0}` there for one benchmark, and don't change anything if the total stays the same.",
+        magnet.name
+    ))
+}
+
 /// If the same type is asked for in more than one way
 pub fn about_versions(magnet: &Magnet) -> Option<String> {
     let (last, others) = magnet.versions.split_last()?;
@@ -288,7 +304,14 @@ pub fn find_causes<'a>(
         if let Some(advice) = lighter_version(magnet) {
             let _ = write!(text, " {advice}");
         }
-        if let Some(advice) = about_versions(magnet) {
+        for advice in [
+            about_each_with_each(magnet),
+            about_versions(magnet),
+            about_first_use(magnet),
+        ]
+        .into_iter()
+        .flatten()
+        {
             let _ = write!(text, "\n   - {advice}");
         }
         if magnet.mentions.is_empty() {
@@ -342,6 +365,10 @@ pub fn find_causes<'a>(
             what: match package {
                 Some(package) if is_first => format!(
                     "from `{package}`. A lot of different types are compared with its `{}`",
+                    magnet.name
+                ),
+                _ if magnet.is_each_with_each => format!(
+                    "comparing everything with every `{}`, so it grows with the square",
                     magnet.name
                 ),
                 _ => format!("comparing a lot of different types with `{}`", magnet.name),
@@ -1239,6 +1266,8 @@ pub(super) mod tests {
             ms: 600.0,
             mentions,
             versions: Vec::new(),
+            is_each_with_each: false,
+            has_own_target: false,
         };
         let kinds = |mentions: Vec<Place>| -> Vec<CauseKind> {
             let insights = Insights {

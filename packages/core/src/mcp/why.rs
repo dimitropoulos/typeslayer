@@ -1,7 +1,10 @@
 //! Why a project is slow, for the app. It's the same as what the report for agents starts with.
 
 use super::{
-    causes::{Cause, about_versions, find_causes, is_cheap, largest, lighter_version, share_of},
+    causes::{
+        Cause, about_each_with_each, about_first_use, about_versions, find_causes, is_cheap,
+        largest, lighter_version, share_of,
+    },
     insights::{Insights, Origin},
     mapped::MappedType,
     patterns::{Data, RemadeUnions, SlowCalls},
@@ -86,7 +89,9 @@ pub fn why(trace: &[TraceEvent], types: &TypesJsonSchema, slower_by: f64) -> Res
                 package: package_of(&magnet.place.path).map(str::to_string),
                 advice: lighter_version(&magnet)
                     .map(str::to_string)
-                    .or_else(|| about_versions(&magnet)),
+                    .or_else(|| about_each_with_each(&magnet))
+                    .or_else(|| about_versions(&magnet))
+                    .or_else(|| about_first_use(&magnet)),
                 mentions: magnet
                     .mentions
                     .into_iter()

@@ -220,6 +220,27 @@ type InferSchema<T> =
 
 Compare the results afterwards, also for unusual types: two shapes of the same library can give different ones, for example with and without a brand. A library won't see the difference in its own type check, because it has few calls. Measure it in an app, or generate one with a few thousand calls.
 
+## Look it up by name instead of searching for it
+
+```ts
+// for every table, this goes through everything in the schema
+type RelationsOf<Schema, Name extends string> = {
+  [
+    K in keyof Schema as Schema[K] extends Relations<Name> ? K : never
+  ]: Schema[K];
+};
+// this is worked out once, and then it's only a lookup
+type ByName<Schema> = {
+  [
+    K in keyof Schema as Schema[K] extends Relations<infer Name> ? Name : never
+  ]: Schema[K];
+};
+type RelationsOf<Schema, Name extends string> = ByName<Schema>[Name &
+  keyof ByName<Schema>];
+```
+
+With a parameter for what it looks for, the compiler does the whole search again for each name, so it grows with the square. It's hard to see in a small test: with 25 tables there was no difference, with 200 tables the second one took 17% off the time of an app. So measure it with as many as a large app has. If generic code needs to know what comes out of it, then add `extends infer Found extends Something ? Found : never`.
+
 ## Ask for "any of these" in the same way everywhere
 
 ```ts

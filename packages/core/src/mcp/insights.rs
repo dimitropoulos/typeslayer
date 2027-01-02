@@ -104,6 +104,10 @@ pub struct Magnet {
     /// The same type with `any` for (almost) everything, but not for the same type parameters. If there's more than one,
     /// then a type that's compared with all of them is compared that many times.
     pub versions: Vec<String>,
+    /// Each of many is compared with each of many others, so twice as many take four times as long
+    pub is_each_with_each: bool,
+    /// Each of them is compared with another version of it. Then it can be only the first place that needs its properties.
+    pub has_own_target: bool,
 }
 
 /// A string literal type with a very long text
@@ -695,7 +699,8 @@ pub fn find_magnets(
                     .is_some_and(|types| *types >= MANY_SOURCES)
         })
     };
-    let mut magnets: HashMap<(&str, usize), (Magnet, HashSet<usize>)> = HashMap::new();
+    // with what each of them was compared
+    let mut magnets: HashMap<(&str, usize), (Magnet, HashMap<usize, Vec<usize>>)> = HashMap::new();
     // the types of the project that it's a part of, like `type Input = Schema | string`
     let mut asking: HashMap<(&str, usize), HashMap<(&str, usize), usize>> = HashMap::new();
     let mut outer: Option<&Span> = None;
@@ -741,11 +746,13 @@ pub fn find_magnets(
                 ms: 0.0,
                 mentions: Vec::new(),
                 versions: Vec::new(),
+                is_each_with_each: false,
+                has_own_target: false,
             };
-            (magnet, HashSet::new())
+            (magnet, HashMap::new())
         });
         magnet.ms += span.ms().max(SAMPLED_EVERY_MS);
-        compared.insert(source);
+        compared.entry(source).or_default().push(target.id);
         if let Some(alias) = target.first_declaration.as_ref()
             && target.union_types.is_some()
             && target.id != t.id
@@ -759,6 +766,8 @@ pub fn find_magnets(
         .into_values()
         .map(|(magnet, compared)| Magnet {
             sources: compared.len(),
+            is_each_with_each: is_each_with_each(&compared),
+            has_own_target: has_own_target(&compared),
             ..magnet
         })
         .filter(|magnet| magnet.sources >= MANY_SOURCES)
@@ -773,6 +782,27 @@ pub fn find_magnets(
         magnet.versions = find_versions(magnet, types);
     }
     magnets
+}
+
+fn has_own_target(compared: &HashMap<usize, Vec<usize>>) -> bool {
+    let targets: HashSet<usize> = compared.values().flatten().copied().collect();
+    targets.len() * 10 >= compared.len() * 9 && !is_each_with_each(compared)
+}
+
+/// The trace has only a few of the comparisons. If each type has its own partner, then one that's in there again is there
+/// with the same one. If everything is compared with everything, then it's almost always another one.
+fn is_each_with_each(compared: &HashMap<usize, Vec<usize>>) -> bool {
+    /// less can be a coincidence
+    const SEEN_AGAIN: usize = 4;
+
+    let targets: HashSet<usize> = compared.values().flatten().copied().collect();
+    let again = compared.values().filter(|targets| targets.len() > 1);
+    let (mut seen_again, mut with_others) = (0, 0);
+    for targets in again {
+        seen_again += 1;
+        with_others += usize::from(targets.iter().any(|target| *target != targets[0]));
+    }
+    targets.len() >= MANY_SOURCES && seen_again >= SEEN_AGAIN && with_others * 5 >= seen_again * 4
 }
 
 /// More than this, and it's not about `any`
@@ -1482,6 +1512,31 @@ mod tests {
         // the condition is first, because it's worked out for everything that goes in
         let lines: Vec<usize> = magnet.mentions.iter().map(|place| place.line).collect();
         assert_eq!(lines, [4, 3, 2]);
+    }
+
+    #[test]
+    fn tells_a_search_from_pairs() {
+        // what each type was compared with
+        let compared = |pairs: &dyn Fn(usize) -> (usize, usize)| {
+            let mut compared: HashMap<usize, Vec<usize>> = HashMap::new();
+            for (source, target) in (0..40).map(pairs) {
+                compared.entry(source).or_default().push(target);
+            }
+            is_each_with_each(&compared)
+        };
+        assert!(compared(&|i| (i % 25, 100 + i * 7 % 30)));
+        // each of them has its own
+        assert!(!compared(&|i| (i % 25, 100 + i % 25)));
+        // a few that everything is compared with
+        assert!(!compared(&|i| (i % 25, 100 + i % 3)));
+        // none of them was seen again, so nobody knows
+        assert!(!compared(&|i| (i, 100 + i)));
+
+        let pairs = |targets: usize| -> HashMap<usize, Vec<usize>> {
+            (0..40).map(|i| (i, vec![100 + i % targets])).collect()
+        };
+        assert!(has_own_target(&pairs(40)));
+        assert!(!has_own_target(&pairs(3)));
     }
 
     #[test]
