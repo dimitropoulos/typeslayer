@@ -22,7 +22,7 @@ import {
   useWhy,
 } from "../../hooks/tauri-hooks";
 import { CategoryHeader } from "./category-header";
-import { RemadePanel } from "./patterns";
+import { MappedPanel, RemadePanel } from "./patterns";
 
 const percent = (share: number) =>
   `${(share * 100).toFixed(share < 0.01 ? 1 : 0)}%`;
@@ -141,6 +141,9 @@ export const Origins = () => {
       </CategoryHeader>
       {why.magnets.map(magnet => (
         <MagnetPanel key={magnet.id} magnet={magnet} />
+      ))}
+      {why.mapped.map(mapped => (
+        <MappedPanel key={`${mapped.path}:${mapped.line}`} mapped={mapped} />
       ))}
       {why.remade.map(remade => (
         <RemadePanel key={remade.path} remade={remade} />

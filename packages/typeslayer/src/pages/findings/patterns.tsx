@@ -13,6 +13,7 @@ import { tableStyles } from "../../components/table-styles";
 import { fileName, formatMicroseconds } from "../../components/utils";
 import type {
   LiteralData,
+  MappedType,
   RemadeUnions,
   SlowCalls,
   TwicePackage,
@@ -42,6 +43,51 @@ const Panel = ({
     <Stack sx={{ gap: 1.5, maxWidth: 1000 }}>{children}</Stack>
   </Box>
 );
+
+/** A mapped type that makes the same properties for every type argument */
+export const MappedPanel = ({
+  mapped: { name, path, line, package: from, times, properties, share, over },
+}: {
+  mapped: MappedType;
+}) => {
+  const what = over ?? "a large type";
+  return (
+    <Panel
+      title={`${name} is made ${times.toLocaleString()} times, each time with all of its properties`}
+      prompt={`TypeScript makes the mapped type \`${name}\` (${path}:${line}${from ? `, from the package ${from}` : ""}) ${times.toLocaleString()} times. It goes over everything in ${what}, and that's done again for every different type argument, also for properties that are always the same. That's about ${properties.toLocaleString()} properties, around ${percent(share)} of everything that the compiler keeps.\n\nMake the part that doesn't depend on the type argument only once: put it in an interface without type parameters, and only map over the few properties that are really different. ${from ? `See first if a newer version of ${from} is better. If not, then try the change on its declarations in node_modules to see what it saves, and write down what to tell its maintainers. ` : ""}Use the \`benchmark\` tool of TypeSlayer before and after, to see that there are no new errors, and how much time it saves.`}
+    >
+      <Typography>
+        it's a mapped type that goes over everything in{" "}
+        {over ? <InlineCode>{over}</InlineCode> : what}, and the compiler does
+        that again for every different type argument, also for properties that
+        are always the same. that's about{" "}
+        <strong>{properties.toLocaleString()} properties</strong>, around{" "}
+        {percent(share)} of all. they aren't in the number of types, so that
+        looks fine.
+      </Typography>
+      <OpenablePath absolutePath={path} line={line} character={1} />
+      <Typography variant="h5" component="h3">
+        what to do
+      </Typography>
+      <Typography>
+        {from ? (
+          <>
+            nothing in your project is wrong. everyone who uses{" "}
+            <InlineCode>{from}</InlineCode> pays for it. see if a newer version
+            is better, and if not, then it's worth telling its maintainers, with
+            these numbers.
+          </>
+        ) : (
+          <>
+            put what doesn't depend on the type argument in an interface without
+            type parameters, so that it's made once, and only map over the few
+            properties that are really different.
+          </>
+        )}
+      </Typography>
+    </Panel>
+  );
+};
 
 /** Where the cost comes from when objects with a large type are spread */
 export const RemadePanel = ({ remade }: { remade: RemadeUnions }) => {

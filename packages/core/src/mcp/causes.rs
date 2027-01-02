@@ -59,6 +59,11 @@ pub enum Cost {
         share: f64,
         types: usize,
     },
+    /// Nothing counts these by type, so it's an estimate. Most often that's less of the time than their share.
+    Properties {
+        share: f64,
+        properties: usize,
+    },
     /// how often the compiler gave up
     Unknown {
         times: usize,
@@ -80,6 +85,7 @@ pub enum CauseKind {
     Dependencies,
     Duplicates,
     Twice,
+    Mapped,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -169,6 +175,9 @@ fn last_parts(path: &str, count: usize) -> &str {
         .nth(count - 1)
         .map_or(path, |(at, _)| &path[at + 1..])
 }
+
+/// The check of a validation library was 13% faster without 24% of its properties
+const TIME_OF_PROPERTIES: f64 = 0.5;
 
 /// If a type is compared with a part of itself that isn't the first one
 fn is_late_member(types: &TypesJsonSchema, source: usize, target: usize) -> bool {
@@ -352,6 +361,46 @@ pub fn find_causes<'a>(
                 }
             ),
             place: remade.spreads.first().map(|spread| spread.place.clone()),
+            text: cause,
+        });
+    }
+
+    for mapped in &insights.mapped {
+        let name = &mapped.name;
+        let over = match &mapped.over {
+            Some(over) => format!("everything in `{over}`"),
+            None => "everything in a large type".to_string(),
+        };
+        let mut cause = format!(
+            "**`{name}` is made {} times, each time with all of its properties.** It's a mapped type ({}{}) that goes over {over}, and the compiler does that again for every different type argument, also if most of the properties are the same every time. That's about {} properties, around {} of everything that it keeps. They aren't in the number of types, so that looks fine. To fix it: make the part that doesn't depend on the type argument once. Put it in an interface without type parameters (`interface Methods extends {name}<Api, any> {{}}`) and use that in the generic type, and only map over the few properties that are really different. With `Omit`, `Pick` and the like: give the result a name as an interface, instead of writing it down everywhere.",
+            count(mapped.times as u64),
+            paths.place(&mapped.place),
+            source_line(sources, &mapped.place),
+            count(mapped.properties as u64),
+            percent(mapped.share, 1.0),
+        );
+        if let Some(package) = &mapped.package {
+            let _ = write!(
+                cause,
+                " It's declared in `{package}`, so nothing in this project is wrong, but everyone who uses that package pays for it. See if a newer version is better. If not, then it's worth telling its maintainers, with these numbers."
+            );
+        }
+        causes.push(Cause {
+            kind: CauseKind::Mapped,
+            weight: mapped.share * TIME_OF_PROPERTIES,
+            cost: Cost::Properties {
+                share: mapped.share,
+                properties: mapped.properties,
+            },
+            what: format!(
+                "`{name}`{} goes over {over} again for every different type, {} times",
+                match &mapped.package {
+                    Some(package) => format!(" of `{package}`"),
+                    None => String::new(),
+                },
+                count(mapped.times as u64)
+            ),
+            place: Some(mapped.place.clone()),
             text: cause,
         });
     }

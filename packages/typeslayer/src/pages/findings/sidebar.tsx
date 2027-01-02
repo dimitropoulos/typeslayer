@@ -120,7 +120,9 @@ const useValue = () => {
     }
     switch (categoryId) {
       case "types_origins":
-        return why && why.magnets.length + why.remade.length;
+        return (
+          why && why.magnets.length + why.remade.length + why.mapped.length
+        );
       case "perf_hotSpots": {
         const { data, slowCalls } = addsUp(why);
         return (

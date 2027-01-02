@@ -1122,6 +1122,19 @@ export interface TwicePackage {
   imports: CodePlace[];
 }
 
+/** A mapped type over something large that's made again for every type argument */
+export interface MappedType extends CodePlace {
+  name: string;
+  package: string | null;
+  times: number;
+  /** about how many properties that makes. they aren't in the number of types */
+  properties: number;
+  /** of all properties and other symbols, estimated. From 0 to 1 */
+  share: number;
+  /** what it goes over, if that's always the same */
+  over: string | null;
+}
+
 export type CauseKind =
   | "magnet"
   | "remade"
@@ -1134,7 +1147,8 @@ export type CauseKind =
   | "intersection"
   | "dependencies"
   | "duplicates"
-  | "twice";
+  | "twice"
+  | "mapped";
 
 /** Something that makes checking slower */
 export interface Cause {
@@ -1143,6 +1157,7 @@ export interface Cause {
   cost:
     | { of: "time"; share: number; ms: number }
     | { of: "types"; share: number; types: number }
+    | { of: "properties"; share: number; properties: number }
     | { of: "unknown"; times: number };
   /** in a few words, with code in backticks */
   what: string;
@@ -1163,6 +1178,7 @@ export interface Why {
   slowCalls: SlowCalls[];
   data: LiteralData[];
   twice: TwicePackage[];
+  mapped: MappedType[];
 }
 
 /** What the compiler reported in the last run. It measures everything anyway. */

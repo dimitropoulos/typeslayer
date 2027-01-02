@@ -23,6 +23,7 @@ const pages: Partial<Record<CauseKind, { to: string; link: string }>> = {
     link: "look at the intersections",
   },
   dependencies: { to: "/treemap", link: "open the treemap" },
+  mapped: { to: "/findings/type-origins", link: "see what to do" },
   twice: {
     to: "/findings/duplicate-packages",
     link: "see what imports it",
@@ -40,6 +41,11 @@ const describeCost = (cost: Cause["cost"]) => {
       return {
         value: `${(cost.share * 100).toFixed(0)}%`,
         meaning: `of all types, ${cost.types.toLocaleString()}`,
+      };
+    case "properties":
+      return {
+        value: `${(cost.share * 100).toFixed(0)}%`,
+        meaning: `of all properties, about ${cost.properties.toLocaleString()}`,
       };
     case "unknown":
       return {

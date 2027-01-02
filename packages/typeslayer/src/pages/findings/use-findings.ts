@@ -111,7 +111,17 @@ export const useFindings = (): Finding[] => {
     const share = (types: number) =>
       `${((types / appStats.typesCount) * 100).toFixed(0)}%`;
     const [remade] = why.remade;
-    if (!magnet && remade) {
+    const [mapped] = why.mapped;
+    if (mapped) {
+      findings.push({
+        title: "type origins",
+        value: `${(mapped.share * 100).toFixed(0)}%`,
+        meaning: `of all properties are from ${mapped.name}, a mapped type that's made ${mapped.times.toLocaleString()} times`,
+        isProblem: true,
+        to: "/findings/type-origins",
+        link: "see what to do",
+      });
+    } else if (!magnet && remade) {
       findings.push({
         title: "type origins",
         value: `${(remade.share * 100).toFixed(0)}%`,

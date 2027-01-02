@@ -154,3 +154,11 @@ test("says why the checkers couldn't be measured", async () => {
   await user.click(await screen.findByRole("button", { name: "measure it" }));
   await screen.findByText("There's no compiler here");
 });
+
+test("shows a mapped type that's made again for every type", async () => {
+  await openApp("/findings/type-origins");
+  await screen.findByText(
+    "Possessed is made 2,414 times, each time with all of its properties",
+  );
+  screen.getByText("224,502 properties");
+});

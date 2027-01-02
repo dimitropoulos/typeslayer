@@ -5,6 +5,7 @@
 //! used. What makes it slow is how the type is written, and that shows in the number of types that a declaration made.
 
 use super::{
+    mapped::{MappedType, find_mapped_types},
     patterns::{
         Data, Program, RemadeUnions, SlowCalls, find_data, find_remade_unions, find_slow_calls,
     },
@@ -155,6 +156,7 @@ pub struct Insights {
     pub slow_calls: Vec<SlowCalls>,
     pub data: Vec<Data>,
     pub twice: Vec<Twice>,
+    pub mapped: Vec<MappedType>,
     pub names: Names,
 }
 
@@ -185,6 +187,7 @@ impl Insights {
             slow_calls: find_slow_calls(&find_code(trace), &files, &program, &mut sources),
             data: find_data(&code, &files, &mut sources),
             twice: find_twice(&all_files, &files, types, &mut sources),
+            mapped: find_mapped_types(types, &mut sources),
             huge_literals: find_huge_literals(types, &files, &mut sources),
             magnets: find_magnets(&spans, types, &declarations, &files, &mut sources),
             origins: find_origins(types),

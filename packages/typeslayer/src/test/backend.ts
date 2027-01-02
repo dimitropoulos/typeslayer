@@ -418,6 +418,18 @@ const answers = {
         share: 0.12,
       },
     ],
+    mapped: [
+      {
+        name: "Possessed",
+        path: demons,
+        line: 66,
+        package: "hell",
+        times: 2414,
+        properties: 224502,
+        share: 0.24,
+        over: "Imp.Attacks",
+      },
+    ],
     twice: [
       {
         path: "/doom/libs/armory/src",

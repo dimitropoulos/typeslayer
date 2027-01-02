@@ -742,6 +742,11 @@ fn show_cost(cost: &Cost, check: f64) -> String {
             percent(*share, 1.0),
             count(*types as u64)
         ),
+        Cost::Properties { share, properties } => format!(
+            "**Around {} of all properties**, {}",
+            percent(*share, 1.0),
+            count(*properties as u64)
+        ),
         Cost::Unknown { times } => format!(
             "**The compiler gave up on a type {}**",
             match times {
@@ -812,7 +817,9 @@ fn write_conclusion(out: &mut String, metrics: &Metrics, causes: &[Cause], paths
         return;
     }
     let is_below_a_tenth = |cause: &&Cause| match cause.cost {
-        Cost::Time { share, .. } | Cost::Types { share, .. } => share < 0.1,
+        Cost::Time { share, .. } | Cost::Types { share, .. } | Cost::Properties { share, .. } => {
+            share < 0.1
+        }
         Cost::Unknown { .. } => false,
     };
     // for a project that's quick already, a few percent are nothing

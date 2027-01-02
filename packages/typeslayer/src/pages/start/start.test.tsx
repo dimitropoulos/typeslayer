@@ -113,6 +113,7 @@ test("says when the types are fine, and what still costs the most", async () => 
       slowCalls: [],
       data: [],
       twice: [],
+      mapped: [],
     }),
     get_analyze_trace: () => ({
       ...analyzeTrace,

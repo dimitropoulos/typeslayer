@@ -3,6 +3,7 @@
 use super::{
     causes::{Cause, find_causes, is_cheap, largest, lighter_version, share_of},
     insights::{Insights, Origin},
+    mapped::MappedType,
     patterns::{Data, RemadeUnions, SlowCalls},
     report::{Paths, package_of},
     twice::Twice,
@@ -29,6 +30,7 @@ pub struct Why {
     pub slow_calls: Vec<SlowCalls>,
     pub data: Vec<Data>,
     pub twice: Vec<Twice>,
+    pub mapped: Vec<MappedType>,
 }
 
 #[derive(Serialize)]
@@ -111,6 +113,7 @@ pub fn why(trace: &[TraceEvent], types: &TypesJsonSchema) -> Result<Why, String>
         slow_calls: insights.slow_calls,
         data: insights.data,
         twice: insights.twice,
+        mapped: insights.mapped,
         origins: insights
             .origins
             .into_iter()
