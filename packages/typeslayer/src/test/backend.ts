@@ -232,7 +232,7 @@ type Answer = (args: never) => unknown;
 export type Answers = Record<string, Answer>;
 
 /** After a run */
-const answers = {
+export const answers = {
   get_version: (): string => "6.6.6",
   get_project_root: (): string => projectRoot,
   get_data_dir: (): string => "/data",
@@ -342,6 +342,7 @@ const answers = {
   get_type_errors: (): string[] => [],
   get_why: () => ({
     isWorthALook: true,
+    isQuick: false,
     largest: [
       {
         kind: "data",

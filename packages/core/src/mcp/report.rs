@@ -29,7 +29,7 @@ use std::{
 /// Differences in time that are smaller than this could be anything
 const NOISE: f64 = 0.1;
 /// In seconds. Below this, nobody has to wait for it.
-const QUICK: f64 = 2.0;
+pub const QUICK: f64 = 2.0;
 const MAX_FILES: usize = 8;
 /// per file
 const MAX_CODE: usize = 3;
@@ -779,6 +779,14 @@ fn write_conclusion(out: &mut String, metrics: &Metrics, causes: &[Cause], paths
             }
         );
     }
+    let is_quick = metrics.total < QUICK && !are_small;
+    if is_quick {
+        let _ = writeln!(
+            out,
+            "**There isn't much to gain here**: the whole check takes {:.1}s, so a large share is still a short time. Only change something if it's easy. If this is a library, then that doesn't say how quick it is for those who use it. Its own tests rarely do what an app does, so measure it in a real app too.\n",
+            metrics.total
+        );
+    }
     let intro = match (largest.len(), are_small) {
         (0, _) => None,
         (1, true) => Some("\nThis costs the most:\n"),
@@ -1479,7 +1487,9 @@ mod tests {
         assert!(text.contains("2. **3% of the time**"), "{text}");
         assert!(text.contains("They're still worth it"), "{text}");
         // a few percent of nothing are nothing
-        assert!(!conclusion(1.0, &causes).contains("still worth it"));
+        let text = conclusion(1.0, &causes);
+        assert!(!text.contains("still worth it"), "{text}");
+        assert!(text.contains("There isn't much to gain here"), "{text}");
 
         let text = conclusion(20.0, &causes::tests::project(&[1.0], vec![]));
         assert!(text.contains("most likely in good shape"), "{text}");

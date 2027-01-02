@@ -420,6 +420,8 @@ async fn write_repeated_work(
     const MAX: usize = 8;
     /// Nobody waits for the others
     const SLOW: f64 = 1.0;
+    /// Seconds. With less than that, nobody notices
+    const MIN_SAVED: f64 = 3.0;
     let show = |path: &Path| paths.show(&path.to_string_lossy()).to_string();
     let slow: Vec<&(Project, Measured)> = measured
         .iter()
@@ -513,8 +515,19 @@ async fn write_repeated_work(
     }
 
     // in a small one it doesn't matter
-    let is_much = |(again, referring): &&(CheckedAgain, usize)| {
-        again.files * again.by.len() >= if *referring > 0 { 10 } else { 200 }
+    let is_much = |(again, referring): &&(CheckedAgain, usize)| match referring {
+        0 => again.files * again.by.len() >= 200,
+        // The fix is easy, so the time decides. Checking the package itself takes about as long as checking it again.
+        _ => {
+            let of = |root: &Path| {
+                let of_root = measured.iter().filter(|(project, _)| project.root == *root);
+                of_root
+                    .map(|(_, result)| result.metrics.total)
+                    .fold(0.0, f64::max)
+            };
+            let slow_ones = again.by.iter().filter(|root| of(root) >= SLOW).count();
+            of(&again.directory) * slow_ones as f64 >= MIN_SAVED
+        }
     };
     let by_others: Vec<_> = by_others.iter().filter(is_much).take(MAX).collect();
     if by_others.is_empty() {

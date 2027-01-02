@@ -119,9 +119,11 @@ const isHard = ({ kind, place }: Cause) => kind === "calls" && !place;
 export const Largest = ({
   causes,
   areSmall,
+  isQuick,
 }: {
   causes: Cause[];
   areSmall: boolean;
+  isQuick: boolean;
 }) => (
   <Box component="section" aria-labelledby="largest">
     <Typography id="largest" variant="h4" component="h2">
@@ -134,7 +136,9 @@ export const Largest = ({
               ? ", apart from calls that are rarely easy to change"
               : ""
           }, so the types are most likely in good shape. that's no proof, because a type that's used everywhere costs a little in a lot of places.`
-        : "they can overlap, so don't add them up."}
+        : isQuick
+          ? "the whole check takes less than two seconds, so there isn't much to gain, also if something has a large share. if this is a library, then that doesn't say how quick it is for those who use it. its own tests rarely do what an app does, so measure it in a real app too."
+          : "they can overlap, so don't add them up."}
       {causes.some(({ cost }) => cost.of === "types") &&
         " the compiler doesn't say how long it takes to make types. most often that's less of the time than their share of all types."}
     </Typography>

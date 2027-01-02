@@ -1176,6 +1176,8 @@ export interface Why {
   largest: Cause[];
   /** whether one of them is large enough. If not, then the types are most likely in good shape. */
   isWorthALook: boolean;
+  /** checked in less than 2 seconds. then a large share is still a short time */
+  isQuick: boolean;
   origins: OriginOfTypes[];
   magnets: Magnet[];
   /** the large unions and intersections that take a noticeable part of the time */

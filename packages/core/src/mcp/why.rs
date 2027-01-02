@@ -5,7 +5,7 @@ use super::{
     insights::{Insights, Origin},
     mapped::MappedType,
     patterns::{Data, RemadeUnions, SlowCalls},
-    report::{Paths, package_of},
+    report::{Paths, QUICK, package_of},
     twice::Twice,
 };
 use crate::{
@@ -22,6 +22,8 @@ pub struct Why {
     pub largest: Vec<Cause>,
     /// whether one of them is large, and not only hard to change. If not, then the types are most likely in good shape.
     pub is_worth_a_look: bool,
+    /// Then there isn't much to gain, also if something has a large share
+    pub is_quick: bool,
     pub origins: Vec<OriginOfTypes>,
     pub magnets: Vec<MagnetOfTypes>,
     /// The large unions and intersections that take a noticeable part of the time, by id. Most of them don't.
@@ -99,6 +101,7 @@ pub fn why(trace: &[TraceEvent], types: &TypesJsonSchema) -> Result<Why, String>
         })
         .collect();
     Ok(Why {
+        is_quick: total_ms < QUICK * 1_000.0,
         is_worth_a_look: causes.iter().any(Cause::is_worth_a_look),
         largest: largest(&causes).into_iter().cloned().collect(),
         magnets,

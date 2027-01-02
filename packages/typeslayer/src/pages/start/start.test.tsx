@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { analyzeTrace, withoutOutputs } from "../../test/backend";
+import { analyzeTrace, answers, withoutOutputs } from "../../test/backend";
 import { openApp } from "../../test/app";
 
 test("asks for a project at the first start", async () => {
@@ -98,6 +98,7 @@ test("says when the types are fine, and what still costs the most", async () => 
     get_treemap_data: () => [],
     get_why: () => ({
       isWorthALook: false,
+      isQuick: false,
       largest: [
         {
           kind: "code",
@@ -128,6 +129,15 @@ test("says when the types are fine, and what still costs the most", async () => 
   });
   screen.getByText(/none of these takes 2% or more/);
   screen.getByText("one line of code");
+});
+
+test("says that there isn't much to gain in a quick project", async () => {
+  await openApp("/start", {
+    get_why: () => ({ ...answers.get_why(), isQuick: true }),
+  });
+  await screen.findByRole("heading", { name: "done. it's quick already" });
+  screen.getByText(/there isn't much to gain/);
+  screen.getByText(/calls of/);
 });
 
 test("type errors don't stop it, and they're shown", async () => {

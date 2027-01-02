@@ -119,7 +119,9 @@ export const DonePage = () => {
       >
         <Box sx={{ flex: "1 1 420px" }}>
           <Headline>
-            {why?.isWorthALook ? (
+            {why?.isWorthALook && why.isQuick ? (
+              "done. it's quick already"
+            ) : why?.isWorthALook ? (
               <>
                 done. start with{" "}
                 <Molten>
@@ -204,7 +206,11 @@ export const DonePage = () => {
       )}
 
       {causes.length > 0 && (
-        <Largest causes={causes} areSmall={!why?.isWorthALook} />
+        <Largest
+          causes={causes}
+          areSmall={!why?.isWorthALook}
+          isQuick={why?.isQuick ?? false}
+        />
       )}
 
       <Box>
