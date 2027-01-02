@@ -747,12 +747,16 @@ fn show_cost(cost: &Cost, check: f64) -> String {
             percent(*share, 1.0),
             count(*properties as u64)
         ),
-        Cost::Unknown { times } => format!(
-            "**The compiler gave up on a type {}**",
+        Cost::Unknown { times, at_most } => format!(
+            "**The compiler gave up on a type {}**{}",
             match times {
                 1 => "once".to_string(),
                 times => format!("{} times", count(*times as u64)),
-            }
+            },
+            at_most.map_or(String::new(), |share| format!(
+                ", at most {} of the time",
+                percent(share, 1.0)
+            ))
         ),
     }
 }

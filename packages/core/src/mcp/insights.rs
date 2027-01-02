@@ -120,6 +120,8 @@ pub struct DepthLimit {
     pub kind: DepthLimitKind,
     pub count: usize,
     pub type_ids: Vec<usize>,
+    /// What was checked when it happened, and how often. It can't have cost more than these files. Most hits first
+    pub files: Vec<(String, usize)>,
 }
 
 /// What the types without a name of their own are a part of, by where they're declared
@@ -981,7 +983,19 @@ fn length_of_literal(text: &str, quote: &str) -> usize {
 
 fn find_depth_limits(trace: &[TraceEvent]) -> Vec<DepthLimit> {
     let mut limits: Vec<DepthLimit> = Vec::new();
+    // every checker has its own thread
+    let mut checking: HashMap<u64, &str> = HashMap::new();
     for event in trace {
+        if let TraceEvent::CheckSourceFile {
+            common, ph, args, ..
+        } = event
+        {
+            match ph {
+                EventPhase::Begin => checking.insert(common.tid, &args.path),
+                _ => checking.remove(&common.tid),
+            };
+            continue;
+        }
         let (kind, ids) = match event {
             TraceEvent::CheckCrossProductUnionDepthLimit { .. } => {
                 (DepthLimitKind::CheckCrossProductUnion, vec![])
@@ -1018,11 +1032,18 @@ fn find_depth_limits(trace: &[TraceEvent]) -> Vec<DepthLimit> {
                     kind,
                     count: 0,
                     type_ids: vec![],
+                    files: vec![],
                 });
                 limits.last_mut().expect("one to have just been added")
             }
         };
         limit.count += 1;
+        if let Some(path) = checking.get(&event.common().tid) {
+            match limit.files.iter_mut().find(|(file, _)| file == path) {
+                Some((_, hits)) => *hits += 1,
+                None => limit.files.push((path.to_string(), 1)),
+            }
+        }
         for id in ids {
             let id = id as usize;
             if !limit.type_ids.contains(&id) && limit.type_ids.len() < 6 {

@@ -48,7 +48,7 @@ const MAX_LINES: usize = 500;
 
 /// What it costs, as far as the compiler's own outputs say. From 0 to 1.
 #[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(tag = "of", rename_all = "camelCase")]
+#[serde(tag = "of", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Cost {
     Time {
         share: f64,
@@ -67,6 +67,8 @@ pub enum Cost {
     /// how often the compiler gave up
     Unknown {
         times: usize,
+        /// The share of the time of the files where that happened. It can't be more. `None` if it isn't known where
+        at_most: Option<f64>,
     },
 }
 
@@ -596,6 +598,30 @@ pub fn find_causes<'a>(
         for id in &limit.type_ids {
             let _ = write!(cause, "\n   - {}", describe(*id));
         }
+        let inside: f64 = insights
+            .files
+            .iter()
+            .filter(|file| limit.files.iter().any(|(path, _)| *path == file.path))
+            .map(|file| file.ms)
+            .sum();
+        let at_most = (!limit.files.is_empty()).then(|| inside / total_ms.max(1.0));
+        if let (Some((first, _)), Some(at_most)) = (limit.files.first(), at_most) {
+            let _ = write!(
+                cause,
+                "\n   It happened while {} {} checked, which takes {} of the time, so it can't cost more than that.",
+                match limit.files.len() {
+                    1 => paths.show(first),
+                    2 => format!("{} and one other file", paths.show(first)),
+                    files => format!("{} and {} other files", paths.show(first), files - 1),
+                },
+                if limit.files.len() == 1 {
+                    "was"
+                } else {
+                    "were"
+                },
+                percent(at_most, 1.0)
+            );
+        }
         // With these it only takes another way. Almost every large project has them, and they were never what's slow.
         let is_minor = matches!(
             limit.kind,
@@ -603,8 +629,15 @@ pub fn find_causes<'a>(
         );
         causes.push(Cause {
             kind: CauseKind::Limit,
-            weight: if is_minor { NOISE / 2.0 } else { GAVE_UP },
-            cost: Cost::Unknown { times: limit.count },
+            weight: match at_most {
+                _ if is_minor => NOISE / 2.0,
+                Some(at_most) => GAVE_UP.min(at_most),
+                None => GAVE_UP,
+            },
+            cost: Cost::Unknown {
+                times: limit.count,
+                at_most,
+            },
             what: what.to_string(),
             place: limit
                 .type_ids
@@ -1060,9 +1093,38 @@ pub(super) mod tests {
         let causes = project(&[3.0], vec![minor, gave_up]);
         let kinds: Vec<_> = largest(&causes).iter().map(|cause| cause.kind).collect();
         assert_eq!(kinds, [CauseKind::Limit, CauseKind::Code]);
-        assert_eq!(causes[0].cost, Cost::Unknown { times: 1 });
+        assert_eq!(
+            causes[0].cost,
+            Cost::Unknown {
+                times: 1,
+                at_most: None
+            }
+        );
         // the other one is still in the list
         assert_eq!(causes.len(), 3);
+    }
+
+    #[test]
+    fn a_limit_costs_no_more_than_the_files_where_it_was_hit() {
+        let deep = |ts: f64| json!({ "name": "instantiateType_DepthLimit", "cat": "checkTypes", "ph": "I", "s": "g", "pid": 1, "tid": 2, "ts": ts, "args": { "checkerId": 0, "typeId": 1, "instantiationDepth": 100, "instantiationCount": 5 } });
+        // a test of 300 ms that goes as deep as possible on purpose
+        let [start, end] = file("/p/deep.test.ts", 20e6, 0.3e6);
+        let causes = project(&[3.0], vec![start, deep(20.1e6), deep(20.2e6), end]);
+        let kinds: Vec<_> = causes.iter().map(|cause| cause.kind).collect();
+        assert_eq!(kinds, [CauseKind::Code, CauseKind::Limit]);
+        let Cost::Unknown {
+            times: 2,
+            at_most: Some(share),
+        } = causes[1].cost
+        else {
+            panic!("{:?}", causes[1].cost)
+        };
+        assert!((share - 0.3 / 10.3).abs() < 0.001, "{share}");
+        assert!(
+            causes[1]
+                .text
+                .contains("deep.test.ts was checked, which takes 3% of the time")
+        );
     }
 
     #[test]

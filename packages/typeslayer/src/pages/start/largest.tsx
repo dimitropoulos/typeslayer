@@ -50,7 +50,7 @@ const describeCost = (cost: Cause["cost"]) => {
     case "unknown":
       return {
         value: times(cost.times),
-        meaning: "the compiler gave up on a type",
+        meaning: `the compiler gave up on a type${cost.atMost === null ? "" : `, at most ${(cost.atMost * 100).toFixed(0)}% of the time`}`,
       };
   }
 };

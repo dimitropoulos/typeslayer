@@ -1158,7 +1158,12 @@ export interface Cause {
     | { of: "time"; share: number; ms: number }
     | { of: "types"; share: number; types: number }
     | { of: "properties"; share: number; properties: number }
-    | { of: "unknown"; times: number };
+    | {
+        of: "unknown";
+        times: number;
+        /** it can't be more than this share of the time, if that's known */
+        atMost: number | null;
+      };
   /** in a few words, with code in backticks */
   what: string;
   /** where to start, if there's one place for that */
