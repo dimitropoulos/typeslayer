@@ -3,7 +3,7 @@
 use super::{
     History, MAX_AGE,
     app::{self, Page},
-    bench::{Benchmark, Metrics, Run},
+    bench::{Benchmark, BenchmarkOptions, Metrics, OwnVersion, Run},
     feedback::{BugReport, Draft, Evidence, Failure, describe_benchmark},
     insights::Insights,
     projects::Project,
@@ -38,6 +38,11 @@ struct SavedRun {
     note: Option<String>,
     metrics: Metrics,
     samples: usize,
+    #[serde(default)]
+    by_default: Option<Metrics>,
+    own_version: Option<OwnVersion>,
+    #[serde(default)]
+    with_own: f64,
     errors: Vec<String>,
     finished: SystemTime,
     changed_files: Vec<String>,
@@ -122,7 +127,7 @@ impl Session {
     pub async fn benchmark(
         &mut self,
         project: Project,
-        new_baseline: bool,
+        options: BenchmarkOptions,
         on_stage: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<BenchmarkResult, String> {
         self.state.benchmarks += 1;
@@ -138,6 +143,7 @@ impl Session {
             base: &self.base,
             project: project.clone(),
             number,
+            options,
             outputs_dir: outputs_dir.clone(),
             on_stage,
         }
@@ -164,7 +170,7 @@ impl Session {
 
         let paths = self.paths();
         let history = self.state.history.entry(requested).or_default();
-        if new_baseline {
+        if options.new_baseline {
             *history = History::default();
         }
         let baseline = history.baseline.clone();
@@ -180,6 +186,9 @@ impl Session {
             note: run.note.clone(),
             metrics: run.metrics.clone(),
             samples: run.samples,
+            by_default: run.by_default.clone(),
+            own_version: run.own_version.clone(),
+            with_own: run.with_own,
             errors: run.errors.clone(),
             finished: run.finished,
             changed_files: run.changed_files.clone(),
@@ -204,6 +213,10 @@ impl Session {
         checkers::measure(app, &directory, &controller, on_stage).await
     }
 
+    pub fn has_benchmark(&self) -> bool {
+        self.state.latest.is_some()
+    }
+
     /// The last benchmark that worked
     pub async fn latest(&self) -> Result<Run, String> {
         let saved = self.state.latest.clone().ok_or(NOTHING_YET)?;
@@ -220,6 +233,9 @@ impl Session {
                 note: saved.note,
                 metrics: saved.metrics,
                 samples: saved.samples,
+                by_default: saved.by_default,
+                own_version: saved.own_version,
+                with_own: saved.with_own,
                 errors: saved.errors,
                 insights: Insights::new(&trace, &types)?,
                 types,

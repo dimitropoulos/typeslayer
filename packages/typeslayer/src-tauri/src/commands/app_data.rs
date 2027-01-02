@@ -133,7 +133,7 @@ pub async fn set_selected_tsconfig(
 
     // Empty string means no tsconfig (valid)
     if tsconfig_path.is_empty() {
-        app_data.selected_tsconfig = None;
+        app_data.select_tsconfig(None).await;
         debug!("[set_selected_tsconfig] selected tsconfig set to None (empty string provided)");
         return Ok(());
     }
@@ -146,7 +146,7 @@ pub async fn set_selected_tsconfig(
         ));
     }
 
-    app_data.selected_tsconfig = Some(path_buf);
+    app_data.select_tsconfig(Some(path_buf)).await;
     debug!(
         "[set_selected_tsconfig] selected tsconfig set to {:?}",
         app_data.selected_tsconfig

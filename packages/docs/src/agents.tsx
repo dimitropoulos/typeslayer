@@ -378,7 +378,26 @@ const problems: { title: string; answer: ReactNode }[] = [
   {
     title: "it says that TypeScript is too old",
     answer:
-      "TypeSlayer needs TypeScript 7.1 or later in the project that you want to benchmark.",
+      "TypeSlayer brings its own TypeScript 7 for projects with an older one. if it says this anyway, then it's an older version of TypeSlayer, or it wasn't started with npx.",
+  },
+  {
+    title: "npx stops with EBADDEVENGINES",
+    answer: (
+      <>
+        the project only allows another package manager. with pnpm, the command
+        is <InlineCode>pnpm dlx typeslayer mcp</InlineCode>.
+      </>
+    ),
+  },
+  {
+    title: "the app can't run on this computer",
+    answer: (
+      <>
+        it needs libraries that servers and containers often don't have. the
+        same MCP server works without those:{" "}
+        <InlineCode>npx -y @typeslayer/cli mcp</InlineCode>.
+      </>
+    ),
   },
   {
     title: "it benchmarks the wrong project",

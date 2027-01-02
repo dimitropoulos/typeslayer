@@ -1,6 +1,6 @@
 [
   {
-    "description": "Type checks a TypeScript project with its own compiler, and reports how long that takes, which files, lines and comparisons are slow, and which type declarations are the likely cause, with their locations. Start here. Call it again after every change: it then compares with the first benchmark, including new type errors. Works with type errors in the project. Doesn't change any files in it. Don't change the project until it's done. If it takes long it can return before that, and then it says how to get the result.",
+    "description": "Type checks a TypeScript project, and reports how long that takes, which files, lines and comparisons are slow, and which type declarations are the likely cause, with their locations. Start here. Call it again after every change: it then compares with the first benchmark, including new type errors. Works with type errors in the project. Doesn't change any files in it. Don't change the project until it's done. If it takes long it can return before that, and then it says how to get the result.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
@@ -11,6 +11,10 @@
         "project": {
           "description": "The project to check: the path of its directory or of a specific tsconfig. Preferably absolute. Defaults to the directory that the server runs in.",
           "type": ["string", "null"]
+        },
+        "with_own_version": {
+          "description": "Also time it with the version of TypeScript that the project has now, if that's an older one than what this uses. It can take minutes. Use it at the start and at the end, to tell the user what a change does for them today.",
+          "type": ["boolean", "null"]
         }
       },
       "type": "object"
@@ -144,7 +148,7 @@
     "title": "See why files are there"
   },
   {
-    "description": "Lists the TypeScript projects (every tsconfig) in a directory. For monorepos: with `measure: true` it shows which of them are slow, to know which one to benchmark.",
+    "description": "Lists the TypeScript projects (every tsconfig) in a directory. For monorepos: with `measure: true` it shows which of them are slow, to know which one to benchmark, and which files are checked by more than one of them. That's work that's done twice.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {

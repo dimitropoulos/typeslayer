@@ -4,7 +4,12 @@ use super::{bench::Run, feedback::prepare};
 use crate::app_data::AppData;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::{path::Path, process::Stdio, sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::Arc,
+    time::Duration,
+};
 use tokio::process::{Child, Command};
 
 /// The app serves its outputs here, so there can only be one of them
@@ -54,6 +59,29 @@ impl Page {
             _ => Err("Only the pages `type_graph` and `search` can be about one type.".to_string()),
         }
     }
+}
+
+/// How to start the app. It's a program of its own, because it needs a lot that isn't there on a server.
+pub fn program() -> Result<Command, String> {
+    const NAMES: &[&str] = if cfg!(windows) {
+        &["typeslayer.exe", "typeslayer.cmd"]
+    } else {
+        &["typeslayer"]
+    };
+    // the app can be the MCP server too
+    let itself = std::env::current_exe()
+        .ok()
+        .filter(|path| path.file_stem().is_some_and(|name| name == "typeslayer"));
+    let program = itself
+        .or_else(|| std::env::var_os("TYPESLAYER_APP").map(PathBuf::from))
+        .or_else(|| {
+            std::env::split_paths(&std::env::var_os("PATH")?)
+                .flat_map(|directory| NAMES.iter().map(move |name| directory.join(name)))
+                .find(|path| path.is_file())
+        });
+    program.map(Command::new).ok_or_else(|| {
+        "This needs the TypeSlayer app too. To get both, run `npx -p typeslayer -p @typeslayer/cli typeslayer-cli open`, or say where the app is with the environment variable TYPESLAYER_APP.".to_string()
+    })
 }
 
 /// Where in the app that is

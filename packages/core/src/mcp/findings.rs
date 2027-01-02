@@ -3,7 +3,9 @@
 use super::{
     bench::Run,
     insights::place_of,
-    report::{Paths, count, describe_with_place, duration, percent, size, source_line},
+    report::{
+        Paths, count, describe_origin, describe_with_place, duration, percent, size, source_line,
+    },
     slices::{self, Slice},
 };
 use crate::source_file_stats::{SourceFileStats, source_file_stats};
@@ -42,6 +44,7 @@ enum RankedBy {
     Relations,
     LargestText,
     LoadBearing,
+    Origins,
 }
 
 struct Category {
@@ -336,13 +339,22 @@ static CATEGORIES: &[(&str, &[Category])] = &[
     ),
     (
         BUNDLE,
-        &[category(
-            "bundle_duplicatePackages",
-            "Duplicate Packages",
-            "copies",
-            "Packages that there's more than one copy of.",
-            RankedBy::DuplicatePackages,
-        )],
+        &[
+            category(
+                "types_origins",
+                "Type Origins",
+                "types",
+                "Which packages declare the types that the compiler makes. Making them is most of the work, so a package with a large share is a good place to start: find out which line of the project asks for that much of it. The report of `benchmark` says so if it's known.",
+                RankedBy::Origins,
+            ),
+            category(
+                "bundle_duplicatePackages",
+                "Duplicate Packages",
+                "copies",
+                "Packages that there's more than one copy of.",
+                RankedBy::DuplicatePackages,
+            ),
+        ],
     ),
     (
         TRIVIA,
@@ -650,6 +662,14 @@ impl Findings {
                         own: Vec::new(),
                     }
                 }
+                RankedBy::Origins => {
+                    let origins = run.insights.origins.iter();
+                    texts(
+                        origins
+                            .map(|(origin, n)| (*n, describe_origin(origin)))
+                            .collect(),
+                    )
+                }
                 RankedBy::DuplicatePackages => {
                     let mut packages: Vec<_> = run
                         .insights
@@ -772,7 +792,9 @@ impl Findings {
             out += match category.ranked_by {
                 RankedBy::Limit(_) => "This limit wasn't hit. That's a good thing!",
                 RankedBy::DuplicatePackages => "There are none. That's a good thing!",
-                RankedBy::HotSpots => "There are none. `treemap` shows where the time goes.",
+                RankedBy::HotSpots => {
+                    "No file takes much longer than the others. A lot of small things can still add up: see the causes in the report of `benchmark`, and `treemap` for where the time goes."
+                }
                 _ if is_filtered && ranking.total > 0 => {
                     "There are none in the project's own code, only in dependencies, or without a location. Leave out `own_code_only` to see those."
                 }
@@ -867,7 +889,7 @@ fn show(category: &Category, entry: &Entry, run: &Run, paths: &Paths) -> String 
     let value = count(entry.value as u64);
     match &entry.what {
         What::Type(id) => {
-            let described = describe_with_place(run, *id, paths);
+            let described = describe_with_place(&run.types, &run.insights.names, *id, paths);
             match category.ranked_by {
                 RankedBy::LargestText => format!("{}: {described}", size(entry.value)),
                 // the name of an alias isn't always known, and then it's only the `T` of it
@@ -895,7 +917,12 @@ fn show(category: &Category, entry: &Entry, run: &Run, paths: &Paths) -> String 
                 parts.push(format!("{name} {}", count((*number).max(0) as u64)));
             }
             for id in types {
-                parts.push(describe_with_place(run, *id, paths));
+                parts.push(describe_with_place(
+                    &run.types,
+                    &run.insights.names,
+                    *id,
+                    paths,
+                ));
             }
             parts.join(", ")
         }
@@ -934,7 +961,7 @@ fn describe_hot_spot(hot_spot: &HotSpot, run: &Run, paths: &Paths) -> String {
         (None, Some(types)) => {
             let types: Vec<String> = types
                 .iter()
-                .map(|id| describe_with_place(run, *id as usize, paths))
+                .map(|id| describe_with_place(&run.types, &run.insights.names, *id as usize, paths))
                 .collect();
             let what = match types.len() {
                 1 => "Variance of",

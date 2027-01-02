@@ -13,7 +13,11 @@ use crate::{
     },
     app_data::AppData,
     commands::tasks::{TaskId, start_task},
-    generate::{run_generate_cpu_profile, run_generate_trace, validate_types_and_trace_async},
+    generate::{
+        only_type_errors, run_generate_cpu_profile, run_generate_trace_in_time,
+        validate_types_and_trace_async, was_checked,
+    },
+    mcp::{bench::look_first, projects::Project},
     process_controller::{CommandOutput, ProcessController},
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
     validate::{types_json::TypesJsonSchema, utils::CPU_PROFILE_FILENAME},
@@ -34,19 +38,46 @@ pub async fn generate_trace(
 
     let mut app_data = state.lock().await;
     let outputs_dir = app_data.outputs_dir().to_string_lossy().to_string();
-    let start_time = Instant::now();
 
+    let first = look_first(&app_data, &process_controller).await?;
+    if let Some(Project { root, tsconfig }) = first.instead {
+        info!("[generate_trace] it only refers to others, so this is about {tsconfig:?}");
+        if root != app_data.project_root {
+            app_data.set_project_root(root).await?;
+        }
+        app_data.select_tsconfig(Some(tsconfig)).await;
+    }
+    // what's still there from before is replaced, or it's about something else
+    app_data.forget_outputs();
+    app_data.claim_outputs()?;
+
+    let start_time = Instant::now();
     info!("[generate_trace] will write outputs under {}", outputs_dir);
-    let (command_output, normalized) = run_generate_trace(&app_data, &process_controller).await?;
+    let mut tracing = app_data.clone_without_outputs();
+    if first.has_many_types {
+        tracing = tracing.without_full_names();
+    }
+    let (command_output, normalized) =
+        run_generate_trace_in_time(&tracing, &process_controller, first.checking).await?;
+    let mut type_errors = Vec::new();
+    let mut outputs = None;
+    if let Some(errors) = only_type_errors(&command_output)
+        && normalized.is_ok()
+        && let Ok(valid) = validate_types_and_trace_async(&outputs_dir).await
+        && was_checked(&valid.1.0)
+    {
+        type_errors = errors;
+        outputs = Some(valid);
+    }
     let CommandOutput {
         status,
         stdout,
         stderr,
     } = command_output;
-    let exit_success = status.success();
+    let is_finished = status.success() || outputs.is_some();
 
     // Check for failure via exit code or error patterns in stderr
-    if !exit_success || stderr.contains("Error:") || stderr.contains("EACCES:") {
+    if !is_finished || stderr.contains("Error:") || stderr.contains("EACCES:") {
         let duration = start_time.elapsed().as_millis() as u64;
 
         EventGenerateTraceFail::send(
@@ -76,8 +107,13 @@ pub async fn generate_trace(
         info!("[generate_trace] Could not read outputs directory: {outputs_dir}");
     }
 
-    let ((types, types_json_file_size), (trace, trace_json_file_size)) =
-        validate_types_and_trace_async(&outputs_dir).await?;
+    let ((types, types_json_file_size), (trace, trace_json_file_size)) = match outputs {
+        Some(outputs) => outputs,
+        None => validate_types_and_trace_async(&outputs_dir).await?,
+    };
+    // those are about the code of the user, and the run is fine
+    let stdout = type_errors.is_empty().then_some(stdout);
+    app_data.set_type_errors(type_errors);
     app_data.types_json = types;
     app_data.trace_json = trace;
     let duration = start_time.elapsed().as_millis() as u64;
@@ -92,7 +128,7 @@ pub async fn generate_trace(
         &app_data,
         EventGenerateTraceSuccessArgs {
             duration,
-            stdout: Some(stdout),
+            stdout,
             stderr: Some(stderr),
             trace_json_file_size,
             types_json_file_size,

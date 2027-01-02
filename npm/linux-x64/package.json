@@ -5,6 +5,7 @@
   "private": false,
   "type": "module",
   "license": "MIT",
+  "author": "Dimitri Mitropoulos",
   "repository": {
     "type": "git",
     "url": "https://github.com/dimitropoulos/typeslayer.git",
@@ -13,7 +14,7 @@
   "bugs": {
     "url": "https://github.com/dimitropoulos/typeslayer/issues"
   },
-  "homepage": "https://github.com/dimitropoulos/typeslayer#readme",
+  "homepage": "https://typeslayer.dev",
   "os": [
     "linux"
   ],

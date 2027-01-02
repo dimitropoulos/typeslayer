@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { isAllowed, reasonOf } from "../bin/launch-failure.js";
+import { withoutSnap } from "../bin/snap.js";
 
 test("knows what's missing", () => {
   const reasons = {
@@ -35,6 +36,30 @@ test("knows what's missing", () => {
   assert.equal(reasonOf({ signal: "SIGSEGV" }), "it crashed");
   assert.equal(reasonOf({ exitCode: 3221225781 }), "missing library: a DLL");
   assert.equal(reasonOf({ exitCode: 1 }), "it ended without saying why");
+});
+
+test("doesn't use the libraries of a snap", () => {
+  const env = {
+    PATH: "/snap/bin:/usr/bin",
+    XDG_DATA_DIRS: "/snap/code/1/usr/share:/usr/share",
+    GTK_PATH: "/snap/code/1/usr/lib/x86_64-linux-gnu/gtk-3.0",
+    GTK_PATH_VSCODE_SNAP_ORIG: "",
+    LOCPATH: "/snap/code/1/usr/lib/locale",
+    LOCPATH_VSCODE_SNAP_ORIG: "/usr/lib/locale",
+    GTK_IM_MODULE_FILE: "/home/ada/snap/code/common/.cache/immodules.cache",
+    GIO_MODULE_DIR: "/opt/gio",
+    LD_LIBRARY_PATH: "/snap/code/1/usr/lib:/opt/cuda/lib",
+  };
+  const { PATH, XDG_DATA_DIRS, GTK_PATH_VSCODE_SNAP_ORIG } = env;
+  assert.deepEqual(withoutSnap(env), {
+    PATH,
+    XDG_DATA_DIRS,
+    GTK_PATH_VSCODE_SNAP_ORIG,
+    LOCPATH: "/usr/lib/locale",
+    LOCPATH_VSCODE_SNAP_ORIG: "/usr/lib/locale",
+    GIO_MODULE_DIR: "/opt/gio",
+    LD_LIBRARY_PATH: "/opt/cuda/lib",
+  });
 });
 
 test("sends nothing if that's turned off", () => {
@@ -136,6 +161,9 @@ test("reports a program that doesn't run", { skip }, async () => {
   assert.equal(code, 127);
   assert.match(stderr, /error while loading shared libraries/);
   assert.match(stderr, /TYPESLAYER_DISABLE_ANALYTICS/);
+  if (process.platform === "linux") {
+    assert.match(stderr, /apt install libwebkit2gtk-4\.1-0/);
+  }
   assert.equal(sent.length, 1);
   assert.deepEqual(log, sent);
   const [{ name, mode, version, platform: system, data }] = sent;

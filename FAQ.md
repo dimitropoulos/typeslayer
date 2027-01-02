@@ -2,6 +2,8 @@
 
 # TypeSlayer FAQ
 
+all of this is at [typeslayer.dev/docs](https://typeslayer.dev/docs) too, with pictures and with everything that's new.
+
 - ["but I just want to see my code"](#but-i-just-want-to-see-my-code)
 - [why do I see lots of `<anonymous>` everywhere?](#why-do-i-see-lots-of-anonymous-everywhere)
 - [which versions of TypeScript does it work with?](#which-versions-of-typescript-does-it-work-with)
@@ -90,9 +92,11 @@ but sometimes, try as one might, there's just no material way to "spell" the typ
 
 ## which versions of TypeScript does it work with?
 
-7.1 and later.
+7.1 and later. if your project has an older one, TypeSlayer uses the version 7 that it brings along, and nothing in your project changes. what makes types slow is mostly the same in both, so what you find there helps your own version too.
 
-if you have performance problems and you're not on TypeScript 7 yet, then upgrading is the best thing you can do, and you may not even need TypeSlayer anymore after that. if you can't upgrade, use an older version of TypeSlayer: `npx typeslayer@0.1.32`.
+to see what it's worth for the version that you have now, run `npx @typeslayer/cli benchmark --with-own-version`. that times your project with both.
+
+if you have performance problems and you're not on TypeScript 7 yet, then upgrading is the best thing you can do, and you may not even need TypeSlayer anymore after that.
 
 a few things that are good to know:
 
@@ -251,7 +255,7 @@ then ask for what you want, in your own words. for example:
 
 good to know:
 
-- it needs TypeScript 7.1 or later in your project. if you have tools that aren't ready for that (like typescript-eslint), you can [install it next to 6](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) as `@typescript/native` and TypeSlayer finds it there. if something else about your project is in the way, your agent gets told what it is and how to fix it.
+- it works with every version of TypeScript, because it brings its own 7 for projects with an older one. if something else about your project is in the way, your agent gets told what it is and how to fix it.
 - it doesn't matter if your project has type errors. the agent also gets to see it when a "fix" adds new ones.
 - it can see what the app shows: every category of the findings, the treemap, and the types themselves. it can also query the trace in SQL, like [Perfetto](https://perfetto.dev/docs/analysis/trace-processor) does.
 - it can open the app for you, right at what you want to see. in the type graph you can zoom in and click around.

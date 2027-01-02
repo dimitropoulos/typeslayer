@@ -29,52 +29,11 @@ import {
   useExtraTscFlags,
   useTscExample,
 } from "../../hooks/tauri-hooks";
+import { CompilerErrors, findErrors } from "./compiler-errors";
 
 /** The start of an error that's from TypeSlayer itself, before it runs the compiler */
 const TYPESCRIPT_TOO_OLD = "TypeSlayer needs TypeScript";
 const INCREMENTAL = /\s*--incremental[ =]false/;
-const MAX_ERRORS = 5;
-
-/** What the compiler said, like `src/a.ts(1,2): error TS1234: Something is wrong.` */
-const findErrors = (output: string) =>
-  [...output.matchAll(/^(.*?)(?::\s)?error (TS\d+): (.*)$/gm)].map(
-    ([, place, code, message]) => ({ place: place.trim(), code, message }),
-  );
-
-const CompilerError = ({
-  place,
-  code,
-  message,
-}: {
-  place: string;
-  code: string;
-  message: string;
-}) => (
-  <Stack
-    direction="row"
-    sx={{
-      gap: 2,
-      alignItems: "baseline",
-      px: 2,
-      py: 1.5,
-      borderLeft: 4,
-      borderColor: "primary.light",
-      background: "#A31D0E38",
-    }}
-  >
-    <InlineCode primary>{code}</InlineCode>
-    <Box sx={{ minWidth: 0 }}>
-      <Typography sx={{ fontWeight: 600, fontSize: "1.1rem" }}>
-        {message}
-      </Typography>
-      {place && (
-        <Typography variant="body2" color="textSecondary">
-          {place}
-        </Typography>
-      )}
-    </Box>
-  </Stack>
-);
 
 const CompositeFix = () => {
   const { run } = useRun();
@@ -215,9 +174,11 @@ const TooOldPage = ({ summary }: { summary: string }) => {
           may not even need TypeSlayer anymore after that.
         </Typography>
         <Typography>
-          if you can't upgrade (yet), use an older version of TypeSlayer:
+          if you can't upgrade (yet), start TypeSlayer with{" "}
+          <InlineCode>npx</InlineCode>. then it brings its own TypeScript 7, and
+          nothing in your project changes:
         </Typography>
-        <CommonCode lang="bash" value="npx typeslayer@0.1.32" />
+        <CommonCode lang="bash" value="npx typeslayer" />
       </Stack>
       <Stack direction="row" sx={{ gap: 2, alignItems: "center" }}>
         <Button variant="contained" startIcon={<Replay />} onClick={run}>
@@ -277,17 +238,9 @@ export const FailedPage = ({
         <Code value={summary} disableSyntaxHighlighting />
       ) : (
         <Stack sx={{ gap: 0.75 }}>
-          {errors.slice(0, MAX_ERRORS).map((error, index) => (
-            <CompilerError key={index} {...error} />
-          ))}
+          <CompilerErrors errors={errors} />
           {errors.length === 0 && (
             <Typography color="textSecondary">{summary}</Typography>
-          )}
-          {errors.length > MAX_ERRORS && (
-            <Typography color="textSecondary">
-              and {(errors.length - MAX_ERRORS).toLocaleString()} more, see the
-              output below
-            </Typography>
           )}
         </Stack>
       )}

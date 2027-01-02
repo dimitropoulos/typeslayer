@@ -6,9 +6,13 @@
   "type": "module",
   "keywords": [
     "typescript",
-    "performance",
+    "tsc",
     "types",
+    "type-checking",
+    "performance",
+    "benchmark",
     "trace",
+    "generate-trace",
     "analyze-trace",
     "cli",
     "ci"
@@ -23,7 +27,7 @@
   "bugs": {
     "url": "https://github.com/dimitropoulos/typeslayer/issues"
   },
-  "homepage": "https://github.com/dimitropoulos/typeslayer/tree/main/packages/cli#readme",
+  "homepage": "https://typeslayer.dev/docs/cli",
   "engines": {
     "node": ">=18"
   },
@@ -35,6 +39,9 @@
   ],
   "publishConfig": {
     "access": "public"
+  },
+  "dependencies": {
+    "typescript": "^7.1.2"
   },
   "optionalDependencies": {
     "@typeslayer/cli-linux-x64": "0.3.0",

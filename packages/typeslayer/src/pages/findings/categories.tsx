@@ -1,4 +1,5 @@
 import Diversity2 from "@mui/icons-material/Diversity2";
+import DonutSmall from "@mui/icons-material/DonutSmall";
 import Expand from "@mui/icons-material/Expand";
 import Flag from "@mui/icons-material/Flag";
 import Foundation from "@mui/icons-material/Foundation";
@@ -153,6 +154,11 @@ export const categories = {
 
   perf_hotSpots: {
     ...analyzeTraceInfo.hotSpots,
+  },
+  types_origins: {
+    title: "Type Origins",
+    icon: DonutSmall,
+    route: "type-origins",
   },
   perf_checkers: {
     title: "Checkers",

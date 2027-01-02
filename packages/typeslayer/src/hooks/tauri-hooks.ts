@@ -301,8 +301,11 @@ export function useExtraTscFlags() {
       });
     },
     // not what was sent, because it can repair them
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["extra_tsc_flags"] }),
+    onSuccess: async () => {
+      // it also says what the flags leave out
+      void queryClient.invalidateQueries({ queryKey: ["compiler_note"] });
+      await queryClient.invalidateQueries({ queryKey: ["extra_tsc_flags"] });
+    },
   });
 
   return {
@@ -324,6 +327,16 @@ export function useAvailableEditors() {
   });
 }
 
+/** The results are about one project and tsconfig. This takes the old ones away right now, so that nobody reads them as if they were about the new one. */
+const showOtherProject = (queryClient: QueryClient) =>
+  Promise.all(
+    [
+      ...refreshGenerateTraceInvalidations,
+      ...refreshCpuProfileInvalidations,
+      ...refreshTypeGraphInvalidations,
+    ].map(queryKey => queryClient.resetQueries({ queryKey: [queryKey] })),
+  );
+
 export function useProjectRoot() {
   const queryClient = useQueryClient();
 
@@ -339,6 +352,8 @@ export function useProjectRoot() {
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ["tsconfig_paths"] });
       await queryClient.invalidateQueries({ queryKey: ["selected_tsconfig"] });
+      await queryClient.invalidateQueries({ queryKey: ["compiler_note"] });
+      void showOtherProject(queryClient);
       await queryClient.invalidateQueries({
         queryKey: ["get_tsc_example_call"],
       });
@@ -438,6 +453,8 @@ const refreshGenerateTraceInvalidations = new Set([
   "load_bearing_types",
   "checkers",
   "treemap_data",
+  "why",
+  "type_errors",
   "get_trace_json_preview",
   "get_type_graph_preview",
   "get_types_json_preview",
@@ -611,6 +628,7 @@ export function useSelectedTsconfig() {
     mutationFn: (tsconfigPath: string) =>
       invoke<void>("set_selected_tsconfig", { tsconfigPath }),
     onSettled: async () => {
+      void showOtherProject(queryClient);
       await queryClient.invalidateQueries({
         queryKey: ["get_tsc_example_call"],
       });
@@ -687,6 +705,15 @@ export const useCompilationFiles = () => {
     refetchInterval: 10000,
   });
 };
+
+/** What to know about the compiler, if it isn't the one of the project */
+export function useCompilerNote() {
+  return useQuery({
+    queryKey: ["compiler_note"],
+    queryFn: () => invoke<string | null>("get_compiler_note"),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
 
 export const useTscExample = () => {
   return useQuery({
@@ -1013,6 +1040,169 @@ export interface Branch extends Omit<LoadBearingType, "owner"> {
   /** what isn't in there because there are too many */
   others: { branches: number; types: number };
 }
+
+export interface OriginOfTypes {
+  kind: "package" | "project" | "typescript" | "nowhere";
+  /** of a package */
+  name: string | null;
+  types: number;
+}
+
+/** A type that a lot of different types are compared with */
+export interface Magnet {
+  id: TypeId;
+  name: string;
+  package: string | null;
+  path: string;
+  line: number;
+  /** how many different types are compared with it */
+  sources: number;
+  ms: number;
+  /** of all types, or of the time if it's not from a package. From 0 to 1 */
+  share: number;
+  /** if it's known what to do about it */
+  advice: string | null;
+  /** the lines of the project that ask for it, the most likely ones first */
+  mentions: { path: string; line: number; code: string | null }[];
+}
+
+interface CodePlace {
+  path: string;
+  line: number;
+}
+
+/** Unions that are made again and again, because objects with a large type are spread */
+export interface RemadeUnions {
+  /** where the types in them are declared */
+  path: string;
+  package: string | null;
+  types: number;
+  /** of all types. From 0 to 1 */
+  share: number;
+  different: number;
+  /** found by name, the ones that are spread most often first */
+  spreads: (CodePlace & { name: string; typeName: string; times: number })[];
+}
+
+/** A function whose calls are only slow together */
+export interface SlowCalls {
+  name: string;
+  ms: number;
+  /** of the time. From 0 to 1 */
+  share: number;
+  places: number;
+  example: CodePlace;
+  declared: CodePlace | null;
+  /** how many others have that name, if it isn't clear which one it is */
+  candidates: number;
+  advice: string | null;
+}
+
+/** A large literal with nothing but data */
+export interface LiteralData extends CodePlace {
+  lines: number;
+  /** all of it is on one long line, so nobody wrote it by hand */
+  isGenerated: boolean;
+  ms: number;
+  /** of the time. From 0 to 1 */
+  share: number;
+}
+
+/** A package of a monorepo that's there as source code and as declarations */
+export interface TwicePackage {
+  /** of the source code */
+  path: string;
+  /** of the declarations */
+  built: string;
+  files: number;
+  types: number;
+  /** of all types, or of the time. From 0 to 1 */
+  share: number;
+  /** what imports the source code */
+  imports: CodePlace[];
+}
+
+/** A mapped type over something large that's made again for every type argument */
+export interface MappedType extends CodePlace {
+  name: string;
+  package: string | null;
+  times: number;
+  /** about how many properties that makes. they aren't in the number of types */
+  properties: number;
+  /** of all properties and other symbols, estimated. From 0 to 1 */
+  share: number;
+  /** what it goes over, if that's always the same */
+  over: string | null;
+}
+
+export type CauseKind =
+  | "magnet"
+  | "remade"
+  | "data"
+  | "calls"
+  | "code"
+  | "limit"
+  | "declarations"
+  | "union"
+  | "intersection"
+  | "dependencies"
+  | "duplicates"
+  | "twice"
+  | "mapped"
+  | "file";
+
+/** Something that makes checking slower */
+export interface Cause {
+  kind: CauseKind;
+  /** the shares are from 0 to 1 */
+  cost:
+    | { of: "time"; share: number; ms: number }
+    | { of: "types"; share: number; types: number }
+    | { of: "properties"; share: number; properties: number }
+    | {
+        of: "unknown";
+        times: number;
+        /** it can't be more than this share of the time, if that's known */
+        atMost: number | null;
+      };
+  /** in a few words, with code in backticks */
+  what: string;
+  /** where to start, if there's one place for that */
+  place: CodePlace | null;
+}
+
+export interface Why {
+  /** What to start with, the largest first */
+  largest: Cause[];
+  /** whether one of them is large enough. If not, then the types are most likely in good shape. */
+  isWorthALook: boolean;
+  /** checked in less than 2 seconds. then a large share is still a short time */
+  isQuick: boolean;
+  origins: OriginOfTypes[];
+  magnets: Magnet[];
+  /** the large unions and intersections that take a noticeable part of the time */
+  costly: TypeId[];
+  remade: RemadeUnions[];
+  slowCalls: SlowCalls[];
+  data: LiteralData[];
+  twice: TwicePackage[];
+  mapped: MappedType[];
+}
+
+/** What the compiler reported in the last run. It measures everything anyway. */
+export const useTypeErrors = () =>
+  useQuery({
+    queryKey: ["type_errors"],
+    queryFn: () => invoke<string[]>("get_type_errors"),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+export const useWhy = () =>
+  useQuery({
+    queryKey: ["why"],
+    queryFn: () => invoke<Why>("get_why"),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
 
 export const useLoadBearingTypes = () => {
   return useQuery({

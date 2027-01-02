@@ -13,7 +13,7 @@
   "bugs": {
     "url": "https://github.com/dimitropoulos/typeslayer/issues"
   },
-  "homepage": "https://github.com/dimitropoulos/typeslayer/tree/main/packages/cli#readme",
+  "homepage": "https://typeslayer.dev/docs/cli",
   "os": [
     "win32"
   ],

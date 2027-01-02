@@ -5,12 +5,16 @@
 
 pub mod app;
 pub mod bench;
+pub mod causes;
 pub mod checkers;
 pub mod feedback;
 pub mod files;
 pub mod findings;
 pub mod guides;
 pub mod insights;
+pub mod made;
+pub mod mapped;
+pub mod patterns;
 pub mod projects;
 pub mod query;
 pub mod report;
@@ -18,6 +22,8 @@ pub mod session;
 pub mod setup;
 mod slices;
 pub mod treemap;
+pub mod twice;
+pub mod why;
 
 use crate::{
     analytics::{
@@ -34,7 +40,7 @@ use crate::{
     process_controller::ProcessController,
 };
 use app::Page;
-use bench::{Benchmark, Run};
+use bench::{Benchmark, BenchmarkOptions, Run};
 use feedback::{
     Answer, BugReport, BugReportParameters, DECLINED, Draft, Evidence, Failure, FeedbackParameters,
 };
@@ -72,7 +78,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 use tokio::{
-    process::{Child, Command},
+    process::Child,
     sync::{Mutex, watch},
     task::AbortHandle,
 };
@@ -83,12 +89,12 @@ const INSTRUCTIONS: &str = "\
 TypeSlayer finds out why TypeScript type checking is slow (in `tsc`, CI, or the editor), and measures whether a change made it better. Use it whenever someone wants to benchmark, profile, diagnose or fix slow types or a slow type check.
 
 How to fix a slow project:
-1. Call `benchmark`. It runs the project's own TypeScript (7.1 or later) and turns on tracing by itself. If something about the project is in the way, the result says what it is and how to fix it: do that, and call it again. The first one is the baseline. The report says where the time goes and what the likely causes are.
+1. Call `benchmark`. It runs the project's own TypeScript, or the version 7 that comes with TypeSlayer if the project has an older one, and turns on tracing by itself. If something about the project is in the way, the result says what it is and how to fix it: do that, and call it again. The first one is the baseline. The report starts with the causes that cost the most, and what each of them costs. Start with the first one.
 2. Read the code that it points to. The code that's slow is often not the code that has to change: look at how the types that it uses are declared. `inspect` gives more detail about a file, a line or a type. If the report doesn't explain it, then `findings` has the largest and most used types of every kind, `treemap` has the time of every directory and file, `files` says why a file or a package is there and what it brings along, `checkers` shows why more checkers at once do or don't make it faster, and `query` answers anything else about the trace and the types in SQL. Read `guide` with the topic `fixes` before you change types (it's also the skill `type-performance`): it has what was measured to help, and well-known advice that doesn't anymore. When the user wants to see something themselves, `open_in_app` opens the app at the right page, like the type graph.
 3. Make one change at a time, and call `benchmark` again. It compares with the baseline: time, the number of types and instantiations, and new type errors. Undo what doesn't help. Never change files while a benchmark is going on, because that makes it useless.
-4. Stop when it's fast enough or when what's left is evenly spread out. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
+4. Go on with the next cause, also if it's only a few percent: most of what was worth fixing in real projects was that small, and a few of them add up. Stop when it's fast enough, or when the report says that the types are most likely in good shape. Then see if something about the setup is for nothing: `find_projects` with `measure: true` says which files are checked twice. Tell the user what was slow and why, what you changed, and the numbers from before and after. If nothing is wrong with the project, say so.
 
-Use the same tools when someone only wants to know what's in their types, or what's unusual about them: call `benchmark`, then `findings`. Tell the user about what stands out, also if it isn't slow.
+Use the same tools when someone only wants to know what's in their types, or what's unusual about them: call `benchmark`, then `findings`. Tell the user about what's unusual, also if it isn't slow.
 
 Don't trade correctness for speed: no `any`, `@ts-ignore`, `skipLibCheck`, or leaving out files, unless the user agrees to it.
 
@@ -243,6 +249,8 @@ struct BenchmarkParameters {
     project: Option<String>,
     /// Compare with this benchmark from now on, instead of with the first one. Use it when the project changed for another reason than performance, for example after switching branches.
     new_baseline: Option<bool>,
+    /// Also time it with the version of TypeScript that the project has now, if that's an older one than what this uses. It can take minutes. Use it at the start and at the end, to tell the user what a change does for them today.
+    with_own_version: Option<bool>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
@@ -332,7 +340,7 @@ impl TypeSlayerMcpServer {
 
     #[tool(
         title = "Benchmark a project",
-        description = "Type checks a TypeScript project with its own compiler, and reports how long that takes, which files, lines and comparisons are slow, and which type declarations are the likely cause, with their locations. Start here. Call it again after every change: it then compares with the first benchmark, including new type errors. Works with type errors in the project. Doesn't change any files in it. Don't change the project until it's done. If it takes long it can return before that, and then it says how to get the result.",
+        description = "Type checks a TypeScript project, and reports how long that takes, which files, lines and comparisons are slow, and which type declarations are the likely cause, with their locations. Start here. Call it again after every change: it then compares with the first benchmark, including new type errors. Works with type errors in the project. Doesn't change any files in it. Don't change the project until it's done. If it takes long it can return before that, and then it says how to get the result.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn benchmark(
@@ -340,6 +348,7 @@ impl TypeSlayerMcpServer {
         Parameters(BenchmarkParameters {
             project,
             new_baseline,
+            with_own_version,
         }): Parameters<BenchmarkParameters>,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, String> {
@@ -357,8 +366,11 @@ impl TypeSlayerMcpServer {
         };
         let waiter = match resolved {
             Ok(project) => {
-                self.join_or_start(project, new_baseline == Some(true), client.clone())
-                    .await
+                let options = BenchmarkOptions {
+                    new_baseline: new_baseline == Some(true),
+                    with_own_version: with_own_version == Some(true),
+                };
+                self.join_or_start(project, options, client.clone()).await
             }
             Err(e) => Err(e),
         };
@@ -417,7 +429,7 @@ impl TypeSlayerMcpServer {
 
     #[tool(
         title = "Find projects",
-        description = "Lists the TypeScript projects (every tsconfig) in a directory. For monorepos: with `measure: true` it shows which of them are slow, to know which one to benchmark.",
+        description = "Lists the TypeScript projects (every tsconfig) in a directory. For monorepos: with `measure: true` it shows which of them are slow, to know which one to benchmark, and which files are checked by more than one of them. That's work that's done twice.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn find_projects(
@@ -598,7 +610,7 @@ impl TypeSlayerMcpServer {
         let mut app = self.shared.app.lock().await;
         let directory = self.shared.directory.join("app");
         // this is the app too
-        let mut program = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
+        let mut program = app::program()?;
         program.env(OPENED_BY_MCP, "true");
         app::open(program, &self.shared.base, run, &directory, path, &mut app).await?;
         Ok(format!(
@@ -836,7 +848,7 @@ impl TypeSlayerMcpServer {
     async fn join_or_start(
         &self,
         project: Project,
-        new_baseline: bool,
+        options: BenchmarkOptions,
         client: Option<McpClient>,
     ) -> Result<Waiter, String> {
         let mut state = self.shared.state.lock().await;
@@ -857,7 +869,7 @@ impl TypeSlayerMcpServer {
             // no one came back for the result of the last one
             _ => {}
         }
-        let job = self.start(&mut state, project, new_baseline, client);
+        let job = self.start(&mut state, project, options, client);
         state.job = Some(job.clone());
         Ok(Waiter {
             job,
@@ -930,7 +942,7 @@ impl TypeSlayerMcpServer {
         &self,
         state: &mut State,
         project: Project,
-        new_baseline: bool,
+        options: BenchmarkOptions,
         client: Option<McpClient>,
     ) -> Job {
         state.benchmarks += 1;
@@ -947,7 +959,7 @@ impl TypeSlayerMcpServer {
         let started = Instant::now();
         let task = tokio::spawn(async move {
             let result = shared
-                .benchmark(project, number, new_baseline, &stage_of_task)
+                .benchmark(project, number, options, &stage_of_task)
                 .await;
             // Here and not in the call, because that can be over already. There can also be several for one benchmark.
             let (outcome, benchmark) = match result {
@@ -1002,7 +1014,7 @@ impl Shared {
         &self,
         project: Project,
         number: usize,
-        new_baseline: bool,
+        options: BenchmarkOptions,
         stage: &StdMutex<String>,
     ) -> Result<(String, McpBenchmark), String> {
         let requested = project.tsconfig.clone();
@@ -1010,6 +1022,7 @@ impl Shared {
             base: &self.base,
             project,
             number,
+            options,
             outputs_dir: self.directory.join(number.to_string()),
             on_stage: &|text| {
                 if let Ok(mut stage) = stage.lock() {
@@ -1022,7 +1035,7 @@ impl Shared {
 
         let mut state = self.state.lock().await;
         let history = state.history.entry(requested).or_default();
-        if new_baseline {
+        if options.new_baseline {
             *history = History::default();
         }
         let report = report::report(
@@ -1498,7 +1511,10 @@ mod tests {
             report.contains("`Boxes` slow.ts:3  `export type Boxes<T"),
             "{report}"
         );
-        assert!(report.contains("1,000 members"), "{report}");
+        // it's large, but nothing is ever compared with it
+        assert!(!report.contains("1,000 members"), "{report}");
+        let findings = agent.call("findings", json!({})).await.unwrap();
+        assert!(findings.contains("1,000"), "{findings}");
 
         let file = agent
             .call("inspect", json!({ "target": "slow.ts" }))
@@ -1576,6 +1592,10 @@ mod tests {
         );
         assert!(
             report.contains("1 new type error since the baseline"),
+            "{report}"
+        );
+        assert!(
+            report.contains("| total time with 4 checkers, the default | "),
             "{report}"
         );
         assert!(report.contains("slow.ts(1,14): error TS2322"), "{report}");
@@ -2178,6 +2198,7 @@ mod tests {
                 base,
                 project: projects::resolve(None, project.path()).unwrap(),
                 number: 1,
+                options: BenchmarkOptions::default(),
                 outputs_dir: outputs.path().to_path_buf(),
                 on_stage: &|_| {},
             }
@@ -2206,7 +2227,7 @@ mod tests {
             r#", "extends": "./.nuxt/tsconfig.json""#,
         );
         let run = benchmark(&base).await.unwrap();
-        let missing = setup::what_is_missing(&run.errors).unwrap();
+        let missing = setup::what_is_missing(&run.errors, project.path()).unwrap();
         assert!(missing.contains("nuxt prepare"), "{missing}");
 
         write(&project, "one.ts", "export const one = {;\n");

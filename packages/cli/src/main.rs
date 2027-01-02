@@ -33,8 +33,15 @@ use typeslayer_core::{
     bug_report::{downloads_dir, filename},
     feedback::{Outcome, SUPPORT_EMAIL, address},
     mcp::{
-        app::Page, checkers, feedback::FeedbackParameters, files, findings, guides::Topic,
-        projects, query, report, session::Session, stop_signal, tool_definitions, treemap,
+        app::{self, Page},
+        bench::BenchmarkOptions,
+        checkers,
+        feedback::FeedbackParameters,
+        files, findings,
+        guides::Topic,
+        projects, query, report, run_mcp_server,
+        session::Session,
+        stop_signal, tool_definitions, treemap,
     },
     utils::get_typeslayer_base_data_dir,
 };
@@ -80,6 +87,9 @@ enum Command {
         /// Compare with this benchmark from now on, instead of with the first one
         #[arg(long)]
         new_baseline: bool,
+        /// Also time it with the TypeScript that the project has now, if that's an older version
+        #[arg(long)]
+        with_own_version: bool,
         /// Only the numbers, for a script
         #[arg(long)]
         json: bool,
@@ -87,7 +97,7 @@ enum Command {
     /// List the TypeScript projects in a directory
     FindProjects {
         directory: Option<String>,
-        /// Check all of them, and show the slowest ones first
+        /// Check all of them, and show the slowest ones first, and which files are checked more than once
         #[arg(long)]
         measure: bool,
     },
@@ -168,6 +178,8 @@ enum Command {
         #[arg(long)]
         output: Option<PathBuf>,
     },
+    /// Be the MCP server, for an agent. It's the same one as `typeslayer mcp`, and it works on computers without a screen
+    Mcp,
     /// Tell the makers of TypeSlayer how it went. You see what's sent before it is
     Feedback(FeedbackArguments),
 }
@@ -264,25 +276,6 @@ async fn open_session() -> Result<Session, String> {
     Ok(Session::open(base, working_directory))
 }
 
-/// The app is a program of its own, because it needs a lot that isn't there on a server.
-fn find_app() -> Result<tokio::process::Command, String> {
-    const NAMES: &[&str] = if cfg!(windows) {
-        &["typeslayer.exe", "typeslayer.cmd"]
-    } else {
-        &["typeslayer"]
-    };
-    let program = std::env::var_os("TYPESLAYER_APP")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::split_paths(&std::env::var_os("PATH")?)
-                .flat_map(|directory| NAMES.iter().map(move |name| directory.join(name)))
-                .find(|path| path.is_file())
-        });
-    program.map(tokio::process::Command::new).ok_or_else(|| {
-        "This needs the TypeSlayer app too. To get both, run `npx -p typeslayer -p @typeslayer/cli typeslayer-cli open`, or say where the app is with the environment variable TYPESLAYER_APP.".to_string()
-    })
-}
-
 fn ask(question: &str) -> Result<bool, String> {
     if !io::stdin().is_terminal() {
         return Err(
@@ -355,6 +348,8 @@ async fn run(command: Command) -> Result<Done, String> {
             done.code = code;
             done.check = Some(check);
         }
+        // see `main`
+        Command::Mcp => {}
         Command::Guide { topic } => print(&for_command_line(&topic.text()))?,
         Command::FindProjects { directory, measure } => {
             let session = open_session().await?;
@@ -372,11 +367,16 @@ async fn run(command: Command) -> Result<Done, String> {
         Command::Benchmark {
             project,
             new_baseline,
+            with_own_version,
             json,
         } => {
             let mut session = open_session().await?;
             let project = projects::resolve(project.as_deref(), &session.working_directory)?;
-            let result = session.benchmark(project, new_baseline, &on_stage).await?;
+            let options = BenchmarkOptions {
+                new_baseline,
+                with_own_version,
+            };
+            let result = session.benchmark(project, options, &on_stage).await?;
             done.benchmark = Some(McpBenchmark::new(&result.run, result.baseline.as_ref()));
             if json {
                 let run = &result.run;
@@ -385,11 +385,14 @@ async fn run(command: Command) -> Result<Done, String> {
                     "tsconfig": run.project.tsconfig,
                     "metrics": run.metrics,
                     "samples": run.samples,
+                    "byDefault": run.by_default,
+                    "ownVersion": run.own_version,
                     "typeErrors": run.errors,
                     "changedFiles": run.changed_files,
                     "baseline": result.baseline.map(|baseline| json!({
                         "number": baseline.number,
                         "metrics": baseline.metrics,
+                        "byDefault": baseline.by_default,
                     })),
                     "outputsDirectory": run.outputs_dir,
                 }))?;
@@ -429,7 +432,13 @@ async fn run(command: Command) -> Result<Done, String> {
         }
         Command::Checkers { project, json } => {
             let session = open_session().await?;
-            let project = projects::resolve(project.as_deref(), &session.working_directory)?;
+            let project = match projects::resolve(project.as_deref(), &session.working_directory) {
+                // with several of them it's most likely about the one that was just benchmarked
+                Err(_) if project.is_none() && session.has_benchmark() => {
+                    session.latest().await?.project
+                }
+                project => project?,
+            };
             let measured = session.measure_checkers(&project, &on_stage).await?;
             if json {
                 print_json(&measured)?;
@@ -451,7 +460,7 @@ async fn run(command: Command) -> Result<Done, String> {
         }
         Command::Open { page, type_id } => {
             let session = open_session().await?;
-            let page = session.open_in_app(find_app()?, page, type_id).await?;
+            let page = session.open_in_app(app::program()?, page, type_id).await?;
             let at = page.map_or(String::new(), |page| format!(", at {page}"));
             print(&format!(
                 "The last benchmark is open in the TypeSlayer app{at}."
@@ -497,10 +506,26 @@ fn describe_tables(command: clap::Command) -> clap::Command {
     command.mut_subcommand("query", |query| query.long_about(description))
 }
 
+/// Nothing may be written to stdout, because that's for the agent.
+async fn serve_mcp() -> ExitCode {
+    let served = match AppData::new(get_typeslayer_base_data_dir(), AppMode::MCP).await {
+        Ok(base) => run_mcp_server(base).await.map_err(|e| e.to_string()),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = &served {
+        eprintln!("MCP server error: {e}");
+    }
+    // not by returning, because that waits for the next message on stdin
+    std::process::exit(served.is_err().into())
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let matches = describe_tables(Cli::command()).get_matches();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    if matches!(cli.command, Command::Mcp) {
+        return serve_mcp().await;
+    }
     let name = matches.subcommand_name().unwrap_or_default();
     let started = Instant::now();
     let result = tokio::select! {

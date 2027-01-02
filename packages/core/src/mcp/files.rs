@@ -5,6 +5,7 @@ use super::{
     report::{Paths, count, duration, is_standard_library, package_of, percent},
 };
 use crate::{
+    app_data::old_config::without_dots,
     file_reasons::{FileGraph, ReasonKind, Step, place_of},
     source_files::SourceFiles,
 };
@@ -486,10 +487,7 @@ impl<'a> Files<'a> {
         let candidates: Vec<String> = bases
             .iter()
             .map(|base| {
-                let path = base
-                    .join(given)
-                    .components()
-                    .collect::<std::path::PathBuf>();
+                let path = without_dots(&base.join(given));
                 path.to_string_lossy().replace('\\', "/")
             })
             .collect();

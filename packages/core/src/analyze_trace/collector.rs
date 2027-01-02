@@ -7,6 +7,7 @@ use super::{
 use crate::{
     source_files::SourceFiles,
     validate::{
+        compiler_outputs::is_end_of_compile,
         json_array::{Item, JsonArray},
         trace_json::{TRACE_JSON_FILENAME, TraceEvent},
     },
@@ -141,9 +142,14 @@ impl Collector {
                 .next_item()
                 .map_err(|e| format!("{TRACE_JSON_FILENAME} {e}"))?;
             match item {
-                Item::Object(_, event) => collector
-                    .add(event)
-                    .map_err(|e| format!("{TRACE_JSON_FILENAME} event[{index}]: {e}"))?,
+                Item::Object(_, event) => {
+                    collector
+                        .add(event)
+                        .map_err(|e| format!("{TRACE_JSON_FILENAME} event[{index}]: {e}"))?;
+                    if is_end_of_compile(event) {
+                        break;
+                    }
+                }
                 Item::End => break,
                 Item::CutOff => {
                     collector.is_cut_off = true;

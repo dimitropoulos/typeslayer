@@ -2,6 +2,12 @@
   "name": "@typeslayer/root",
   "private": true,
   "version": "0.0.0",
+  "description": "Find out which types make your TypeScript slow, and fix them",
+  "homepage": "https://typeslayer.dev",
+  "bugs": "https://github.com/dimitropoulos/typeslayer/issues",
+  "license": "MIT",
+  "author": "Dimitri Mitropoulos",
+  "repository": "github:dimitropoulos/typeslayer",
   "engines": {
     "node": ">=24.0.0",
     "pnpm": ">=10.0.0"

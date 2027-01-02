@@ -26,6 +26,7 @@ use typeslayer_core::{
         bench,
         projects::{self, Project},
         report::{Paths, count, explain_limit},
+        setup::yarn_pnp_problem,
     },
 };
 
@@ -158,15 +159,6 @@ fn limit_names() -> Vec<&'static str> {
     names.iter().map(String::as_str).collect()
 }
 
-/// The first one is what the compiler does with every recursive type: it assumes that they're the same from some depth on. A
-/// project that uses something like Zod has hundreds of those. For the other one it doesn't stop, it's only slow.
-fn is_normal(kind: DepthLimitKind) -> bool {
-    matches!(
-        kind,
-        DepthLimitKind::RecursiveTypeRelatedTo | DepthLimitKind::TraceUnionsOrIntersectionsTooLarge
-    )
-}
-
 impl Checked {
     fn new(
         result: AnalyzeTraceResult,
@@ -178,7 +170,7 @@ impl Checked {
         for (kind, hits) in result.depth_limits {
             let limit = name_of(kind);
             let allowed =
-                thresholds.allow.contains(&limit) || (is_normal(kind) && !thresholds.strict);
+                thresholds.allow.contains(&limit) || (kind.is_normal() && !thresholds.strict);
             for hit in hits {
                 let path = hit.path.as_deref().map(|path| paths.show(path));
                 // the worst one is the first one
@@ -374,8 +366,16 @@ async fn check_projects(
     }
 
     let mut checked = Vec::new();
+    let mut explained_compiler = false;
     while let Some(project) = waiting.pop() {
         on_stage(&format!("type checking {}", project.tsconfig.display()));
+        if !explained_compiler {
+            let app = project.app_data(&session.base, PathBuf::new()).await;
+            if let Some(note) = app.compiler_note() {
+                eprintln!("{note}");
+                explained_compiler = true;
+            }
+        }
         let outputs = session.temporary_directory();
         let (metrics, errors) =
             bench::trace_once(&session.base, &project, outputs.path().to_path_buf()).await?;
@@ -386,6 +386,10 @@ async fn check_projects(
         if metrics.files > 0 {
             let (result, origins) = analyze_with_origins(outputs.path(), options)?;
             let thresholds = arguments.thresholds(configuration, Some(&project.tsconfig))?;
+            let mut found = Checked::new(result, &thresholds, &paths, &errors);
+            // without its packages it's no surprise if it didn't give up on anything
+            let without_packages = yarn_pnp_problem(&errors.join("\n"), &project.root);
+            found.warnings.extend(without_packages.map(str::to_string));
             let found = Checked {
                 tsconfig: Some(paths.show(&project.tsconfig.to_string_lossy())),
                 type_errors: Some(errors.len()),
@@ -394,7 +398,7 @@ async fn check_projects(
                     .into_iter()
                     .map(|(origin, types)| (paths.show(&origin), types))
                     .collect(),
-                ..Checked::new(result, &thresholds, &paths, &errors)
+                ..found
             };
             checked.push((found, thresholds));
         }

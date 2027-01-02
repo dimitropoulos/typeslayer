@@ -1,15 +1,19 @@
 //! Runs the compiler, and makes sense of what comes out
 
-use super::{findings::Findings, insights::Insights, projects::Project, query::Database, setup};
+use super::{
+    findings::Findings, insights::Insights, projects::Project, query::Database, report::count,
+    setup,
+};
+use crate::checkers::DEFAULT_CHECKERS;
 use crate::{
     analytics::{
         TypeSlayerEvent,
         event_generate_trace_fail::{EventGenerateTraceFail, EventGenerateTraceFailArgs},
         event_generate_trace_success::{EventGenerateTraceSuccess, EventGenerateTraceSuccessArgs},
     },
-    app_data::AppData,
+    app_data::{AppData, init::generate_session_id},
     file_reasons::{FileGraph, read_file_reasons},
-    generate::{run_generate_trace, validate_types_and_trace_async},
+    generate::{run_generate_trace_in_time, validate_types_and_trace_async},
     load_bearing::TypeUsers,
     process_controller::{CommandOutput, ProcessController},
     validate::{
@@ -19,8 +23,8 @@ use crate::{
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
-    path::PathBuf,
+    collections::{BTreeSet, HashSet},
+    path::{Path, PathBuf},
     sync::OnceLock,
     time::{Duration, Instant, SystemTime},
 };
@@ -41,6 +45,10 @@ pub struct Metrics {
 }
 
 impl Metrics {
+    fn total_duration(&self) -> Duration {
+        Duration::from_secs_f64(self.total.max(0.0))
+    }
+
     /// `None` if the compiler didn't get to checking anything
     pub fn parse(stdout: &str) -> Option<Self> {
         let value = |name: &str| {
@@ -85,6 +93,15 @@ pub fn parse_errors(stdout: &str) -> Vec<String> {
         .collect()
 }
 
+/// How long it takes with the TypeScript that the project has now, if that isn't the one for the trace
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnVersion {
+    /// like `6.0`
+    pub version: String,
+    pub metrics: Metrics,
+}
+
 #[derive(Debug)]
 pub struct Run {
     pub number: usize,
@@ -94,6 +111,13 @@ pub struct Run {
     /// with the times of the fastest of `samples`
     pub metrics: Metrics,
     pub samples: usize,
+    /// The same with as many checkers as the compiler has by default, and that's how long people wait. The slowest one decides,
+    /// so what makes the run with one checker faster doesn't always change this. `None` if that could need too much memory.
+    pub by_default: Option<Metrics>,
+    /// the same with the project's own TypeScript, if somebody asked for it
+    pub own_version: Option<OwnVersion>,
+    /// How long people wait with the project's own version, in seconds. If it wasn't measured, then it's an estimate.
+    pub with_own: f64,
     pub errors: Vec<String>,
     pub insights: Insights,
     pub types: TypesJsonSchema,
@@ -145,10 +169,43 @@ fn samples_for(check_seconds: f64) -> usize {
     }
 }
 
+/// Several checkers need two or three times the memory of one, so that's not worth the risk in a project that needs a lot already
+const MAX_MEMORY_KB: u64 = 4_000_000;
+
+/// From this many types on, writing them out takes longer than checking the project. They're long, and mostly not interesting.
+const MANY_TYPES: u64 = 400_000;
+/// What the compiler needs for a trace, for every type
+const TRACE_BYTES: u64 = 5_000;
+
+/// What to tell someone who has to wait for it
+fn describe_trace(metrics: &Metrics) -> String {
+    let stage = format!(
+        "type checking it again, with a trace ({} types, and it took {:.1}s without one",
+        count(metrics.types),
+        metrics.total
+    );
+    if metrics.types < MANY_TYPES {
+        return stage + ")";
+    }
+    format!(
+        "{stage}. This one can take 5 times as long, and about {} GB of memory)",
+        (metrics.types * TRACE_BYTES).div_ceil(1_000_000_000)
+    )
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BenchmarkOptions {
+    /// Compare with this one from now on
+    pub new_baseline: bool,
+    /// Also see how long the project's own version of TypeScript takes
+    pub with_own_version: bool,
+}
+
 pub struct Benchmark<'a> {
     pub base: &'a AppData,
     pub project: Project,
     pub number: usize,
+    pub options: BenchmarkOptions,
     pub outputs_dir: PathBuf,
     /// gets told what's going on
     pub on_stage: &'a (dyn Fn(&str) + Send + Sync),
@@ -161,25 +218,51 @@ impl Benchmark<'_> {
         let mut note = None;
         let controller = ProcessController::that_kills_descendants();
 
-        (self.on_stage)("type checking the project, with a trace");
+        // Without a trace first. It's quick, and it says what to expect of the trace.
+        (self.on_stage)(&format!("type checking {}", project.tsconfig.display()));
         let mut app = project.app_data(self.base, self.outputs_dir.clone()).await;
-        let mut traced = trace(&app, &controller).await?;
+        let (mut metrics, mut errors) = time(&app, &controller).await?;
 
         // A tsconfig can be nothing but a list of others. That's what every new Vite project has, for example.
-        if traced.metrics.files == 0 && traced.errors.is_empty() {
+        if metrics.files == 0 && errors.is_empty() {
             let (chosen, why) = choose_reference(self.base, &project, &controller).await?;
-            (self.on_stage)(&format!(
-                "type checking {}, with a trace",
-                chosen.tsconfig.display()
-            ));
+            (self.on_stage)(&format!("type checking {}", chosen.tsconfig.display()));
             project = chosen;
             note = Some(why);
             app = project.app_data(self.base, self.outputs_dir.clone()).await;
-            traced = trace(&app, &controller).await?;
+            (metrics, errors) = time(&app, &controller).await?;
         }
-        if traced.metrics.files == 0 {
-            return Err(explain_failure(&traced.stdout, "", None));
+        if metrics.files == 0 {
+            return Err(explain_failure(
+                &errors.join("\n"),
+                "",
+                None,
+                &app.project_root,
+            ));
         }
+
+        (self.on_stage)(&describe_trace(&metrics));
+        let is_shortened = metrics.types >= MANY_TYPES;
+        if is_shortened {
+            app = app.without_full_names();
+        }
+        let traced = trace(&app, &controller, Some(metrics.total_duration())).await?;
+        let notes: Vec<String> = [
+            app.compiler_note(),
+            app.translation_note(),
+            app.incremental_note().await,
+            note,
+            is_shortened.then(|| {
+                format!(
+                    "This project has more than {} types, so the compiler shortened how it writes the long ones. They end with `...`.",
+                    count(MANY_TYPES)
+                )
+            }),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let note = (!notes.is_empty()).then(|| notes.join("\n\n"));
 
         let started = Instant::now();
         let ((types, types_size), (trace, trace_size)) =
@@ -221,20 +304,52 @@ impl Benchmark<'_> {
         let insights = insights?;
 
         // Writing a trace takes time too, so that's not the run to get the times from.
-        let samples = samples_for(traced.metrics.check);
-        let mut metrics: Option<Metrics> = None;
-        for sample in 1..=samples {
+        let samples = samples_for(metrics.check);
+        for sample in 2..=samples {
             (self.on_stage)(&format!(
                 "timing it without a trace ({sample} of {samples})"
             ));
-            let output = app.call_typescript(&controller, String::new()).await?;
-            let timed = Metrics::parse(&output.stdout).ok_or_else(|| {
-                explain_failure(&output.stdout, &output.stderr, output.status.code())
-            })?;
-            if metrics.as_ref().is_none_or(|best| timed.check < best.check) {
-                metrics = Some(timed);
+            let (timed, _) = time(&app, &controller).await?;
+            if timed.check < metrics.check {
+                metrics = timed;
             }
         }
+        let slower_by = app.is_slower_by();
+        let mut by_default = None;
+        if metrics.memory_kb <= MAX_MEMORY_KB {
+            for _ in 0..samples {
+                (self.on_stage)(&format!("timing it with {DEFAULT_CHECKERS} checkers"));
+                let flags = format!("--checkers {DEFAULT_CHECKERS}");
+                // everything else is there already, so that's no reason to give up
+                let Ok((_, timed)) = run(&app, &controller, flags).await else {
+                    break;
+                };
+                if by_default
+                    .as_ref()
+                    .is_none_or(|fastest: &Metrics| timed.total < fastest.total)
+                {
+                    by_default = Some(timed);
+                }
+            }
+        }
+        let own_version = if self.options.with_own_version {
+            let version = app
+                .typescript_version_of_project()
+                .ok_or("The project doesn't have a `typescript` of its own that could be timed.")?;
+            (self.on_stage)(&format!(
+                "timing it with the project's own TypeScript {version}"
+            ));
+            app.project_compiler = true;
+            let (metrics, _) = time(&app, &controller).await?;
+            Some(OwnVersion { version, metrics })
+        } else {
+            None
+        };
+
+        let with_own = match &own_version {
+            Some(own) => own.metrics.total,
+            None => metrics.total * slower_by,
+        };
 
         let changed_files = tokio::task::spawn_blocking(move || changed_since(started_at, files))
             .await
@@ -244,8 +359,11 @@ impl Benchmark<'_> {
             number: self.number,
             project,
             note,
-            metrics: metrics.unwrap_or(traced.metrics),
+            metrics,
             samples,
+            by_default,
+            own_version,
+            with_own,
             errors: traced.errors,
             insights,
             types,
@@ -260,18 +378,50 @@ impl Benchmark<'_> {
     }
 }
 
+/// Only checks it
+async fn time(
+    app: &AppData,
+    controller: &ProcessController,
+) -> Result<(Metrics, Vec<String>), String> {
+    let (stdout, metrics) = run(app, controller, String::new()).await?;
+    Ok((metrics, parse_errors(&stdout)))
+}
+
+async fn run(
+    app: &AppData,
+    controller: &ProcessController,
+    flags: String,
+) -> Result<(String, Metrics), String> {
+    let output = app
+        .call_typescript(controller, flags)
+        .await
+        .map_err(|e| explain_failure("", &e, None, &app.project_root))?;
+    let metrics = Metrics::parse(&output.stdout).ok_or_else(|| {
+        explain_failure(
+            &output.stdout,
+            &output.stderr,
+            output.status.code(),
+            &app.project_root,
+        )
+    })?;
+    Ok((output.stdout, metrics))
+}
+
 struct Traced {
     metrics: Metrics,
     errors: Vec<String>,
-    stdout: String,
     duration: Duration,
 }
 
-async fn trace(app: &AppData, controller: &ProcessController) -> Result<Traced, String> {
+async fn trace(
+    app: &AppData,
+    controller: &ProcessController,
+    checking: Option<Duration>,
+) -> Result<Traced, String> {
     let started = Instant::now();
-    let (output, normalized) = run_generate_trace(app, controller)
+    let (output, normalized) = run_generate_trace_in_time(app, controller, checking)
         .await
-        .map_err(|e| explain_failure("", &e, None))?;
+        .map_err(|e| explain_failure("", &e, None, &app.project_root))?;
     let CommandOutput {
         status,
         stdout,
@@ -283,7 +433,6 @@ async fn trace(app: &AppData, controller: &ProcessController) -> Result<Traced, 
         (Some(metrics), Ok(())) => Ok(Traced {
             metrics,
             errors: parse_errors(&stdout),
-            stdout,
             duration: started.elapsed(),
         }),
         (metrics, normalized) => {
@@ -294,10 +443,13 @@ async fn trace(app: &AppData, controller: &ProcessController) -> Result<Traced, 
                         "The compiler finished, but TypeSlayer couldn't process its files. Try it again.\n\n```\n{e}\n```"
                     )
                 }
-                Err(e) if metrics.is_some() => {
-                    explain_failure(&stdout, &format!("{stderr}\n{e}"), status.code())
-                }
-                _ => explain_failure(&stdout, &stderr, status.code()),
+                Err(e) if metrics.is_some() => explain_failure(
+                    &stdout,
+                    &format!("{stderr}\n{e}"),
+                    status.code(),
+                    &app.project_root,
+                ),
+                _ => explain_failure(&stdout, &stderr, status.code(), &app.project_root),
             };
             EventGenerateTraceFail::send(
                 app,
@@ -363,48 +515,137 @@ async fn choose_reference(
     Ok((chosen, note))
 }
 
+/// What's good to know before making a trace for the app
+#[derive(Debug, Default)]
+pub struct FirstLook {
+    /// The project has no files of its own, and this is the largest one that it refers to
+    pub instead: Option<Project>,
+    /// It makes so many types that writing them in full takes longer than everything else
+    pub has_many_types: bool,
+    /// How long that took
+    pub checking: Option<Duration>,
+}
+
+/// Only checks it, which doesn't take long compared with a trace. It's fine if that fails: then the trace fails too, and that
+/// says why.
+pub async fn look_first(
+    app: &AppData,
+    controller: &ProcessController,
+) -> Result<FirstLook, String> {
+    let mut timed = app.clone_without_outputs();
+    timed.settings.extra_tsc_flags += " --extendedDiagnostics";
+    let Ok((metrics, errors)) = time(&timed, controller).await else {
+        return Ok(FirstLook::default());
+    };
+    let mut first = FirstLook {
+        instead: None,
+        has_many_types: metrics.types >= MANY_TYPES,
+        checking: Some(metrics.total_duration()),
+    };
+    if metrics.files == 0
+        && errors.is_empty()
+        && let Some(tsconfig) = &app.selected_tsconfig
+        && app.settings.apply_tsc_project_flag
+    {
+        let project = Project {
+            root: app.project_root.clone(),
+            tsconfig: tsconfig.clone(),
+        };
+        let (chosen, _) = choose_reference(&timed, &project, controller).await?;
+        first.instead = Some(chosen);
+    }
+    Ok(first)
+}
+
 /// Checks a project once, with a trace. Quicker than a benchmark, for when it's not about the time.
 pub async fn trace_once(
     base: &AppData,
     project: &Project,
     outputs_dir: PathBuf,
 ) -> Result<(Metrics, Vec<String>), String> {
-    let app = project.app_data(base, outputs_dir).await;
+    // nobody reads the types that this writes
+    let app = project
+        .app_data(base, outputs_dir)
+        .await
+        .without_full_names();
     let controller = ProcessController::that_kills_descendants();
-    let traced = trace(&app, &controller).await?;
+    let traced = trace(&app, &controller, None).await?;
     Ok((traced.metrics, traced.errors))
 }
 
 /// How long only checking takes, to compare projects with each other
-pub async fn measure(base: &AppData, project: &Project) -> Result<(Metrics, usize), String> {
-    let outputs_dir = std::env::temp_dir();
-    let app = project.app_data(base, outputs_dir).await;
+pub async fn measure(base: &AppData, project: &Project) -> Result<Measured, String> {
+    // it can have to write something for the compiler
+    let outputs_dir = std::env::temp_dir().join(format!("typeslayer-{}", generate_session_id()));
+    let mut app = project.app_data(base, outputs_dir.clone()).await;
+    app.settings.extra_tsc_flags += " --listFiles";
     let controller = ProcessController::that_kills_descendants();
-    let output = app
-        .call_typescript(&controller, String::new())
-        .await
-        .map_err(|e| explain_failure("", &e, None))?;
-    let metrics = Metrics::parse(&output.stdout)
-        .ok_or_else(|| explain_failure(&output.stdout, &output.stderr, output.status.code()))?;
-    Ok((metrics, parse_errors(&output.stdout).len()))
+    let result = run(&app, &controller, String::new()).await;
+    let _ = tokio::fs::remove_dir_all(&outputs_dir).await;
+    let (stdout, metrics) = result?;
+    Ok(Measured {
+        note: app.compiler_note(),
+        metrics,
+        errors: parse_errors(&stdout).len(),
+        sources: parse_sources(&stdout),
+    })
+}
+
+/// A project in comparison with others
+pub struct Measured {
+    /// if this wasn't the compiler of the project
+    pub note: Option<String>,
+    pub metrics: Metrics,
+    pub errors: usize,
+    /// The files that were checked. So without declarations, because those are only read.
+    pub sources: HashSet<PathBuf>,
+}
+
+impl Measured {
+    /// At the root of a monorepo there's often a tsconfig that's only for editors or tools. With more errors than files, nobody
+    /// checks anything with it.
+    pub fn is_in_use(&self) -> bool {
+        self.errors <= self.sources.len()
+    }
+}
+
+/// From `--listFiles`
+fn parse_sources(stdout: &str) -> HashSet<PathBuf> {
+    const SOURCES: [&str; 8] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
+    stdout
+        .lines()
+        .map(Path::new)
+        .filter(|path| {
+            path.is_absolute()
+                && path
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(|extension| SOURCES.contains(&extension))
+                // `a.d.ts`, and also `a.d.css.ts`
+                && !path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().contains(".d."))
+                && !path.components().any(|part| part.as_os_str() == "node_modules")
+        })
+        .map(Path::to_path_buf)
+        .collect()
 }
 
 const CONFIG_ADVICE: &str = "The compiler didn't accept the configuration, so it didn't check anything. Fix this in the tsconfig first.";
 
-/// What went wrong and what to do about it. The first line is a summary.
-pub fn explain_failure(stdout: &str, stderr: &str, exit_code: Option<i32>) -> String {
-    let output = format!("{stdout}\n{stderr}");
+/// Why the compiler stopped before it was done and what to do about that, if it's something that's known. The first line is
+/// a summary.
+pub fn reason_for(output: &str, exit_code: Option<i32>, project_root: &Path) -> Option<String> {
     let has = |texts: &[&str]| texts.iter().any(|text| output.contains(text));
     static CONFIG_ERROR: OnceLock<Regex> = OnceLock::new();
     let config_error = CONFIG_ERROR
         .get_or_init(|| Regex::new(r"(?m)^\S.*\.json\(\d+,\d+\): error TS\d+: ").unwrap());
-
-    let how_to_unblock = setup::how_to_unblock(&output);
     let advice = if has(&["TypeSlayer needs TypeScript"]) {
         setup::TOO_OLD
     } else if has(&[
-        "Cannot find module 'typescript",
+        "Error: Cannot find module 'typescript",
         "Cannot find package 'typescript",
+        "Error: Cannot find module '@typescript/native/",
         "tried to access typescript",
     ]) {
         "TypeScript isn't installed in this project. Install the dependencies with the project's package manager, or add `typescript` to the `devDependencies` if it's missing. In a monorepo, check that `project` is the right package."
@@ -418,9 +659,11 @@ pub fn explain_failure(stdout: &str, stderr: &str, exit_code: Option<i32>) -> St
         "The compiler ran out of memory. Make a temporary tsconfig next to this one that extends it and has only part of the files in `include`, and pass that as `project`. Repeat with other parts to find the one that needs all the memory. A type that grows without end is the usual reason."
     } else if has(&["panic:", "goroutine ", "Debug Failure", "SIGSEGV"]) {
         "The compiler crashed. That's a bug in TypeScript, not in the project. Check whether a newer version of TypeScript fixes it, or find the file that causes it by benchmarking parts of the project with a temporary tsconfig."
-    } else if let Some(advice) = &how_to_unblock {
+    } else if let Some(advice) = setup::yarn_pnp_problem(output, project_root) {
         advice
-    } else if config_error.is_match(&output) {
+    } else if let Some(advice) = setup::how_to_unblock(output) {
+        return Some(advice);
+    } else if config_error.is_match(output) {
         CONFIG_ADVICE
     } else if has(&["error TS18002", "error TS18003"]) {
         "There are no files to check. Look at `files`, `include` and `exclude` in the tsconfig, or pass another one as `project`."
@@ -430,11 +673,28 @@ pub fn explain_failure(stdout: &str, stderr: &str, exit_code: Option<i32>) -> St
         "is not recognized as an internal",
     ]) {
         "The package manager of this project, or Node.js, isn't on the PATH of the MCP server."
-    } else if has(&["error TS"]) {
-        CONFIG_ADVICE
     } else {
-        "The compiler stopped before it was done."
+        return None;
     };
+    Some(advice.to_string())
+}
+
+/// What went wrong and what to do about it. The first line is a summary.
+pub fn explain_failure(
+    stdout: &str,
+    stderr: &str,
+    exit_code: Option<i32>,
+    project_root: &Path,
+) -> String {
+    let output = format!("{stdout}\n{stderr}");
+    let advice = reason_for(&output, exit_code, project_root).unwrap_or_else(|| {
+        // whatever else the compiler complains about before it checks anything is in the configuration
+        if output.contains("error TS") {
+            CONFIG_ADVICE.to_string()
+        } else {
+            "The compiler stopped before it was done.".to_string()
+        }
+    });
 
     let mut lines: Vec<&str> = output
         .lines()
@@ -472,6 +732,16 @@ fn is_diagnostic(line: &str) -> bool {
 mod tests {
     use super::*;
     use crate::utils::tests::TempDir;
+
+    #[test]
+    #[cfg(unix)]
+    fn only_counts_files_that_were_checked() {
+        let output = "/r/a.ts\n/r/b.d.ts\n/r/c.d.css.ts\n/r/node_modules/x/index.ts\n/r/data.json\n/r/d.tsx\na.ts(1,14): error TS2322: Type\nFiles:  6\n";
+        assert_eq!(
+            parse_sources(output),
+            HashSet::from([PathBuf::from("/r/a.ts"), PathBuf::from("/r/d.tsx")])
+        );
+    }
 
     #[test]
     fn notices_changed_files() {
@@ -599,7 +869,12 @@ mod tests {
             ("sh: 1: yarn: not found", Some(127), "isn't on the PATH"),
             ("something else", Some(1), "stopped before it was done"),
         ] {
-            let explanation = explain_failure(&format!("{output}\n{DIAGNOSTICS}"), "", code);
+            let explanation = explain_failure(
+                &format!("{output}\n{DIAGNOSTICS}"),
+                "",
+                code,
+                Path::new("/"),
+            );
             assert!(explanation.contains(expected), "{output}: {explanation}");
             assert!(explanation.contains(output.lines().next().unwrap_or("")));
             assert!(!explanation.contains("Check time"));

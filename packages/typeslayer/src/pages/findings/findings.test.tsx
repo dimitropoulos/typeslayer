@@ -39,6 +39,51 @@ test("shows what hangs on a type as a tree", async () => {
   expect(within(tree).getAllByRole("treeitem")).toHaveLength(2);
 });
 
+test("says which line asks for the type that everything is compared with", async () => {
+  const user = userEvent.setup();
+  const { backend } = await openApp("/findings/type-origins");
+  await screen.findByRole("heading", {
+    name: "131 different types are compared with ZodType",
+  });
+  screen.getByText("type Schema = string | ZodType;");
+  await user.click(screen.getByText(/demons\.ts:12/));
+  expect(backend.callsOf("open_file")).toEqual([
+    { path: expect.stringMatching(/demons\.ts:12:1$/) },
+  ]);
+});
+
+test("says what's spread when unions are made again and again", async () => {
+  const user = userEvent.setup();
+  const { backend } = await openApp("/findings/type-origins");
+  await screen.findByRole("heading", {
+    name: "20% of all types are unions that existed already",
+  });
+  screen.getByText("muted: Css");
+  screen.getByText("49 times");
+  await user.click(await screen.findByText(/demons\.ts:20/));
+  expect(backend.callsOf("open_file")).toEqual([
+    { path: expect.stringMatching(/demons\.ts:20:1$/) },
+  ]);
+});
+
+test("adds up what isn't a hot spot by itself", async () => {
+  await openApp("/findings/hot-spots");
+  await screen.findByRole("heading", { name: "calls that are slow together" });
+  screen.getByText("48");
+  screen.getByText(/it uses/);
+  await screen.findByRole("heading", { name: "data that's checked like code" });
+  screen.getByText(/1,300 lines/);
+});
+
+test("shows what imports the source code of a package that's there twice", async () => {
+  await openApp("/findings/duplicate-packages");
+  await screen.findByRole("heading", {
+    name: "one package is there as source code and as declarations",
+  });
+  screen.getByText("589");
+  screen.getByText("41,000");
+});
+
 const metrics = {
   files: 3,
   types: 1_000,
@@ -108,4 +153,12 @@ test("says why the checkers couldn't be measured", async () => {
   });
   await user.click(await screen.findByRole("button", { name: "measure it" }));
   await screen.findByText("There's no compiler here");
+});
+
+test("shows a mapped type that's made again for every type", async () => {
+  await openApp("/findings/type-origins");
+  await screen.findByText(
+    "Possessed is made 2,414 times, each time with all of its properties",
+  );
+  screen.getByText("224,502 properties");
 });

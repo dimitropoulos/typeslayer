@@ -7,6 +7,8 @@ version = "0.3.0"
 authors = ["Dimitri Mitropoulos"]
 edition = "2024"
 license = "MIT"
+homepage = "https://typeslayer.dev"
+repository = "https://github.com/dimitropoulos/typeslayer"
 
 [workspace.dependencies]
 typeslayer_core = { path = "packages/core" }

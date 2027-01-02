@@ -232,13 +232,14 @@ type Answer = (args: never) => unknown;
 export type Answers = Record<string, Answer>;
 
 /** After a run */
-const answers = {
+export const answers = {
   get_version: (): string => "6.6.6",
   get_project_root: (): string => projectRoot,
   get_data_dir: (): string => "/data",
   get_tsconfig_paths: (): string[] => [`${projectRoot}/tsconfig.build.json`],
   get_selected_tsconfig: (): string | null =>
     `${projectRoot}/tsconfig.build.json`,
+  get_compiler_note: () => null,
   get_tsc_example_call: (): string =>
     "npx tsc --noEmit --incremental false --generateTrace /data/outputs",
   get_extra_tsc_flags: (): string => "--noEmit --incremental false",
@@ -338,6 +339,109 @@ const answers = {
   }),
   get_checkers: (): Checkers | null => null,
   measure_checkers: () => null,
+  get_type_errors: (): string[] => [],
+  get_why: () => ({
+    isWorthALook: true,
+    isQuick: false,
+    largest: [
+      {
+        kind: "data",
+        cost: { of: "time", share: 0.12, ms: 1_200 },
+        what: "data that's checked like code, a literal of 1,300 lines",
+        place: { path: weapons, line: 3 },
+      },
+      {
+        kind: "calls",
+        cost: { of: "time", share: 0.04, ms: 400 },
+        what: "calls of `api.summon`, in at least 48 places",
+        place: { path: weapons, line: 8 },
+      },
+    ],
+    origins: [
+      { kind: "package", name: "zod", types: 600 },
+      { kind: "nowhere", name: null, types: 300 },
+      { kind: "project", name: null, types: 100 },
+    ],
+    magnets: [
+      {
+        id: 4,
+        name: "ZodType",
+        package: "zod",
+        path: zod,
+        line: 7,
+        sources: 131,
+        ms: 700,
+        share: 0.6,
+        advice: "Zod has a small base type: accept `z.core.$ZodType`.",
+        mentions: [
+          { path: demons, line: 12, code: "type Schema = string | ZodType;" },
+        ],
+      },
+    ],
+    costly: [],
+    remade: [
+      {
+        path: "/doom/node_modules/csstype/index.d.ts",
+        package: "csstype",
+        types: 200,
+        share: 0.2,
+        different: 40,
+        spreads: [
+          {
+            name: "muted",
+            typeName: "Css",
+            path: demons,
+            line: 20,
+            times: 49,
+          },
+        ],
+      },
+    ],
+    slowCalls: [
+      {
+        name: "api.summon",
+        ms: 900,
+        share: 0.1,
+        places: 48,
+        example: { path: demons, line: 30 },
+        declared: { path: weapons, line: 8 },
+        candidates: 0,
+        advice: "It uses `Extract` or `Exclude`.",
+      },
+    ],
+    data: [
+      {
+        path: weapons,
+        line: 3,
+        lines: 1_300,
+        isGenerated: false,
+        ms: 1_200,
+        share: 0.12,
+      },
+    ],
+    mapped: [
+      {
+        name: "Possessed",
+        path: demons,
+        line: 66,
+        package: "hell",
+        times: 2414,
+        properties: 224502,
+        share: 0.24,
+        over: "Imp.Attacks",
+      },
+    ],
+    twice: [
+      {
+        path: "/doom/libs/armory/src",
+        built: "/doom/libs/armory/dist",
+        files: 589,
+        types: 41_000,
+        share: 0.05,
+        imports: [{ path: demons, line: 2 }],
+      },
+    ],
+  }),
   get_load_bearing_types: () => ({
     types: [
       {

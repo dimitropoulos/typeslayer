@@ -24,17 +24,23 @@ Run \`benchmark\` with the slowest one as \`project\` to find out why.`,
     progress: "type checking the project, with a trace…",
     output: `# Benchmark 1 (the baseline): packages/api/tsconfig.json
 
-Checking took **0.37s** (fastest of 3 runs), out of 0.39s in total. 5,146 types, 1,280 instantiations, 70 files, 24 MB.
+Checking took **0.30s** (fastest of 3 runs), out of 0.35s in total. 1,486 types, 0 instantiations, 91 files, 34 MB.
 
-## Likely causes
+## In short
+
+This costs the most.
+
+1. **86% of the time**, about 0.26s of 0.30s: comparing with an intersection of 701 types. Start at packages/api/src/users.ts:701
+
+## Likely causes, the largest first
 
 1. **Intersections of many types.** Those are checked member by member, every time again. An \`interface\` that \`extends\` the same types is checked once and compared by name, so prefer that where possible.
-   - 701 members: \`User700\` (packages/api/src/users.ts:701)`,
+   - 701 members: \`User700\` (packages/api/src/users.ts:701) [id 1486]`,
   },
   {
     text: "what is that type?",
     command: "npx @typeslayer/cli inspect User700",
-    output: `# \`User700\` (packages/api/src/users.ts:701) [id 5146]
+    output: `# \`User700\` (packages/api/src/users.ts:701) [id 1486]
 
 Declared at packages/api/src/users.ts:701  \`export type User700 = User699 & { field700: string };\`
 

@@ -135,6 +135,26 @@ export const reasonOf = ({ output = "", exitCode, signal }) => {
   return signal ? "it crashed" : "it ended without saying why";
 };
 
+/** What to do about it, if the system doesn't have what the app needs */
+export const howToFix = ({ output = "" }) => {
+  if (process.platform !== "linux") {
+    return undefined;
+  }
+  if (/error while loading shared libraries: \S+: cannot open/.test(output)) {
+    return `The app needs WebKitGTK 4.1, and that isn't installed here. To install it:
+  Ubuntu, Debian  sudo apt install libwebkit2gtk-4.1-0
+  Fedora          sudo dnf install webkit2gtk4.1
+  Arch            sudo pacman -S webkit2gtk-4.1
+Or use the command line, which doesn't need it: npx @typeslayer/cli
+That has the MCP server too: npx -y @typeslayer/cli mcp`;
+  }
+  if (/version [`']GLIBC\S* not found/.test(output)) {
+    return `The app needs glibc 2.39 or later (like Ubuntu 24.04 or Debian 13), and this system has an older one.
+The command line works here, and it has the MCP server too: npx @typeslayer/cli`;
+  }
+  return undefined;
+};
+
 /** Like `get_platform` in `packages/core/src/utils.rs` */
 const describePlatform = () => {
   const arch = { x64: "x86_64" }[process.arch] ?? process.arch;

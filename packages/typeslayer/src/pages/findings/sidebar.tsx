@@ -15,9 +15,10 @@ import {
   useLoadBearingTypes,
   useTypeGraphLimitedNodeAndLinkStats,
   useTypeKinds,
+  useWhy,
 } from "../../hooks/tauri-hooks";
 import type { LinkKind, NodeStatKind } from "../../types/type-graph";
-import { NORMAL_LIMIT, useFindings } from "./use-findings";
+import { addsUp, isMinorLimit, useFindings } from "./use-findings";
 import { type CategoryId, categories } from "./categories";
 import { useCategory } from "./use-category";
 
@@ -70,7 +71,12 @@ export const isLimit = (categoryId: CategoryId): categoryId is LimitId =>
 const groups: { title: string; categoryIds: CategoryId[] }[] = [
   {
     title: "problems",
-    categoryIds: ["perf_hotSpots", "bundle_duplicatePackages", "perf_checkers"],
+    categoryIds: [
+      "types_origins",
+      "perf_hotSpots",
+      "bundle_duplicatePackages",
+      "perf_checkers",
+    ],
   },
   { title: "type-level limits", categoryIds: [...typeLevelLimits] },
   { title: "largest types", categoryIds: typeMetrics },
@@ -97,6 +103,7 @@ const useValue = () => {
   const { data: sourceFiles } = useCompilationFiles();
   const { data: relations } = useLinkKindDataByKind();
   const { data: loadBearing } = useLoadBearingTypes();
+  const { data: why } = useWhy();
   const { data: largestDisplay } = useLargestDisplayValues();
 
   return (categoryId: CategoryId): number | undefined => {
@@ -112,10 +119,22 @@ const useValue = () => {
       return typeGraph && (typeGraph.linkStats[kind]?.byTarget.max ?? 0);
     }
     switch (categoryId) {
-      case "perf_hotSpots":
-        return analyzeTrace?.hotSpots.length;
+      case "types_origins":
+        return (
+          why && why.magnets.length + why.remade.length + why.mapped.length
+        );
+      case "perf_hotSpots": {
+        const { data, slowCalls } = addsUp(why);
+        return (
+          analyzeTrace &&
+          analyzeTrace.hotSpots.length + data.length + slowCalls.length
+        );
+      }
       case "bundle_duplicatePackages":
-        return analyzeTrace?.duplicatePackages.length;
+        return (
+          analyzeTrace &&
+          analyzeTrace.duplicatePackages.length + (why?.twice.length ?? 0)
+        );
       case "types_loadBearing":
         return loadBearing && (loadBearing.types[0]?.hanging ?? 0);
       case "trivia_sourceFiles":
@@ -177,7 +196,7 @@ export const Sidebar = () => {
 
   const isProblem = (categoryId: CategoryId) =>
     isLimit(categoryId)
-      ? categoryId !== NORMAL_LIMIT && (getValue(categoryId) ?? 0) > 0
+      ? !isMinorLimit(categoryId) && (getValue(categoryId) ?? 0) > 0
       : problems.has(`/findings/${categories[categoryId].route}`);
 
   return (

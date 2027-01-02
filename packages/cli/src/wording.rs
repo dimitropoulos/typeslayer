@@ -1,7 +1,7 @@
 use regex::{Captures, Regex};
 use std::sync::OnceLock;
 
-const MCP_SERVER: &str = "You use it through the tools of its MCP server. If you don't have those tools, tell the user how to add it: the command is `npx -y typeslayer mcp`.";
+const MCP_SERVER: &str = "You use it through the tools of its MCP server. If you don't have those tools, tell the user how to add it: the command is `npx -y typeslayer mcp`, or `pnpm dlx typeslayer mcp` if the project only allows pnpm.";
 const COMMAND_LINE: &str =
     "`benchmark` is the command to start with, and the others are about the last benchmark.";
 
@@ -15,7 +15,7 @@ pub fn for_command_line(text: &str) -> String {
     static PARAMETER: OnceLock<Regex> = OnceLock::new();
     let parameter = PARAMETER.get_or_init(|| {
         Regex::new(
-            r"`(new_baseline|measure|own_code_only|limit|offset|attach_bug_report|type_id|did_not_work)(?:: ([^`]+))?`",
+            r"`(new_baseline|with_own_version|measure|own_code_only|limit|offset|attach_bug_report|type_id|did_not_work)(?:: ([^`]+))?`",
         )
         .unwrap()
     });
@@ -44,6 +44,9 @@ pub fn for_command_line(text: &str) -> String {
             .map_or("", |m| m.as_str());
         format!("`guide {topic}`")
     });
+    // a table of `query` has a column with the name of a parameter
+    const COLUMN: &str = "compared), `type_id`";
+    let text = text.replace(COLUMN, "compared), `type\u{200b}_id`");
     let text = parameter.replace_all(&text, |captures: &Captures| {
         let name = captures[1].replace('_', "-");
         match captures.get(2).map(|value| value.as_str()) {
@@ -52,6 +55,7 @@ pub fn for_command_line(text: &str) -> String {
         }
     });
     let text = text
+        .replace('\u{200b}', "")
         .replace("`find_projects`", "`find-projects`")
         .replace("`open_in_app`", "`open`")
         .replace("`bug_report`", "`bug-report`");

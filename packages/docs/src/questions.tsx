@@ -189,19 +189,30 @@ export const questions: Doc[] = [
     title: "which versions of TypeScript does it work with?",
     name: "TypeScript versions",
     summary:
-      "TypeSlayer needs TypeScript 7.1 or later. here's why, and what to do if other tools of yours aren't ready for that.",
+      "TypeSlayer works with every version of TypeScript, because it brings its own 7 for projects that have an older one. here's what that means for you.",
     body: (
       <Stack
         sx={{
           gap: 1,
         }}
       >
-        <Typography>7.1 and later.</Typography>
+        <Typography>
+          7.1 and later. if your project has an older one, TypeSlayer uses the
+          version 7 that it brings along, and nothing in your project changes.
+          what makes types slow is mostly the same in both, so what you find
+          there helps your own version too.
+        </Typography>
+        <Typography>
+          to see what it's worth for the version that you have now, run{" "}
+          <InlineCode>
+            npx @typeslayer/cli benchmark --with-own-version
+          </InlineCode>
+          . that times your project with both.
+        </Typography>
         <Typography>
           if you have performance problems and you're not on TypeScript 7 yet,
           then upgrading is the best thing you can do, and you may not even need
-          TypeSlayer anymore after that. if you can't upgrade, use an older
-          version of TypeSlayer: <InlineCode>npx typeslayer@0.1.32</InlineCode>.
+          TypeSlayer anymore after that.
         </Typography>
         <Typography>a few things that are good to know:</Typography>
         <Typography>
@@ -900,6 +911,46 @@ npm install --save-dev @vue/content-mapper@alpha`}
         <Typography>
           and to keep an eye on all of them,{" "}
           <DocLink id="ci">your CI can check several at once</DocLink>.
+        </Typography>
+      </Stack>
+    ),
+  },
+  {
+    id: "yarn-pnp",
+    title: "does it work with Yarn Plug'n'Play?",
+    name: "Yarn Plug'n'Play",
+    summary:
+      "TypeScript 7 doesn't support Yarn Plug'n'Play yet, so TypeSlayer can't look at a project that uses it. here's what to do instead.",
+    body: (
+      <Stack
+        sx={{
+          gap: 1,
+        }}
+      >
+        <Typography>
+          not yet, because TypeScript 7 doesn't. it can't find any of your
+          packages, so you get{" "}
+          <InlineCode>TS2307: Cannot find module</InlineCode> for all of them.
+          it's the same if you run <InlineCode>yarn tsc</InlineCode> yourself.
+        </Typography>
+        <Typography>
+          until then, tell Yarn to make a normal{" "}
+          <InlineCode>node_modules</InlineCode>. put this in{" "}
+          <InlineCode>.yarnrc.yml</InlineCode>, and run{" "}
+          <InlineCode>yarn install</InlineCode>:
+        </Typography>
+        <Code value="nodeLinker: node-modules" disableSyntaxHighlighting />
+        <Typography>
+          if you don't want that in your project, do it in a separate git
+          worktree. what makes your types slow is the same in there.
+        </Typography>
+        <Typography>
+          TypeSlayer is ready for it, so once TypeScript can do it, this works
+          without changing anything.{" "}
+          <ExternalLink href="https://github.com/microsoft/TypeScript/issues/63769">
+            this is where they're talking about that
+          </ExternalLink>
+          .
         </Typography>
       </Stack>
     ),

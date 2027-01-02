@@ -6,7 +6,8 @@ import { createRequire } from "node:module";
 import { constants } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { reportLaunchFailure } from "./launch-failure.js";
+import { howToFix, reportLaunchFailure } from "./launch-failure.js";
+import { withoutSnap } from "./snap.js";
 
 // `typeslayer mcp` talks to an agent over stdout, so everything that's for a human has to go to stderr.
 
@@ -37,6 +38,16 @@ const findBinary = () => {
     const packageJson = require.resolve(`@typeslayer/${platform}/package.json`);
     const binary = join(dirname(packageJson), binaryName);
     return existsSync(binary) ? binary : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+// For projects with a version of TypeScript that's too old. It has to be one that's installed along with this, so that nothing
+// has to be downloaded while someone waits.
+const ownTypeScript = () => {
+  try {
+    return dirname(require.resolve("typescript/package.json"));
   } catch {
     return undefined;
   }
@@ -75,8 +86,10 @@ const run = binary =>
     const proc = spawn(binary, process.argv.slice(2), {
       stdio: ["inherit", "inherit", "pipe"],
       env: {
-        ...process.env,
+        ...withoutSnap(process.env),
         USER_CWD: userCwd,
+        TYPESLAYER_TYPESCRIPT:
+          process.env.TYPESLAYER_TYPESCRIPT ?? ownTypeScript(),
       },
     });
     proc.stderr.on("data", chunk => {
@@ -143,6 +156,10 @@ const main = async () => {
 
   const { code, failure } = await run(binary);
   if (failure) {
+    const advice = howToFix(failure);
+    if (advice) {
+      console.error(`\n${advice}\n`);
+    }
     await reportLaunchFailure({
       stage: "program",
       ...failure,

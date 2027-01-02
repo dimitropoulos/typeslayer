@@ -43,7 +43,7 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
         .plugin(tauri_plugin_upload::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
-            app.manage(ProcessController::new());
+            app.manage(ProcessController::that_kills_descendants());
             app.manage(app_data);
             launch::reached(launch::LaunchStage::Interface);
 
@@ -132,12 +132,15 @@ pub async fn run_tauri_app(app_data: &'static Mutex<app_data::AppData>) {
             commands::text_files::read_text_file,
             commands::text_files::save_config,
             commands::treemap::get_treemap_data,
+            commands::treemap::get_why,
+            commands::treemap::get_type_errors,
             commands::trivia::get_app_stats,
             commands::trivia::get_available_editors,
             commands::trivia::get_compilation_files,
             commands::trivia::get_link_kind_data_by_kind,
             commands::trivia::get_output_file_sizes,
             commands::trivia::get_tsc_example_call,
+            commands::trivia::get_compiler_note,
             commands::trivia::get_type_kinds,
             commands::trivia::get_largest_display_values,
             commands::upload::upload_analyze_trace,

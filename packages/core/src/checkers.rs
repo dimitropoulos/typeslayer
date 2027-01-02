@@ -291,7 +291,14 @@ async fn measure_in(
         let output = app.call_typescript(controller, flags).await?;
         Metrics::parse(&output.stdout)
             .filter(|metrics| metrics.files > 0)
-            .ok_or_else(|| explain_failure(&output.stdout, &output.stderr, output.status.code()))
+            .ok_or_else(|| {
+                explain_failure(
+                    &output.stdout,
+                    &output.stderr,
+                    output.status.code(),
+                    &app.project_root,
+                )
+            })
     };
     remove_compiler_outputs(directory)?;
     let trace = make_cli_arg("--generateTrace", &directory.to_string_lossy());

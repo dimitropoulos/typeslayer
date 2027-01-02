@@ -1,8 +1,9 @@
 import Replay from "@mui/icons-material/Replay";
-import { Box, Button, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import {
   cellSelectionStyles,
   CellText,
+  Code,
   Headline,
   headingStyles,
   Mark,
@@ -16,8 +17,15 @@ import {
   stripPackageJson,
 } from "../../components/utils";
 import { useRun } from "../../contexts/run-context";
-import { useProjectRoot, useSelectedTsconfig } from "../../hooks/tauri-hooks";
+import {
+  useProjectRoot,
+  useSelectedTsconfig,
+  useTypeErrors,
+  useWhy,
+} from "../../hooks/tauri-hooks";
 import { type Finding, useFindings, useTotals } from "../findings/use-findings";
+import { CompilerErrors, findErrors } from "./compiler-errors";
+import { Largest } from "./largest";
 
 const Stat = ({
   value,
@@ -70,6 +78,26 @@ const Row = ({
   </Box>
 );
 
+/** They don't stop anything, but what's missing isn't measured */
+const TypeErrors = ({ errors }: { errors: string[] }) => (
+  <Stack component="section" id="type-errors" sx={{ gap: 0.75 }}>
+    <Typography variant="h3" component="h2" sx={{ mb: 1 }}>
+      {errors.length === 1
+        ? "one type error"
+        : `${errors.length.toLocaleString()} type errors`}
+    </Typography>
+    <CompilerErrors errors={findErrors(errors.join("\n"))} />
+    {errors.length > 5 && (
+      <Code
+        title="all of them"
+        value={errors.join("\n")}
+        disableSyntaxHighlighting
+        maxHeight={360}
+      />
+    )}
+  </Stack>
+);
+
 const numbers = ["no", "one", "two", "three", "four", "five", "six", "seven"];
 
 export const DonePage = () => {
@@ -78,6 +106,9 @@ export const DonePage = () => {
   const { data: tsconfig } = useSelectedTsconfig();
   const findings = useFindings();
   const totals = useTotals();
+  const { data: why } = useWhy();
+  const causes = why?.largest ?? [];
+  const { data: typeErrors = [] } = useTypeErrors();
   const problems = findings.filter(({ isProblem }) => isProblem).length;
 
   return (
@@ -88,8 +119,23 @@ export const DonePage = () => {
       >
         <Box sx={{ flex: "1 1 420px" }}>
           <Headline>
-            {problems === 0 ? (
-              "done. nothing stands out"
+            {why?.isWorthALook && why.isQuick ? (
+              "done. it's quick already"
+            ) : why?.isWorthALook ? (
+              <>
+                done. start with{" "}
+                <Molten>
+                  {causes.length === 1
+                    ? "the largest cause"
+                    : `the ${numbers[causes.length]} largest causes`}
+                </Molten>
+              </>
+            ) : problems === 0 ? (
+              why ? (
+                "done. the types look good"
+              ) : (
+                "done"
+              )
             ) : (
               <>
                 done.{" "}
@@ -142,6 +188,30 @@ export const DonePage = () => {
         <Stat value={totals.relations} label="relations between them" />
         <Stat value={totals.files} label="files" />
       </Stack>
+
+      {typeErrors.length > 0 && (
+        <Alert severity="warning">
+          <Typography>
+            TypeScript reported{" "}
+            <strong>
+              {typeErrors.length === 1
+                ? "one error"
+                : `${typeErrors.length.toLocaleString()} errors`}
+            </strong>{" "}
+            (they're at the end of this page). it checked everything anyway, so
+            this is as good as without them. only what it can't find, like a
+            module that isn't installed, isn't in here.
+          </Typography>
+        </Alert>
+      )}
+
+      {causes.length > 0 && (
+        <Largest
+          causes={causes}
+          areSmall={!why?.isWorthALook}
+          isQuick={why?.isQuick ?? false}
+        />
+      )}
 
       <Box>
         <Box
@@ -197,6 +267,8 @@ export const DonePage = () => {
           </Stack>
         </Stack>
       </Box>
+
+      {typeErrors.length > 0 && <TypeErrors errors={typeErrors} />}
     </Page>
   );
 };

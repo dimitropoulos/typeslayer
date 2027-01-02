@@ -2,6 +2,7 @@ pub mod command;
 pub mod compiler;
 pub mod edit_config;
 pub mod init;
+pub mod old_config;
 pub mod settings;
 
 use crate::{
@@ -12,14 +13,18 @@ use crate::{
     analyze_trace::{AnalyzeTraceResult, constants::ANALYZE_TRACE_FILENAME},
     app_data::{
         command::{PackageJSON, PackageManager, TSCCommand},
-        compiler::{DEFAULT_FLAGS, fix_dashes, launch_script, missing_flag},
+        compiler::{
+            DEFAULT_FLAGS, OLD_DEFAULT_FLAGS, OLD_MEMORY, fix_dashes, launch_script, missing_flag,
+        },
         init::{
             config_in, init_analyze_trace, init_cpu_profile, init_project_root,
-            init_selected_tsconfig_with, init_session_id, init_settings, init_type_graph,
-            init_types_and_trace, init_verbose, init_version_and_maybe_clear_outputs,
+            init_selected_tsconfig_with, init_session_id, init_settings, init_type_errors,
+            init_type_graph, init_types_and_trace, init_verbose,
+            init_version_and_maybe_clear_outputs,
         },
         settings::Settings,
     },
+    generate::TYPE_ERRORS_FILENAME,
     layercake::LayerCake,
     process_controller::{CommandOutput, ProcessController},
     type_graph::{TYPE_GRAPH_FILENAME, TypeGraph},
@@ -34,7 +39,7 @@ use crate::{
     },
 };
 use serde::{Deserialize, Serialize};
-use std::{cmp::Ordering, path::PathBuf};
+use std::{borrow::Cow, cmp::Ordering, path::PathBuf};
 use std::{fs::File, io::BufReader};
 use tokio::fs;
 use tracing::{debug, error, info, warn};
@@ -56,6 +61,17 @@ impl AppMode {
     }
 }
 
+/// Says which project the files in the outputs directory are about
+const OUTPUTS_OF_FILENAME: &str = "project.json";
+
+#[derive(Debug, PartialEq, Deserialize, Serialize)]
+struct OutputsOf {
+    root: PathBuf,
+    tsconfig: Option<PathBuf>,
+}
+
+const FULL_NAMES: &str = "--noErrorTruncation";
+
 #[derive(Clone)]
 pub struct AppData {
     pub project_root: PathBuf,
@@ -63,9 +79,13 @@ pub struct AppData {
     pub trace_json: Vec<TraceEvent>,
     pub analyze_trace: Option<AnalyzeTraceResult>,
     pub cpu_profile: Option<String>,
+    /// what the compiler reported when it made them
+    pub type_errors: Vec<String>,
     pub tsconfig_paths: Vec<PathBuf>,
     pub selected_tsconfig: Option<PathBuf>,
     pub package_manager: PackageManager,
+    /// Use the TypeScript of the project, no matter how old it is. That only works without a trace.
+    pub project_compiler: bool,
     pub settings: Settings,
     pub verbose: bool,
     pub cake: LayerCake,
@@ -101,17 +121,6 @@ impl AppData {
 
         let project_root = init_project_root(&mut cake);
         let outputs_dir = data_dir.join(OUTPUTS_DIRECTORY);
-        let mut types_json = Vec::new();
-        let mut trace_json = Vec::new();
-        let mut analyze_trace = None;
-        let mut type_graph = None;
-        let mut cpu_profile = None;
-        if uses_outputs {
-            (types_json, trace_json) = init_types_and_trace(&outputs_dir, &project_root).await;
-            analyze_trace = init_analyze_trace(&outputs_dir).await;
-            type_graph = init_type_graph(&outputs_dir).await;
-            cpu_profile = init_cpu_profile(&outputs_dir).await;
-        }
         let settings = init_settings(&mut cake);
         let verbose = init_verbose(&mut cake);
         let session_id = init_session_id(&mut cake);
@@ -128,16 +137,18 @@ impl AppData {
         let mut app = Self {
             project_root,
             package_manager,
-            types_json,
-            trace_json,
-            analyze_trace,
-            cpu_profile,
+            project_compiler: false,
+            types_json: Vec::new(),
+            trace_json: Vec::new(),
+            analyze_trace: None,
+            cpu_profile: None,
+            type_errors: Vec::new(),
             tsconfig_paths: Vec::new(),
             selected_tsconfig: None,
             settings,
             verbose,
             cake,
-            type_graph,
+            type_graph: None,
             data_dir,
             outputs_dir,
             platform,
@@ -148,6 +159,8 @@ impl AppData {
         if uses_outputs {
             app.discover_tsconfigs().await?;
             app.selected_tsconfig = init_selected_tsconfig_with(&mut app.cake, &app.tsconfig_paths);
+            app.select_last_tsconfig();
+            app.load_outputs().await;
             app.update_typeslayer_config_toml().await;
         }
         // the app isn't there before it shows something, see `launch.rs`
@@ -161,7 +174,135 @@ impl AppData {
         self.outputs_dir.clone()
     }
 
+    fn current_project(&self) -> OutputsOf {
+        OutputsOf {
+            root: self.project_root.clone(),
+            tsconfig: self.selected_tsconfig.clone(),
+        }
+    }
+
+    /// `None` if nobody knows, like for files that someone put there
+    fn outputs_of(&self) -> Option<OutputsOf> {
+        let json = std::fs::read(self.outputs_dir.join(OUTPUTS_OF_FILENAME)).ok()?;
+        serde_json::from_slice(&json).ok()
+    }
+
+    /// The outputs are about this project from now on. Every project has the same directory, so this is how to know whose they are.
+    pub fn claim_outputs(&self) -> Result<(), String> {
+        let path = self.outputs_dir.join(OUTPUTS_OF_FILENAME);
+        let json = serde_json::to_vec(&self.current_project()).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&self.outputs_dir)
+            .and_then(|()| std::fs::write(&path, json))
+            .map_err(|e| format!("Failed to write {path:?}: {e}"))
+    }
+
+    /// Goes on with the tsconfig of last time, if nobody asked for another one
+    fn select_last_tsconfig(&mut self) {
+        if self.cake.has_env("TSCONFIG") || self.cake.has_flag("--tsconfig") {
+            return;
+        }
+        if let Some(last) = self.outputs_of()
+            && last.root == self.project_root
+            && let Some(tsconfig) = last.tsconfig
+            && self.tsconfig_paths.contains(&tsconfig)
+        {
+            self.selected_tsconfig = Some(tsconfig);
+        }
+    }
+
+    pub fn has_full_names(&self) -> bool {
+        self.settings.extra_tsc_flags.contains(FULL_NAMES)
+    }
+
+    /// Has the compiler shorten long types. In full they can take twice as much time and memory, or a lot more.
+    pub fn without_full_names(&self) -> Self {
+        let mut app = self.clone_without_outputs();
+        let flags = &mut app.settings.extra_tsc_flags;
+        *flags = flags.replace(FULL_NAMES, "");
+        app
+    }
+
+    /// With a large project, the outputs can be gigabytes
+    pub fn clone_without_outputs(&self) -> Self {
+        Self {
+            types_json: Vec::new(),
+            trace_json: Vec::new(),
+            analyze_trace: None,
+            cpu_profile: None,
+            type_errors: Vec::new(),
+            type_graph: None,
+            project_compiler: self.project_compiler,
+            verbose: self.verbose,
+            project_root: self.project_root.clone(),
+            tsconfig_paths: self.tsconfig_paths.clone(),
+            selected_tsconfig: self.selected_tsconfig.clone(),
+            package_manager: self.package_manager.clone(),
+            settings: self.settings.clone(),
+            cake: self.cake.clone(),
+            data_dir: self.data_dir.clone(),
+            outputs_dir: self.outputs_dir.clone(),
+            platform: self.platform.clone(),
+            version: self.version.clone(),
+            session_id: self.session_id.clone(),
+            mode: self.mode.clone(),
+        }
+    }
+
+    pub fn forget_outputs(&mut self) {
+        self.types_json = Vec::new();
+        self.trace_json = Vec::new();
+        self.analyze_trace = None;
+        self.cpu_profile = None;
+        self.type_errors = Vec::new();
+        self.type_graph = None;
+    }
+
+    /// Also in a file, so that they're still there the next time that the app starts
+    pub fn set_type_errors(&mut self, errors: Vec<String>) {
+        let path = self.outputs_dir.join(TYPE_ERRORS_FILENAME);
+        let written = serde_json::to_vec(&errors)
+            .map_err(|e| e.to_string())
+            .and_then(|json| std::fs::write(&path, json).map_err(|e| e.to_string()));
+        if let Err(e) = written {
+            error!("Failed to write {path:?}: {e}");
+        }
+        self.type_errors = errors;
+    }
+
+    /// Only what's about this project. The files of another one stay there, for when someone goes back to it.
+    async fn load_outputs(&mut self) {
+        self.forget_outputs();
+        if self
+            .outputs_of()
+            .is_some_and(|other| other != self.current_project())
+        {
+            return;
+        }
+        (self.types_json, self.trace_json) =
+            init_types_and_trace(&self.outputs_dir, &self.project_root).await;
+        self.analyze_trace = init_analyze_trace(&self.outputs_dir).await;
+        self.type_graph = init_type_graph(&self.outputs_dir).await;
+        self.cpu_profile = init_cpu_profile(&self.outputs_dir).await;
+        self.type_errors = init_type_errors(&self.outputs_dir);
+    }
+
+    pub async fn select_tsconfig(&mut self, tsconfig: Option<PathBuf>) {
+        if self.selected_tsconfig != tsconfig {
+            self.selected_tsconfig = tsconfig;
+            self.load_outputs().await;
+        }
+    }
+
     pub async fn set_project_root(&mut self, new_root: PathBuf) -> Result<(), String> {
+        let before = self.current_project();
+        let result = self.change_project_root(new_root).await;
+        if self.current_project() != before {
+            self.load_outputs().await;
+        }
+        result
+    }
+
+    async fn change_project_root(&mut self, new_root: PathBuf) -> Result<(), String> {
         if !new_root.exists() {
             self.selected_tsconfig = None;
             self.tsconfig_paths = vec![];
@@ -250,11 +391,15 @@ impl AppData {
 
     pub fn get_tsc_call(&self, user_flags: &str) -> TSCCommand {
         let mut args = self.node_command();
+        let is_old = self.project_compiler && !self.is_in_go();
+        if is_old {
+            args.push(OLD_MEMORY);
+        }
 
         args.push("--eval");
 
         // Only here to satisfy lifetimes. Super let when?
-        let compiler_script = format!(r#""{}""#, launch_script(&self.project_root));
+        let compiler_script = format!(r#""{}""#, launch_script(self.compiler()));
         args.push(&compiler_script);
 
         // This "dummy-arg" `slay-gurrrl-slay` is seemingly unavoidable for three reasons:
@@ -265,7 +410,11 @@ impl AppData {
         args.push("slay-gurrrl-slay");
 
         // Before the extra flags, because the last one wins and that leaves the user free to choose differently.
-        args.extend(DEFAULT_FLAGS);
+        args.extend(if is_old {
+            OLD_DEFAULT_FLAGS
+        } else {
+            DEFAULT_FLAGS
+        });
 
         let extra_flags = fix_dashes(&self.settings.extra_tsc_flags);
         if !extra_flags.is_empty() {
@@ -321,14 +470,25 @@ impl AppData {
     ) -> Result<CommandOutput, String> {
         let cwd = &self.project_root;
         info!("[run_compiler] Working directory: {:?}", cwd);
+        // Only a trace has types that someone reads. The compiler also writes the message of an error that a comment ignores,
+        // and in full that can be gigabytes.
+        let mut app = if flags.contains("--generateTrace") {
+            Cow::Borrowed(self)
+        } else {
+            Cow::Owned(self.without_full_names())
+        };
         loop {
-            let tsc_command = self.get_tsc_call(&flags);
+            let tsc_command = app.get_tsc_call(&flags);
             info!("[run_compiler] Executing command: {}", tsc_command);
             let output = process_controller
                 .run_command(tsc_command.into_process(cwd))
                 .await?
                 .ok_or("Command canceled")?;
 
+            if let Some(translated) = app.with_translated_tsconfig(&output.stdout).await {
+                app = Cow::Owned(translated);
+                continue;
+            }
             let known = format!("{} {flags}", self.settings.extra_tsc_flags);
             let Some(missing) = missing_flag(&output.stdout, &known) else {
                 return Ok(output);
@@ -445,11 +605,7 @@ impl AppData {
             }
         }
 
-        self.types_json.clear();
-        self.trace_json.clear();
-        self.analyze_trace = None;
-        self.cpu_profile = None;
-        self.type_graph = None;
+        self.forget_outputs();
         debug!(
             "[clear_outputs_dir] Cleared outputs directory: {}",
             outputs_dir.display()
