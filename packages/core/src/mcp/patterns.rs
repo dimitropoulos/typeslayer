@@ -13,7 +13,7 @@ use regex::Regex;
 use serde::Serialize;
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::LazyLock,
 };
 
@@ -61,7 +61,7 @@ pub struct SlowCalls {
     pub declared: Option<Place>,
     /// how many others have that name, if it isn't clear which one it is. With none, it's most likely from a dependency
     pub candidates: usize,
-    pub advice: Option<&'static str>,
+    pub advice: Option<String>,
 }
 
 /// What a program is made of, apart from the code that's checked
@@ -79,7 +79,11 @@ impl<'a> Program<'a> {
         for path in files {
             if let Some(package) = package_of(path) {
                 program.packages.insert(package);
-            } else if path.ends_with(".d.ts") && !is_standard_library(path) {
+            } else if [".d.ts", ".d.mts", ".d.cts"]
+                .iter()
+                .any(|end| path.ends_with(end))
+                && !is_standard_library(path)
+            {
                 program.declarations.push(path);
             }
         }
@@ -386,7 +390,7 @@ pub fn find_slow_calls(
         calls.advice = calls
             .declared
             .as_ref()
-            .and_then(|place| advice_for(place, sources));
+            .and_then(|place| advice_for(place, files, sources));
     }
     slow
 }
@@ -489,8 +493,10 @@ fn find_declaration(
     ]);
     let in_declarations = compile(&[
         r"^(?:export\s+)?(?:declare\s+)?(?:function|const|let)\s+{0}\b",
-        r"^\s+(?:(?:static|readonly|abstract)\s+)*{0}\s*(?:<[^;\n]*)?[(:]",
+        r"^\s+(?:(?:static|readonly|abstract)\s+)*{0}\s*(?:\?\s*)?(?::\s*)?[(<]",
     ]);
+    // that's only a function if its type is one
+    let in_properties = compile(&[r"^\s+(?:(?:static|readonly|abstract)\s+)*{0}\s*:"]);
 
     let handed_out = compile(&[r"[{,]\s*{0}\s*[,}]"]);
 
@@ -524,10 +530,16 @@ fn find_declaration(
     let mut found = search(&mut code, &declares);
     // an interface in the project can have a method with the same name as a class that's only there as declarations
     if found.is_empty() || is_method {
-        found.extend(search(
-            &mut program.declarations.iter().copied(),
-            &in_declarations,
-        ));
+        let mut declarations = program.declarations.iter().copied();
+        let functions = search(&mut declarations, &in_declarations);
+        if functions.is_empty() {
+            let mut declarations = program.declarations.iter().copied();
+            found.extend(search(&mut declarations, &in_properties));
+        }
+        found.extend(functions);
+        // a file with declarations can be one of those that were checked too
+        found.sort();
+        found.dedup_by(|a, b| a.0 == b.0);
     }
     let candidates = found.len();
     if candidates > 1 {
@@ -627,22 +639,77 @@ fn is_module(path: &str, import: &str) -> bool {
 }
 
 /// What to do about it, if the signature has something that was measured to be slow when it's generic
-fn advice_for(place: &Place, sources: &mut SourceFiles) -> Option<&'static str> {
+fn advice_for(place: &Place, files: &[FileCost], sources: &mut SourceFiles) -> Option<String> {
     const LINES: usize = 12;
     let text = sources.get(&place.path)?;
     let lines = text.lines().skip(place.line.checked_sub(1)?).take(LINES);
     let signature = lines.collect::<Vec<_>>().join("\n");
     if signature.contains("Extract<") || signature.contains("Exclude<") {
         return Some(
-            "It uses `Extract` or `Exclude`, and that goes over every member of the union for each call. A lookup is made once: `type ByType = { [E in Events as E[\"type\"]]: E }`, and then `ByType[K]`.",
+            "It uses `Extract` or `Exclude`, and that goes over every member of the union for each call. A lookup is made once: `type ByType = { [E in Events as E[\"type\"]]: E }`, and then `ByType[K]`.".to_string(),
         );
     }
     if signature.contains("ReturnType<typeof") || signature.contains("Parameters<typeof") {
         return Some(
-            "It uses `ReturnType<typeof …>` or `Parameters<typeof …>`. If that's with a type parameter, then it can't be worked out, and all of it is compared every time. Write the type down as an `interface`, or as a mapped type with an entry for every key, and look it up there.",
+            "It uses `ReturnType<typeof …>` or `Parameters<typeof …>`. If that's with a type parameter, then it can't be worked out, and all of it is compared every time. Write the type down as an `interface`, or as a mapped type with an entry for every key, and look it up there.".to_string(),
         );
     }
-    None
+    // only the signature itself, and not what comes after it
+    let signature = statement(&signature);
+    let (name, shapes) = tries_shapes(signature, &place.path, files, sources)?;
+    Some(format!(
+        "It works out `{name}` for every call, and that tries up to {shapes} shapes, one after the other. Comparing with a generic interface makes new types each time. So try the shape that most calls have first, and only with the properties that are needed, like `T extends {{ _output: infer O }}`. Then compare the results for unusual types too, because two shapes can give different ones."
+    ))
+}
+
+/// Up to the semicolon that ends it, and not one that's in an object type
+fn statement(text: &str) -> &str {
+    let mut depth = 0;
+    let end = text.char_indices().find(|(_, c)| {
+        depth += match c {
+            '{' | '(' | '[' => 1,
+            '}' | ')' | ']' => -1,
+            _ => 0,
+        };
+        depth < 0 || (depth == 0 && *c == ';')
+    });
+    &text[..end.map_or(text.len(), |(end, _)| end)]
+}
+
+/// A conditional type in the signature that infers from one shape after the other, and how many those are
+fn tries_shapes(
+    signature: &str,
+    path: &str,
+    files: &[FileCost],
+    sources: &mut SourceFiles,
+) -> Option<(String, usize)> {
+    static USED: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b([A-Za-z_$][\w$]*)<").expect("the regex to be valid"));
+    static SHAPE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\bextends\s[^?]*\binfer\b").expect("the regex to be valid"));
+    let names: BTreeSet<&str> = USED
+        .captures_iter(signature)
+        .filter_map(|used| Some(used.get(1)?.as_str()))
+        .collect();
+    let code = files.iter().map(|file| file.path.as_str());
+    let paths: Vec<&str> = std::iter::once(path)
+        .chain(code.filter(|path| package_of(path).is_none()))
+        .collect();
+    let most = names.into_iter().filter_map(|name| {
+        let declares = format!("type {name}<");
+        let body = paths.iter().find_map(|path| {
+            let text = sources.get(path)?;
+            Some(statement(&text[text.find(&declares)?..]).to_string())
+        })?;
+        // only what it tries for the same type
+        let parameter = body[declares.len()..].split([' ', ',', '>']).next()?;
+        let shapes = SHAPE
+            .find_iter(&body)
+            .filter(|shape| body[..shape.start()].trim_end().ends_with(parameter))
+            .count();
+        (shapes >= 2).then(|| (name.to_string(), shapes))
+    });
+    most.max_by_key(|(_, shapes)| *shapes)
 }
 
 const MANY_LINES: usize = 500;
@@ -848,7 +915,7 @@ mod tests {
         assert!((calls.ms - 180.0).abs() < 0.001, "{}", calls.ms);
         let place = calls.declared.as_ref().unwrap();
         assert_eq!((place.path.as_str(), place.line), (declared.as_str(), 2));
-        assert!(calls.advice.unwrap().contains("`Extract`"));
+        assert!(calls.advice.as_ref().unwrap().contains("`Extract`"));
     }
 
     #[test]
@@ -994,6 +1061,51 @@ mod tests {
         // that one could be any of them
         let place = find_declaration("made().create", &test, &files, &program, &mut sources);
         assert_eq!(place.err(), Some(2));
+    }
+
+    #[test]
+    fn a_signature_that_tries_one_shape_after_the_other_is_named() {
+        let dir = TempDir::new();
+        let declared = |infers: &str| {
+            format!(
+                "type inferSchema<T extends Schema> = {infers};\ninterface Options {{\n  input: unknown;\n}}\ninterface Builder {{\n  input<$S extends Schema>(schema: $S): Builder<inferSchema<$S>>;\n}}\n"
+            )
+        };
+        let many = "T extends Standard<infer I> ? {\n  in: I;\n} : T extends Parser<infer I> ? { in: I } : T extends Known<any> ? never : T extends (value: infer I) => unknown ? { in: I } : never";
+        let one = "T extends A<infer I> ? I : never";
+        let user = write(&dir, "app.ts", "const a = procedure.input(schema);\n");
+        for (infers, shapes, is_checked) in [
+            (many, Some("up to 3 shapes"), false),
+            (many, Some("up to 3 shapes"), true),
+            (one, None, false),
+        ] {
+            let library = write(&dir, "packages/server/dist/index.d.mts", &declared(infers));
+            let checked = [&user, &library]
+                .into_iter()
+                .take(1 + usize::from(is_checked));
+            let files: Vec<FileCost> = checked
+                .map(|path| FileCost {
+                    path: path.clone(),
+                    ms: 1.0,
+                })
+                .collect();
+            let program = Program::new([library.as_str(), user.as_str()]);
+            let mut sources = SourceFiles::default();
+            let place = find_declaration("procedure.input", &user, &files, &program, &mut sources)
+                .expect("the method, and not the property with the same name");
+            let before = declared(infers);
+            let line = before[..before.find("input<").unwrap()].lines().count();
+            assert_eq!((place.path.as_str(), place.line), (library.as_str(), line));
+            let advice = advice_for(&place, &files, &mut sources);
+            match shapes {
+                Some(shapes) => {
+                    let advice = advice.expect("something to do");
+                    assert!(advice.contains("`inferSchema`"), "{advice}");
+                    assert!(advice.contains(shapes), "{advice}");
+                }
+                None => assert_eq!(advice, None),
+            }
+        }
     }
 
     #[test]

@@ -462,7 +462,12 @@ pub fn find_causes<'a>(
         if let Some(place) = &calls.declared {
             let _ = write!(
                 cause,
-                " To fix it: make the signature cheaper, because every call pays for it. Also see if it needs the exact type of what's passed in. If it takes something like `Effect<any, any>`, then that type is worked out for nothing, and a helper that returns the plain type from the start saves all of it. It's declared at {}{}",
+                " To fix it: make the signature cheaper, because every call pays for it.{} It's declared at {}{}",
+                if calls.advice.is_some() {
+                    ""
+                } else {
+                    " Also see if it needs the exact type of what's passed in. If it takes something like `Effect<any, any>`, then that type is worked out for nothing, and a helper that returns the plain type from the start saves all of it."
+                },
                 paths.place(place),
                 source_line(sources, place)
             );
@@ -475,7 +480,7 @@ pub fn find_causes<'a>(
         } else {
             cause += " TypeSlayer didn't find it in the project, so it's most likely from a dependency, and there's rarely something to do about it.";
         }
-        if let Some(advice) = calls.advice {
+        if let Some(advice) = &calls.advice {
             let _ = write!(cause, ". {advice}");
         }
         causes.push(Cause {

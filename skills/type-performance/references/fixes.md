@@ -206,6 +206,20 @@ A method with a type guard as its result (`state.matches("done")`, `isUser(value
 
 A function that takes `Effect<any, any>` or `Promise<any>` doesn't need the exact type of what's passed in, but the compiler works it out first. In generated API clients, a helper like that got the union of all responses of an endpoint, for more than 100 endpoints each. With a helper that returns the plain type from the start, one client was checked in 3.2 instead of 5.9 s, and another one in 4.9 instead of 6.2 s. The public interface still has the exact types, so nothing changes for those who use it. Look for calls in "In short" whose argument is large and whose result is `any`.
 
+## Try the most common shape first
+
+A conditional type that finds out what it got (`T extends StandardSchema<infer I, infer O> ? … : T extends Parser<infer I> ? … : …`) runs again for every call. Comparing with a generic interface like `StandardSchema` makes all of its types again each time. Comparing with two plain properties doesn't:
+
+```ts
+type InferSchema<T> =
+  // most schemas have these, and nothing else of the schema is needed
+  T extends { _zod: { input: infer I; output: infer O } } ? { in: I; out: O }
+  : T extends StandardSchema<infer I, infer O> ? { in: I; out: O }
+  : …;
+```
+
+Compare the results afterwards, also for unusual types: two shapes of the same library can give different ones, for example with and without a brand. A library won't see the difference in its own type check, because it has few calls. Measure it in an app, or generate one with a few thousand calls.
+
 ## Say what a generic type always is
 
 When `t` is still a type parameter, `FindKeys<t>` can't be worked out. But if it's passed where a `string` is needed, the compiler has to know if it always is one. Then it goes through everything that it could be, and with a recursive type that's a lot: in a library, two lines like that made 508,000 types, 18% of all.
