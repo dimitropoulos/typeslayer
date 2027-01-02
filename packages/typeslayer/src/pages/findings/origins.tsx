@@ -65,9 +65,9 @@ const MagnetPanel = ({ magnet }: { magnet: Magnet }) => (
           </PageLink>
         </Typography>
         <Typography sx={{ mt: 1, maxWidth: 760 }}>
-          at least, and that took {formatMicroseconds(magnet.ms * 1000)}. the
-          compiler works out every property and method of both sides, again for
-          each of them.{" "}
+          at least, and that took about {formatMicroseconds(magnet.ms * 1000)}.
+          the compiler works out every property and method of both sides, again
+          for each of them.{" "}
           {magnet.package && (
             <>
               that's a big part of why {percent(magnet.share)} of all types are
